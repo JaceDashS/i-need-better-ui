@@ -412,7 +412,7 @@
   document.getElementById('outline-clear').addEventListener('click', async () => {
     if (!window.confirm(L().clearOutlineConfirm)) return;
     try {
-      const result = await fetchJson('/api/outline', { method: 'DELETE', headers: { 'X-Ineedbetterui-Agent': 'user' } });
+      const result = await fetchJson('/api/outline', { method: 'DELETE', headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' } });
       transcript.setState(result.state); render();
     } catch (error) { window.alert(error.message); }
   });

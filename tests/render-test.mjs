@@ -71,6 +71,32 @@ try {
   await call('POST', '/api/pin', { target: report.data.entry.id });
   check('notes: refused even on the pinned reply (replies are not edited in place)', (await call('POST', `/api/entries/${report.data.entry.id}/notes`, { anchor: '추정값', text: '설명' })).status === 400);
 
+
+  await call('PATCH', '/api/outline', { items: [{ no: '1', title: 'Development check', type: 'report' }] });
+  const beforeClear = (await call('GET', '/api/state')).data;
+  const clearStart = clientSource.indexOf("  document.getElementById('outline-clear').addEventListener('click', async () => {");
+  const clearEnd = clientSource.indexOf('  applyTheme();', clearStart);
+  let clearClick;
+  let clearedState;
+  let clearRendered = false;
+  const clearAlerts = [];
+  const clearDocument = { getElementById: () => ({ addEventListener: (event, handler) => { clearClick = handler; } }) };
+  const clearWindow = { confirm: () => true, alert: message => clearAlerts.push(message) };
+  const clearFetch = async (route, options) => {
+    const response = await fetch(base + route, options);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    return data;
+  };
+  new Function('document', 'window', 'L', 'fetchJson', 'transcript', 'render', clientSource.slice(clearStart, clearEnd))(
+    clearDocument, clearWindow, () => ({ clearOutlineConfirm: 'Clear outline?' }), clearFetch,
+    { setState: value => { clearedState = value; } }, () => { clearRendered = true; }
+  );
+  await clearClick();
+  const afterClear = (await call('GET', '/api/state')).data;
+  check('outline: page clear handler succeeds and redraws an empty outline', clearAlerts.length === 0 && clearRendered && clearedState?.outline.length === 0 && afterClear.outline.length === 0, clearAlerts);
+  check('outline: clearing keeps the conversation and pinned reply', afterClear.entryCount === beforeClear.entryCount && afterClear.head === beforeClear.head && afterClear.pin?.target === beforeClear.pin?.target);
+
   for (let index = 0; index < 620; index += 1) await turn(`bulk ${index}`);
   const state = (await call('GET', '/api/state')).data;
   const fetchJson = async (url, options) => { const response = await fetch(base + url, options); const data = await response.json(); if (!response.ok || data.ok === false) throw new Error(data.error); return data; };
