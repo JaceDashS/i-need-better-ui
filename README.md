@@ -199,6 +199,19 @@ npm uninstall -g ineedbetterui
 
 **Windows asks about the firewall.** Only when broadcast is on, because the server then listens on the network. Answering "no" keeps it local, which is the default.
 
+## Development
+
+Open this repository root in Codex and invoke `$ineedbetterui-dev` to record a conversation using the current source. The repository-local skill runs `node bin/ineedbetterui.mjs` rather than the globally installed command. If the skill is not listed in an existing session, start a new session in this folder.
+
+Open the URL it prints, then send a request to test recording, question wording, outlines, or pinned replies. Records are stored in the repository's `node_modules/.ineedbetterui/`; the sample data under `tester/node_modules/.ineedbetterui/` is separate.
+
+After changing server or UI source, restart the local server and reload the page:
+
+```powershell
+node bin/ineedbetterui.mjs stop
+node bin/ineedbetterui.mjs
+```
+
 ## License
 
 [MIT](LICENSE)
