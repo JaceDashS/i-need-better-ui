@@ -14,6 +14,6 @@
 - Notes: Clearing the outline removes its steps while retaining conversation entries and the pinned reply.
 
 ## Development skill
-- Definition: The repository-local `ineedbetterui-dev` skill that records conversations through the current source CLI.
-- Code: `.agents/skills/ineedbetterui-dev/SKILL.md`, `bin/ineedbetterui.mjs`
-- Notes: Distinct from the globally installed `ineedbetterui` skill; it uses repository-root transcript data.
+- Definition: The repository-local `ineedbetterui-dev` skill for recording conversations and developing this repository through the current source CLI.
+- Code: `.agents/skills/ineedbetterui-dev/SKILL.md`, `.agents/skills/ineedbetterui-dev/references/development.md`, `bin/ineedbetterui.mjs`
+- Notes: Local development only; excluded from npm. Distinct from the globally installed `ineedbetterui` skill; it uses repository-root transcript data.
