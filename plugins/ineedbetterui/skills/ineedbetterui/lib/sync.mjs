@@ -2,7 +2,7 @@ const PREVIEW_CHARS = 200;
 // What an agent must keep doing for the whole conversation, said again now and
 // then. Instructions read once are the first thing a long conversation loses,
 // and the server has no other way to reach an agent that has forgotten them.
-const REMINDER = 'Reminder: record every user message as a question before you answer it, and every reply you give, nothing else. If you have lost your place, run "ineedbetterui status".';
+const REMINDER = 'Reminder: record every user message as a question before you answer it, and every reply you give, nothing else. If context is insufficient and sync.messageBatch.hasMore, request older messages with "ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>" and continue with nextBeforeHead while hasMore. If you have lost your place, run "ineedbetterui status".';
 const REMINDER_EVERY = 10;
 
 function textPreview(text) {
@@ -35,7 +35,8 @@ function eventSummary(runtime, { hash, event }) {
   if (event.t === 'turn') return Object.assign(item, { target: event.target || null, no: event.no ?? null, agent: event.agent || null, cancelledBy: event.source || 'user' });
   if (event.t === 'broadcast') return Object.assign(item, { enabled: event.enabled === true, url: event.url || null, port: event.port || null });
   if (event.t === 'settings') {
-    for (const key of ['questionMode', 'maxResponseChars', 'maxUnseenEvents']) if (key in event) item[key] = event[key];
+    for (const key of ['questionMode', 'maxResponseChars', 'maxMessages']) if (key in event) item[key] = event[key];
+    if (!('maxMessages' in event) && 'maxUnseenEvents' in event) item.maxMessages = event.maxUnseenEvents;
   }
   return item;
 }
@@ -45,8 +46,16 @@ export function syncResult(runtime, knownHead, { ownHash = null, limit } = {}) {
   const known = typeof knownHead === 'string' ? runtime.hashIndex.get(knownHead) : undefined;
   const index = known ?? runtime.lastResetIndex;
   const later = runtime.events.slice(index + 1).filter(item => item.hash !== ownHash);
-  const cap = limit ?? runtime.current.maxUnseenEvents;
-  const shown = cap > 0 ? later.slice(-cap) : later;
+  const cap = limit ?? runtime.current.maxMessages;
+  const messages = later.filter(item => item.event?.t === 'entry');
+  const firstVisibleMessage = cap > 0 && messages.length > cap ? messages[messages.length - cap] : messages[0];
+  const shown = cap > 0 && messages.length > cap ? later.slice(later.indexOf(firstVisibleMessage)) : later;
+  const visibleMessages = shown.filter(item => item.event?.t === 'entry');
+  const batchAnchor = visibleMessages[0]?.hash || ownHash || runtime.head;
+  const batchAnchorIndex = runtime.hashIndex.get(batchAnchor);
+  const hasMoreMessages = batchAnchorIndex !== undefined
+    && batchAnchorIndex > runtime.lastResetIndex
+    && runtime.events.slice(runtime.lastResetIndex + 1, batchAnchorIndex).some(item => item.event?.t === 'entry');
   let status = later.length ? 'behind' : 'current';
   if (known === undefined) status = typeof knownHead === 'string' && knownHead ? 'unknown' : 'none';
   return {
@@ -54,7 +63,44 @@ export function syncResult(runtime, knownHead, { ownHash = null, limit } = {}) {
     status,
     unseenCount: later.length,
     truncated: shown.length < later.length,
-    unseen: shown.map(item => eventSummary(runtime, item))
+    unseen: shown.map(item => eventSummary(runtime, item)),
+    messageBatch: {
+      count: visibleMessages.length,
+      hasMore: hasMoreMessages,
+      beforeHead: hasMoreMessages ? batchAnchor : null
+    }
+  };
+}
+
+export function messagesBeforeHead(runtime, beforeHead, limit) {
+  const anchorIndex = runtime.hashIndex.get(beforeHead);
+  if (typeof beforeHead !== 'string' || !beforeHead || anchorIndex === undefined) {
+    return { status: 400, error: 'beforeHead must be a head hash returned by sync or a previous message batch.' };
+  }
+  if (anchorIndex < runtime.lastResetIndex) {
+    return { status: 409, error: 'The conversation was reset after this beforeHead. Start from the current sync head.' };
+  }
+  if (anchorIndex === runtime.lastResetIndex) {
+    return { status: 200, batch: { beforeHead, messages: [], count: 0, hasMore: false, nextBeforeHead: null } };
+  }
+  const earlier = runtime.events
+    .slice(runtime.lastResetIndex + 1, anchorIndex)
+    .filter(item => item.event?.t === 'entry');
+  const selected = limit > 0 ? earlier.slice(-limit) : earlier;
+  const messages = selected.map(item => {
+    const entry = runtime.current.byId.get(item.event.id);
+    return entry ? { hash: item.hash, ...publicEntry(entry, true) } : null;
+  }).filter(Boolean);
+  const hasMore = messages.length < earlier.length;
+  return {
+    status: 200,
+    batch: {
+      beforeHead,
+      messages,
+      count: messages.length,
+      hasMore,
+      nextBeforeHead: hasMore ? selected[0].hash : null
+    }
   };
 }
 
@@ -66,7 +112,7 @@ export function nextHint(runtime, writer, sync, replyTarget = null) {
   } else if (sync.status === 'behind') {
     hints.push('sync.unseen holds events you have not seen (other agents or the user); take them into account.');
   }
-  if (sync.truncated) hints.push('Only the latest events were sent; fetch more with GET /api/entries?last=N&full=1 if you need them.');
+  if (sync.messageBatch?.hasMore) hints.push(`If the current context is insufficient, request an older message batch with "ineedbetterui messages --beforeHead ${sync.messageBatch.beforeHead}". Use each batch's nextBeforeHead to continue until you have enough or hasMore is false.`);
   const last = runtime.current.entries.at(-1);
   if (runtime.current.turn.cancelled) {
     hints.push(`The user cancelled turn ${runtime.current.turn.cancelled} from the page: it takes no reply. Record their next message as a question, turn ${(runtime.turnNo.get(writer) || 0) + 1}.`);

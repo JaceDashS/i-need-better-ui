@@ -464,6 +464,18 @@ async function progress(argv) {
   await send('/api/progress', { text, turn }, await agentIdentity(flags, turn));
 }
 
+async function messages(argv) {
+  const { flags } = readFlags(argv);
+  if (typeof flags.beforeHead !== 'string' || !flags.beforeHead) throw new Error('messages needs --beforeHead <hash> from sync.messageBatch.beforeHead or a previous batch.');
+  const query = new URLSearchParams({ beforeHead: flags.beforeHead });
+  if (flags.limit !== undefined) query.set('limit', String(flags.limit));
+  const { base } = await runningBase();
+  const response = await fetch(`${base}/api/messages?${query}`);
+  const data = await response.json();
+  console.log(JSON.stringify(data, null, 2));
+  if (!response.ok) process.exitCode = 1;
+}
+
 function help() {
   console.log(`${APP_NAME} ${packageJson.version}
 
@@ -475,6 +487,7 @@ Usage:
   ${APP_NAME} record <kind> --turn N ... Record a question or a reply
   ${APP_NAME} record question --recovered Record a question whose earlier turns are lost
   ${APP_NAME} progress --turn N "..."    Say what you are doing (not recorded)
+  ${APP_NAME} messages --beforeHead H [--limit N] Request an older message batch
   ${APP_NAME} install            Register the skill for Codex and Claude Code
   ${APP_NAME} uninstall          Remove the skill (transcripts stay in each project)
   ${APP_NAME} --version | --help
@@ -505,6 +518,8 @@ try {
     await record(process.argv.slice(3));
   } else if (command === 'progress') {
     await progress(process.argv.slice(3));
+  } else if (command === 'messages') {
+    await messages(process.argv.slice(3));
   } else if (command === 'postinstall') {
     // npm runs this after every install. Register skills only for global installs,
     // and never fail the npm install because of it.

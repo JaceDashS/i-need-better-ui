@@ -4,6 +4,16 @@
 - Definition: The conversation entries stored for one project folder.
 - Code: `transcript.jsonl`
 
+## Message
+- Definition: One text bubble in the transcript, either user input or an agent response. A turn still means one user question and its reply.
+- Code: `entry`, `maxMessages`
+- Notes: Use “message count” for the number included in one sync response; do not call that number a turn count.
+
+## Message batch
+- Definition: An ordered group of transcript messages returned together, with a hash cursor for requesting the preceding group.
+- Code: `sync.messageBatch`, `GET /api/messages`, `beforeHead`, `nextBeforeHead`
+- Notes: Use “message batch” in UI and docs; `batch` is the API object's name.
+
 ## Project server
 - Definition: The local HTTP server that serves the conversation UI and manages the project transcript.
 - Code: `bin/ineedbetterui.mjs`, `project.json`

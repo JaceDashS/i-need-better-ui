@@ -125,11 +125,13 @@ The gear at the foot of the open sidebar.
 | **Use AI-cleaned questions** | Checked shows the agent's concise wording of your message; unchecked shows your words as you typed them. The transcript always keeps both, so switching redraws the questions already on the page as well as the ones to come. |
 | **Text size** | Scales the conversation text, in this browser only. |
 | **Max response chars** | Length limit for a recorded answer; `0` removes it. An answer that does not fit is written shorter, never cut off. |
-| **Max unseen events** | How many events an agent is given per sync; `0` sends everything. |
+| **Message count** | How many messages an agent gets in one batch; if older context is needed, the agent can request another batch. `0` sends everything. |
 | **Broadcast access** | Lets other devices on your network open the page ([below](#network-access)). |
 | **Reset conversation** | Starts an empty conversation. The transcript file keeps every line. |
 
 Changes are held until you act on them: **Cancel** discards them, **Apply** keeps the panel open, **Save** applies them and closes it.
+
+The message count is the number of text messages in each context batch. If an agent needs earlier context, it can request an older batch using the `beforeHead` hash in `sync.messageBatch`; each batch returns the cursor for the next one.
 
 Unchecking **Use AI-cleaned questions** and saving redraws the conversation in your own words, the ones you actually typed:
 

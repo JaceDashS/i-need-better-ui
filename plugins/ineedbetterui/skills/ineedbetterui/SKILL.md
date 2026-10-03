@@ -28,6 +28,7 @@ Register once before the first write and keep the token for this session:
 ineedbetterui register --model <your model>
 ineedbetterui record question --turn 3 --rawFile q.txt --cleanedFile clean.txt
 ineedbetterui progress --turn 3 "reading the outline code"
+ineedbetterui messages --beforeHead <hash>
 ineedbetterui record report --turn 3 --file reply.md
 ~~~
 
@@ -48,6 +49,8 @@ Pass `--token` or set `INEEDBETTERUI_TOKEN`; with neither, the command works out
 A turn is one user message and your one reply. **One question gets one reply; never write a second reply for a turn.** `--turn` is that user message's 1-based position in the conversation; use the same number for its question, progress and reply.
 
 - Record the question first; that response is also your sync. Before answering, account for `sync.unseen` and the returned `turn` fields (`replyLimit`, `replyTo`, `outline`); fetch a full entry when its preview is insufficient. The CLI carries the sync head; always follow `next`.
+- A message is one text entry/bubble, whether it is user input or an agent reply. A turn remains the user question and its reply.
+- If more history is needed and `sync.messageBatch.hasMore` is true, request one older message batch with `ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>`. Read `batch.messages` in order and use `batch.nextBeforeHead` for the next older batch. Stop once the context is sufficient or `hasMore` is false; do not fetch more history by default.
 - If the user sends more before your reply, including after interrupting you, record each message as its own question and give one reply when finished.
 - On a `409` naming another agent, record and reply nothing. Tell the user in the conversation's language that agent is still answering. Retry the original message only if the user asks; do not record the retry request.
 - If a turn number or other write is refused, follow the error exactly; do not invent, skip or reuse turns.

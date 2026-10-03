@@ -55,7 +55,8 @@ const dirA = path.join(tmp, 'project-a');
 const dirB = path.join(tmp, 'project-b');
 const dirC = path.join(tmp, 'project-c');
 const dirD = path.join(tmp, 'project-d');
-for (const dir of [dirA, dirB, dirC, dirD]) fs.mkdirSync(dir);
+const dirE = path.join(tmp, 'project-e');
+for (const dir of [dirA, dirB, dirC, dirD, dirE]) fs.mkdirSync(dir);
 const dirAShort = path.join(os.tmpdir(), path.relative(fs.realpathSync.native(os.tmpdir()), dirA));
 
 try {
@@ -114,18 +115,23 @@ try {
   check('the pinned original is unchanged', (await api(P, 'GET', `/api/entries/${rId}`)).data.entry.body === 'r'.repeat(500));
   check('GET /api/entries/:id rejects an unknown id', (await api(P, 'GET', '/api/entries/a-99999')).status === 400);
 
-  await api(P, 'PATCH', '/api/settings', { maxUnseenEvents: 2 });
+  await api(P, 'PATCH', '/api/settings', { maxMessages: 2 });
   const s2 = await api(P, 'GET', `/api/sync?knownHead=${headA}`);
-  check('sync: settings cap keeps the newest 2 and marks truncated', s2.data.unseenCount === 4 && s2.data.unseen.length === 2 && s2.data.truncated === true && s2.data.unseen.every(event => event.t !== 'settings' && event.t !== 'pin'), s2.data);
+  check('sync: message count keeps the newest 2 messages and marks truncated', s2.data.unseenCount === 4 && s2.data.unseen.length === 2 && s2.data.truncated === true && s2.data.messageBatch.count === 2 && s2.data.messageBatch.hasMore && s2.data.messageBatch.beforeHead === u[2].hash, s2.data);
+  const olderBatch = await api(P, 'GET', `/api/messages?beforeHead=${s2.data.messageBatch.beforeHead}`);
+  check('messages: hash cursor returns the previous message batch in order', olderBatch.status === 200 && olderBatch.data.batch.messages.map(message => message.id).join() === u.slice(0, 2).map(event => event.id).join() && olderBatch.data.batch.count === 2 && olderBatch.data.batch.hasMore && olderBatch.data.batch.nextBeforeHead === u[0].hash, olderBatch.data);
+  const oldestBatch = await api(P, 'GET', `/api/messages?beforeHead=${olderBatch.data.batch.nextBeforeHead}`);
+  check('messages: nextBeforeHead continues without overlap and ends at the oldest message', oldestBatch.status === 200 && oldestBatch.data.batch.messages.map(message => message.id).join() === [q.data.entry.id, a2.data.entry.id].join() && oldestBatch.data.batch.count === 2 && !oldestBatch.data.batch.hasMore && oldestBatch.data.batch.nextBeforeHead === null, oldestBatch.data);
+  check('messages: an unknown hash cursor is rejected', (await api(P, 'GET', '/api/messages?beforeHead=ffffffffffffffff')).status === 400);
   const s3 = await api(P, 'GET', `/api/sync?knownHead=${headA}&limit=10`);
-  check('sync: explicit limit overrides the cap', s3.data.unseen.length === 4 && s3.data.truncated === false);
+  check('sync: explicit message limit overrides the cap', s3.data.unseen.length === 4 && s3.data.messageBatch.count === 4 && s3.data.truncated === false);
   const s4 = await api(P, 'GET', '/api/sync?limit=2');
   check('sync: explicit last N without knownHead', s4.data.status === 'none' && s4.data.unseen.length === 2 && s4.data.unseen.at(-1).hash === s4.data.head);
   const s5 = await api(P, 'GET', '/api/sync?knownHead=ffffffffffffffff');
   check('sync: unknown head is treated as knowing nothing and gets the recent log', s5.data.status === 'unknown' && s5.data.unseen.length > 0 && Number.isInteger(s5.data.unseenCount) && s5.data.unseen.at(-1).hash === s5.data.head, s5.data);
   const stateNow = await api(P, 'GET', '/api/state');
   // eventCount counts chain lines only: 6 conversation lines; the settings, pin and Add reply switches are not in the chain.
-  check('state exposes head, eventCount, maxUnseenEvents', stateNow.data.head === s5.data.head && stateNow.data.eventCount === 6 && stateNow.data.maxUnseenEvents === 2, stateNow.data);
+  check('state exposes head, eventCount and maxMessages', stateNow.data.head === s5.data.head && stateNow.data.eventCount === 6 && stateNow.data.maxMessages === 2 && stateNow.data.maxUnseenEvents === undefined, stateNow.data);
   const last2 = await api(P, 'GET', '/api/entries?last=2&full=1');
   check('entries?last=2 returns the newest two', last2.data.entries.length === 2 && last2.data.entries.at(-1).id === stateNow.data.lastEntry.id);
 
@@ -135,6 +141,8 @@ try {
   check('sync: deduplicated retry is current and writes nothing', d2.data.deduplicated === true && d2.data.sync.status === 'current' && d2.data.sync.head === d1.data.sync.head, d2.data.sync);
 
   await api(P, 'POST', '/api/reset', { confirm: true }, { 'X-Ineedbetterui-Agent': 'user' });
+  const staleBatch = await api(P, 'GET', `/api/messages?beforeHead=${s2.data.messageBatch.beforeHead}`);
+  check('messages: a cursor from before reset is rejected', staleBatch.status === 409, staleBatch.data);
   const s6 = await api(P, 'GET', `/api/sync?knownHead=${d1.data.sync.head}`);
   check('sync: reset is reported as an unseen event', s6.data.unseenCount === 1 && s6.data.unseen[0].t === 'reset', s6.data);
 
@@ -225,15 +233,31 @@ try {
   const turnedOff = await apiRetry(localPort, 'PATCH', '/api/settings', { broadcast: false });
   check('turning broadcast off clears the state', turnedOff.data.state.broadcast === null, turnedOff.data.state);
   const rejected = await apiRetry(localPort, 'POST', '/api/entries', { kind: 'report', body: 'x'.repeat(20) , clientRef: null });
-  check('a write response still carries the settings', rejected.data.state.maxResponseChars === 3000 && rejected.data.state.maxUnseenEvents === 20, rejected.data.state);
+  check('a write response still carries the settings', rejected.data.state.maxResponseChars === 3000 && rejected.data.state.maxMessages === 20, rejected.data.state);
   const page = await pageText(localPort);
   const clientSource = page.slice(page.lastIndexOf('<script>') + '<script>'.length, page.lastIndexOf('</script>'));
   let compiled = true;
   try { new Function(clientSource); } catch (error) { compiled = error.message; }
   check('page client script compiles', compiled === true, String(compiled));
-  check('page has the settings panel, controls and action buttons', page.includes('id="settings-panel"') && page.includes('id="max-unseen-events"') && page.includes('id="max-response-chars"') && page.includes('id="broadcast-toggle"') && page.includes('id="settings-cancel"') && page.includes('id="settings-apply"') && page.includes('id="settings-save"'), 'settings panel missing');
+  check('page has the settings panel, controls and action buttons', page.includes('id="settings-panel"') && page.includes('id="message-count"') && page.includes('id="max-response-chars"') && page.includes('id="broadcast-toggle"') && page.includes('id="settings-cancel"') && page.includes('id="settings-apply"') && page.includes('id="settings-save"'), 'settings panel missing');
   check('page uses the new name', page.includes('<title>I Need Better UI</title>') && !/agent[- ]transcript/i.test(page), 'old name');
   await stop(localOnly);
+
+  // ---------- legacy message-count setting ----------
+  const legacyTranscript = path.join(recordsDir(dirE), 'transcript.jsonl');
+  fs.mkdirSync(recordsDir(dirE), { recursive: true });
+  fs.writeFileSync(legacyTranscript, JSON.stringify({ t: 'settings', time: '2026-10-04T00:00:00.000Z', maxUnseenEvents: 7 }) + '\n');
+  const legacySettings = run(dirE, ['--no-broadcast']);
+  await legacySettings.ready;
+  const replayedLegacySettings = await api(legacySettings.port(), 'GET', '/api/state');
+  check('a stored maxUnseenEvents setting loads as message count', replayedLegacySettings.data.maxMessages === 7 && replayedLegacySettings.data.maxUnseenEvents === undefined, replayedLegacySettings.data);
+  await api(legacySettings.port(), 'PATCH', '/api/settings', { maxMessages: 9 });
+  await stop(legacySettings);
+  const migratedSettings = run(dirE, ['--no-broadcast']);
+  await migratedSettings.ready;
+  const persistedMessageCount = await api(migratedSettings.port(), 'GET', '/api/state');
+  check('the new message count persists after restart over a legacy setting', persistedMessageCount.data.maxMessages === 9, persistedMessageCount.data);
+  await stop(migratedSettings);
 
   // ---------- simultaneous starts: the port is the lock ----------
   const raceStarts = async label => {

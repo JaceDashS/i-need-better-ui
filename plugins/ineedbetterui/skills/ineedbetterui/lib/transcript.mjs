@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
 const DEFAULT_MAX_RESPONSE_CHARS = 3_000;
-const DEFAULT_MAX_UNSEEN_EVENTS = 20;
+const DEFAULT_MAX_MESSAGES = 20;
 const GENESIS_HASH = '0'.repeat(16);
 export const QUESTION_MODES = new Set(['cleaned', 'raw']);
 
@@ -24,7 +24,7 @@ function emptyCurrentState() {
     pinReply: null,
     questionMode: 'cleaned',
     maxResponseChars: DEFAULT_MAX_RESPONSE_CHARS,
-    maxUnseenEvents: DEFAULT_MAX_UNSEEN_EVENTS,
+    maxMessages: DEFAULT_MAX_MESSAGES,
     broadcast: null,
     turn: { open: false, since: null, agent: null, no: null, cancelled: null }
   };
@@ -127,7 +127,8 @@ function applyEvent(current, event) {
   if (event.t === 'settings') {
     if (QUESTION_MODES.has(event.questionMode)) current.questionMode = event.questionMode;
     if (Number.isInteger(event.maxResponseChars) && event.maxResponseChars >= 0) current.maxResponseChars = event.maxResponseChars;
-    if (Number.isInteger(event.maxUnseenEvents) && event.maxUnseenEvents >= 0) current.maxUnseenEvents = event.maxUnseenEvents;
+    if (Number.isInteger(event.maxUnseenEvents) && event.maxUnseenEvents >= 0) current.maxMessages = event.maxUnseenEvents;
+    if (Number.isInteger(event.maxMessages) && event.maxMessages >= 0) current.maxMessages = event.maxMessages;
   }
   if (event.t === 'broadcast') {
     current.broadcast = event.enabled === true
@@ -194,7 +195,7 @@ export function ingestLine(rt, line) {
     current.pinReply = null;
     current.questionMode = 'cleaned';
     current.maxResponseChars = DEFAULT_MAX_RESPONSE_CHARS;
-    current.maxUnseenEvents = DEFAULT_MAX_UNSEEN_EVENTS;
+    current.maxMessages = DEFAULT_MAX_MESSAGES;
     current.broadcast = null;
     current.turn = { open: false, since: null, agent: null, no: null, cancelled: null };
     rt.turnNo = new Map();

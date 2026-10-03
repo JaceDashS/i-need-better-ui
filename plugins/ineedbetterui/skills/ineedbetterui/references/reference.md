@@ -46,7 +46,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | Path | Role |
 |---|---|
 | `package.json` | npm package `ineedbetterui` (command, install script, `files`) |
-| `bin/ineedbetterui.mjs` | Command: start the server, `stop`, `status`, `register`, `record`, `progress`, `install`, `uninstall` ([3.3](#33-npm-commands)) |
+| `bin/ineedbetterui.mjs` | Command: start the server, `stop`, `status`, `register`, `record`, `progress`, `messages`, `install`, `uninstall` ([3.3](#33-npm-commands)) |
 | `plugins/ineedbetterui/skills/ineedbetterui/` | The skill folder, shared by the npm package and the (phase 2) marketplace |
 | `…/ineedbetterui.mjs` | Server: record storage, API, server lifecycle |
 | `…/lib/paths.mjs` | Session ID and records folder rules, shared by the server and `bin` |
@@ -128,6 +128,7 @@ Running again in the same folder reuses that project's server.
 | `ineedbetterui status` | Where the recording stands: server, registered agents and their tokens, open turn, outline, pin and the last entries ([3.5](#35-finding-your-place-again)) |
 | `ineedbetterui record <kind> --turn N …` | Record a question or a reply |
 | `ineedbetterui progress --turn N "…"` | Say what you are doing; not recorded |
+| `ineedbetterui messages --beforeHead H [--limit N]` | Request one older message batch |
 | `ineedbetterui stop` | Stop this folder's server (found through `project.json` and checked through the health session ID), then clear its `server` entry and `open.html` |
 | `ineedbetterui install` | Copy the skill folder (without `*.private.*`) to `~/.agents/skills/ineedbetterui/` (Codex) and `~/.claude/skills/ineedbetterui/` (Claude Code) with a `.ineedbetterui-install.json` marker. A folder without the marker is left alone. Ends with a banner that links the manual |
 | `ineedbetterui uninstall` | Delete marked skill folders only. Records stay in each project. Run it before `npm uninstall -g`, since npm runs no uninstall scripts |
@@ -152,6 +153,7 @@ ineedbetterui record report --turn 3 --file reply.md  # - reads standard input
 - Text comes from `--file`/`--rawFile`/`--cleanedFile` (a path, or `-` for standard input) or from `--text`/`--raw`/`--cleaned`. **A file is the safe one**: a shell mangles quotes and backslashes, and Windows adds an encoding trap.
 - `register` takes `--model`, the model the agent runs as; it is what the agent's name is made from ([6.5](#65-who-wrote-it)).
 - `--turn` is required ([6.6](#66-turn-numbers)). `--heading` and `--clientRef` are optional. `--recovered`, on a question, records the turns before it as a gap ([6.6](#66-turn-numbers)).
+- Request older history with `ineedbetterui messages --beforeHead <hash> [--limit N]`; `--beforeHead` comes from `sync.messageBatch.beforeHead` or a previous batch's `nextBeforeHead`, and `--limit` overrides the message count for that request ([GET /api/messages](#get-apimessages)).
 - The token comes from `--token` or `INEEDBETTERUI_TOKEN`. With neither, it is worked out from what is on this computer, in order: the agent `--agent <name>` names; the agent holding the open turn, when `--turn` is that turn's number; the only agent of this project when there is just one. Anything else is refused rather than guessed. The command then sends that agent's real token, so the server still sees an identified write ([6.5](#65-who-wrote-it)).
 - A write recognised that way comes back with `identity` (`{agent, token, why}`) and a `next` that names the agent and says to read the instructions again: an agent that no longer knows its own token has usually lost the rules with it. Turn numbers are per agent, so being recognised as the wrong one would misnumber the conversation — hence the open turn, which is held by one agent at a time, rather than a guess at who wrote last.
 - `knownHead` is kept for the agent in `cli-heads.json` next to the transcript and sent automatically, so syncing costs nothing to carry.
@@ -185,7 +187,7 @@ UTF-8, one JSON object per line, `\n` line ends. The event type is `t`; keys and
 {"t":"pin","time":"...","target":"a-13","source":"user"}
 {"t":"pin-reply","time":"...","active":true,"target":"a-13","source":"user"}
 {"t":"outline","time":"...","items":[{"no":"1","title":"Item","type":"report","status":"active"}]}
-{"t":"settings","time":"...","questionMode":"raw","maxResponseChars":2000,"maxUnseenEvents":20}
+{"t":"settings","time":"...","questionMode":"raw","maxResponseChars":2000,"maxMessages":20}
 {"t":"broadcast","time":"...","enabled":true,"url":"http://192.168.0.77:47823/","port":47823,"source":"user"}
 {"t":"reset","time":"..."}
 ~~~
@@ -213,7 +215,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 - **Hash chain**: only conversation lines are chained: `entry`, `note`, `revision`, `reset` and lines that are not JSON. Each one's hash is the first 16 hex digits of `sha256(previous hash + "\n" + line)`, starting from `0000000000000000`; the last hash is the **head**. Hashes are not stored; the server computes them once per line in memory. `eventCount` counts chained lines.
 - **State switches** (`pin`, `pin-reply`, `settings`, `broadcast`, `outline`) are stored and applied but not chained: only their current value matters, so their history would be noise in `sync.unseen`. They do not move the head; agents read their current values in `state` and `turn`, and pages learn of them through `/api/events`.
 - Replay: file order is canonical; the last `revision` is the body; the last `pin`, `pin-reply` and `outline` win; `settings` apply field by field; entry numbering includes lines before resets, while `clientRef` deduplication and turn numbers start over at each reset.
-- Defaults: `questionMode` `cleaned`, `maxResponseChars` 3000, `maxUnseenEvents` 20 (`0` = unlimited for both), empty outline, no pin.
+- Defaults: `questionMode` `cleaned`, `maxResponseChars` 3000, `maxMessages` 20 (`0` removes either limit), empty outline, no pin.
 - A write parses and hashes only its own line. Before each write the server compares the file with the bytes it expects; an outside change makes it replay the whole file first.
 
 ### 4.4 Enums
@@ -253,7 +255,8 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `POST` | `/api/entries` | Add an entry | `201`; `200` for a duplicate `clientRef` |
 | `POST` | `/api/pin/edit` | Edit the pinned document with `old`/`new`; recorded as a new reply | `201` |
 | `POST` | `/api/entries/:id/notes`, `/api/entries/:id/revisions` | Always refused: recorded replies are not edited | `400` |
-| `PATCH` | `/api/settings` | Question mode, character limit, sync cap, broadcast | `200` |
+| `PATCH` | `/api/settings` | Question mode, character limit, message count, broadcast | `200` |
+| `GET` | `/api/messages` | An older message batch selected by a head-hash cursor | `200`, `400`, `409` |
 | `GET` | `/api/agents` | Who is registered, how far each one got, and the open turn | `200` |
 | `POST` | `/api/agents` | Register and get a name and a token | `201` |
 | `POST` | `/api/progress` | Say what you are doing in the open turn. Shown to the user, never recorded | `200`, `409` |
@@ -272,24 +275,25 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 
 ~~~json
 {"head":"9c1f0b7a2e4d3c58","eventCount":42,"status":"behind","unseenCount":2,"truncated":false,
+ "messageBatch":{"count":20,"hasMore":true,"beforeHead":"5d2e..."},
  "unseen":[{"hash":"5d2e...","t":"settings","time":"...","questionMode":"raw"},
            {"hash":"9c1f...","t":"entry","time":"...","id":"a-31","kind":"report","heading":"","preview":"first 200 chars","length":1280,"truncated":true}]}
 ~~~
 
 - `next` tells the agent what to do from here: the turn number to send, the reply limit, unseen events, the pinned document. On an agent's first write, and on every tenth turn after it, it also repeats what recording is and how to find the place again; the server has no other way to reach an agent whose instructions have fallen out of its context.
-- `status`: `current`, `behind`, `none` or `unknown` ([6.3](#63-sync)). `unseenCount` counts all unseen events; `truncated` says only the latest were sent.
+- `status`: `current`, `behind`, `none` or `unknown` ([6.3](#63-sync)). `unseenCount` counts all unseen events; `truncated` says earlier events were omitted to keep the message count. `messageBatch` reports how many messages were included and, when older messages remain, the `beforeHead` cursor to request them.
 - Every summary has `hash`, `t`, `time`. Entries add `id`, `kind`, `heading`, `replyTo`, `outlineNo`, `agent`, `missedTurns`; a `turn` event adds `target`, `no`, `agent` and `cancelledBy`; a new version of the pinned document carries `revises`, `old` and `new` instead of its body; questions carry the full `body` and `questionMode`; other bodies and non-question revisions are `{"body"}` up to 200 code points, else `{"preview","length","truncated":true}`. Notes carry their full text. A non-JSON line is `{"t":"invalid"}`. State switches never appear here.
 
 ### 5.4 GET /api/state
 
-`mode`, `outline` (with derived parent statuses), `pin` (`{target, source, revisionCount, replyActive}` or `null`; `replyActive` is Add reply), `turn` (`{open, since, agent, no, progress, cancelled}`; `since` is the turn's last sign of life, which a progress line moves forward; `cancelled` is the number of the last turn the user cancelled, until the next entry; `open` turns false once the 10-minute limit passes, and the last three are `null` unless it is open), `questionMode`, `broadcast` (`{enabled, url, port, qr}` or `null`), `maxResponseChars`, `maxUnseenEvents`, `head`, `eventCount`, `lastEntry` (`{id, kind, time}`), `entryCount`.
+`mode`, `outline` (with derived parent statuses), `pin` (`{target, source, revisionCount, replyActive}` or `null`; `replyActive` is Add reply), `turn` (`{open, since, agent, no, progress, cancelled}`; `since` is the turn's last sign of life, which a progress line moves forward; `cancelled` is the number of the last turn the user cancelled, until the next entry; `open` turns false once the 10-minute limit passes, and the last three are `null` unless it is open), `questionMode`, `broadcast` (`{enabled, url, port, qr}` or `null`), `maxResponseChars`, `maxMessages`, `head`, `eventCount`, `lastEntry` (`{id, kind, time}`), `entryCount`.
 
 ### 5.5 GET /api/sync
 
 | Query | Meaning |
 |---|---|
 | `knownHead` | The head the caller holds; missing or unknown means it knows nothing ([6.3](#63-sync)) |
-| `limit` | Maximum events to return; defaults to `maxUnseenEvents`; `0` = unlimited |
+| `limit` | Maximum message entries to include; defaults to `maxMessages`; `0` = unlimited |
 
 Returns `{ok, ...sync}`.
 
@@ -307,6 +311,17 @@ Returns `{ok, ...sync}`.
 Returns `{ok, entries, nextAfter, hasMore, hasBefore}`: `hasMore` means entries exist after the returned ones, `hasBefore` before them. The basic form is `{id, kind, time, heading, replyTo?, revises?, outlineNo?, agent?, turn?, missedTurns?, cancelled?}`.
 
 `GET /api/entries/:id` returns one current entry in the `full=1` form; an unknown ID is `400`.
+
+#### GET /api/messages
+
+This returns one **message batch** of older text entries, in conversation order, with their complete bodies and source `hash` values. It is for context the agent does not already have; agents should request a batch only when the current context is insufficient.
+
+| Query | Default | Meaning |
+|---|---|---|
+| `beforeHead` | required | A head hash from `sync.messageBatch.beforeHead` or the previous batch's `nextBeforeHead`; entries at or after this event are excluded |
+| `limit` | `maxMessages` | Message count; 1–1000, `0` = unlimited |
+
+Returns `{ok, batch: {beforeHead, messages, count, hasMore, nextBeforeHead}}`. When `hasMore` is true, use `nextBeforeHead` to fetch the next older batch. The cursor is a hash-chain position, so newer messages appended during paging do not shift the requested history. A missing or unknown hash is `400`; a cursor from before the latest reset is `409`.
 
 ### 5.7 POST /api/entries
 
@@ -341,7 +356,7 @@ Everything else stays in `state`. `next` repeats the essentials in words (Add re
 |---|---|
 | `POST /api/pin/edit` | `{old, new, heading?}` while Add reply is on, and with an open turn: this edit is the turn's reply, so it closes it. `old` (non-empty) must occur exactly once in the pinned document and is replaced by `new` (may be empty to delete). A `body` is refused: the only way is `old`/`new`. `new` is checked against the character limit. The whole resulting document is recorded as a new reply with `revises` and `patch`; the pin moves to it and Add reply turns off; the earlier version is unchanged |
 | `POST /api/entries/:id/notes`, `POST /api/entries/:id/revisions` | Refused with a message: to correct a reply, say so in a new reply; to work on it as a document, pin it and use Add reply |
-| `PATCH /api/settings` | Any of `questionMode` (`cleaned`/`raw`), `maxResponseChars`, `maxUnseenEvents` (integers ≥ 0) and `broadcast` (boolean, this computer only, [8](#8-broadcast)). Every field is checked first, so a request applies whole or not at all. The first three are kept across restarts; `broadcast` is not |
+| `PATCH /api/settings` | Any of `questionMode` (`cleaned`/`raw`), `maxResponseChars`, `maxMessages` (integers ≥ 0) and `broadcast` (boolean, this computer only, [8](#8-broadcast)). `maxUnseenEvents` is still accepted as a legacy alias for `maxMessages`. Every field is checked first, so a request applies whole or not at all. The first three are kept across restarts; `broadcast` is not |
 | `POST /api/agents` | `{model}`, the model the agent runs as, or nothing. Returns `{agent, token}`. Needs no identity of its own |
 | `POST /api/turn/cancel` | Nothing. Refused unless the page on this computer sends it, and with `409` when no turn is open. It appends a `turn` event that closes the turn, marks the question `cancelled` and leaves the transcript otherwise untouched |
 | `POST /api/progress` | `{text}`, 1 to 200 characters, in the language of the conversation. It starts the turn's ten minutes again ([6.4](#64-turns-and-the-pinned-document)). Refused with `409` when no turn is open. It writes nothing (`written` is `false`), replaces whatever was there, and is cleared by any entry, so a stopped answer leaves no stale line behind. It lives in memory only, so a restarted server has none |
@@ -385,7 +400,7 @@ Several agents can share one thread. Each agent holds one hash, the last head it
 | `none` | No `knownHead`: a new agent, or one that lost its head | events since the last reset (the reset line excluded) |
 | `unknown` | `knownHead` not in the chain | events since the last reset |
 
-At most `maxUnseenEvents` (or `limit`) of the latest are sent; `truncated` and `unseenCount` tell when there were more. Other agents' entries (including new versions of the pinned document) and resets are events; pin, Add reply, settings, broadcast and outline changes are not (see [4.3](#43-ids-hashes-and-replay)).
+At most `maxMessages` (or `limit`) message entries are included, plus later non-message events; `truncated` and `unseenCount` report omitted and total events. The `messageBatch` cursor makes earlier messages available on demand. Other agents' entries (including new versions of the pinned document) and resets are events; pin, Add reply, settings, broadcast and outline changes are not (see [4.3](#43-ids-hashes-and-replay)).
 
 ### 6.4 Turns and the pinned document
 
@@ -436,7 +451,7 @@ This catches a turn recorded by halves, and a turn skipped entirely as soon as t
 ## 7. Page
 
 - **Layout**: a sidebar (a pin button reading `Hide pinned`/`Show pinned`, lit while the pinned reply is showing and the icon alone once the sidebar is collapsed; kind legend; outline with a clear button, reduced to its numbers when the sidebar is collapsed, still carrying the colour, weight and line through that show where the work is; and at the bottom the theme and settings buttons) and the conversation, oldest at the top, questions on the right, replies on the left. The pinned reply sits at the top, across the full width rather than to one side, and carries the same pin button as its entry does, so it can be unpinned where it is read. It is as tall as it needs to be and scrolls inside that; its divider drags (or takes arrow keys) to any height between a glimpse and the smaller of the whole message and half the window, kept in this browser.
-- **Settings panel** (gear, hidden with the collapsed sidebar): opens as a dialog in the middle of the page, closed by the background, `Esc` or the gear. Applying settings or resetting waits for the server: the controls are disabled and say `Applying…` or `Resetting…` until it answers, and the QR code appears only once broadcast is on. Changes to its regular controls are staged: `Cancel` discards them and closes, `Apply` saves them and keeps the panel open, and `Save` saves them and closes. It holds: `Use AI-cleaned questions`, `Text size` (Small 13px, Medium 15px, Large 17px, Extra large 19px; conversation text only, kept in this browser), `Max response chars`, `Max unseen events`, `Broadcast access` with QR code, address and copy button, and `Reset conversation` (asks for confirmation; disabled during a turn and on other computers).
+- **Settings panel** (gear, hidden with the collapsed sidebar): opens as a dialog in the middle of the page, closed by the background, `Esc` or the gear. Applying settings or resetting waits for the server: the controls are disabled and say `Applying…` or `Resetting…` until it answers, and the QR code appears only once broadcast is on. Changes to its regular controls are staged: `Cancel` discards them and closes, `Apply` saves them and keeps the panel open, and `Save` saves them and closes. It holds: `Use AI-cleaned questions`, `Text size` (Small 13px, Medium 15px, Large 17px, Extra large 19px; conversation text only, kept in this browser), `Max response chars`, `Message count`, `Broadcast access` with QR code, address and copy button, and `Reset conversation` (asks for confirmation; disabled during a turn and on other computers).
 - **Loading**: the first refresh fetches the state and the latest 50 entries (`last=50`). Scrolling near the top loads the 50 before the oldest loaded entry (`before=<id>`) and keeps the entry on screen in place; while the list is too short to scroll, older pages keep loading.
 - **Updates**: the page listens on `/api/events`; a pushed head different from the one it has applied triggers a refresh, and it also refreshes every 30 s as a safety net, never overlapping. A refresh reads `/api/state`, asks `/api/sync?knownHead=<applied head>&limit=0` what is new, appends new entries (`after=<last id>`), refetches only entries touched by a note or revision, and reloads the latest page after a reset or an unknown head. The page's own writes do not advance the applied head.
 - **Pinned reply**: loaded on its own (`/api/entries/:id`, and `?replyTo=` for threads in older records), since it may be outside the loaded window; reloaded when the pin changes or something touches it. A new version of the pinned document shows in the conversation as its change only (removed and added text).
@@ -470,6 +485,7 @@ Broadcast lets other devices on the network open and use the page. It is off by 
 | Full text of a previewed reply | `GET /api/entries/<id>` |
 | Recent entries | `GET /api/entries?last=N&full=1` |
 | Events after a head | `GET /api/sync?knownHead=<head>&limit=N` |
+| Older messages | `ineedbetterui messages --beforeHead <hash> [--limit N]` |
 
 ~~~powershell
 $base = 'http://127.0.0.1:47823'; $knownHead = $null

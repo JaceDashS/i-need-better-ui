@@ -113,6 +113,8 @@ try {
   check('progress is sent for the open turn and not recorded', JSON.parse(run(bin, ['progress', '--turn', '1', '읽는 중입니다'], withToken).out).written === false);
   const replied = JSON.parse(run(bin, ['record', 'report', '--turn', '1', '--file', replyFile], withToken).out);
   check('record report takes the body from a file, unchanged', replied.entry?.body === replyText, replied.entry);
+  const olderMessages = JSON.parse(run(bin, ['messages', '--beforeHead', replied.sync.head], withToken).out);
+  check('messages CLI fetches earlier text entries by head hash', olderMessages.batch?.count === 1 && olderMessages.batch.messages[0].id === asked.entry.id && olderMessages.batch.messages[0].kind === 'question', olderMessages.batch);
   const gap = run(bin, ['record', 'question', '--turn', '3', '--raw', 'x', '--cleaned', 'x'], withToken);
   check('a skipped turn is refused, by number, with a non-zero exit code', gap.code !== 0 && /Turn 2 .* never recorded/.test(gap.out), gap);
   // A compacted context loses the token; the registration is on disk, so the

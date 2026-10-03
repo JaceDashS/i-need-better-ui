@@ -71,7 +71,12 @@ try {
   check('broadcast must be a boolean setting', (await call('PATCH', '/api/settings', { broadcast: 'yes' })).status === 400);
   const mixed = await call('PATCH', '/api/settings', { broadcast: true, maxResponseChars: -1 });
   check('a settings request with one bad field applies nothing, broadcast included', mixed.status === 400 && (await call('GET', '/api/state')).data.broadcast === null && (await call('GET', '/api/health')).data.broadcast === false, mixed.data);
-  check('negative unseen cap rejected', (await call('PATCH', '/api/settings', { maxUnseenEvents: -1 })).status === 400);
+  check('negative message count rejected', (await call('PATCH', '/api/settings', { maxMessages: -1 })).status === 400);
+  const legacyMessageCount = await call('PATCH', '/api/settings', { maxUnseenEvents: 3 });
+  check('legacy maxUnseenEvents setting maps to maxMessages', legacyMessageCount.status === 200 && legacyMessageCount.data.state.maxMessages === 3 && legacyMessageCount.data.state.maxUnseenEvents === undefined, legacyMessageCount.data.state);
+  const conflictingMessageCount = await call('PATCH', '/api/settings', { maxMessages: 4, maxUnseenEvents: 4 });
+  check('new and legacy message count fields cannot be sent together', conflictingMessageCount.status === 400);
+  await call('PATCH', '/api/settings', { maxMessages: 20 });
   await call('PATCH', '/api/settings', { maxResponseChars: 0 });
   check('limit 0 is unlimited', (await call('POST', '/api/entries', { kind: 'report', body: 'x'.repeat(5000) })).status === 201);
 
@@ -311,7 +316,7 @@ try {
   check('write response reminds to send knownHead', asked.data.next.includes('knownHead'), asked.data.next);
   check('after a question the hint asks for the reply', asked.data.next.includes('Record your reply'), asked.data.next);
   const answered = await call('POST', '/api/entries', { kind: 'report', body: 'answer', knownHead: asked.data.sync.head });
-  check('after the reply the hint asks for the next question, without the knownHead reminder', answered.data.next.startsWith("Record the user's next message") && !answered.data.next.includes('knownHead'), answered.data.next);
+  check('after the reply the hint asks for the next question and offers an older message batch when needed', answered.data.next.includes("Record the user's next message") && answered.data.next.includes('ineedbetterui messages --beforeHead') && !answered.data.next.includes('knownHead'), answered.data.next);
   const linesBefore = fs.readFileSync(dataFile, 'utf8').trim().split('\n').length;
   // A turn the agent stops answering: the user ends it from the page, and the
   // question keeps the mark so the conversation does not read as finished.

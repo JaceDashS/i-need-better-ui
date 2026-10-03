@@ -13,10 +13,15 @@ export async function handleSettingsRoutes(req, res, url, context) {
       if (!context.questionModes.has(body.questionMode)) throw new Error('questionMode must be cleaned or raw.');
       event.questionMode = body.questionMode;
     }
-    for (const key of ['maxResponseChars', 'maxUnseenEvents']) {
+    for (const key of ['maxResponseChars', 'maxMessages']) {
       if (!has(key)) continue;
       if (!Number.isInteger(body[key]) || body[key] < 0) throw new Error(`${key} must be an integer of 0 or more.`);
       event[key] = body[key];
+    }
+    if (has('maxUnseenEvents')) {
+      if (has('maxMessages')) throw new Error('Use maxMessages or the legacy maxUnseenEvents field, not both.');
+      if (!Number.isInteger(body.maxUnseenEvents) || body.maxUnseenEvents < 0) throw new Error('maxUnseenEvents must be an integer of 0 or more.');
+      event.maxMessages = body.maxUnseenEvents;
     }
     if (has('broadcast')) {
       if (typeof body.broadcast !== 'boolean') throw new Error('broadcast must be true or false.');
