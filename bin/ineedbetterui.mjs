@@ -316,6 +316,20 @@ function statusHint(live, agents, turn) {
   return hints.join(' ');
 }
 
+async function recentEntries(get, messageBatchSize) {
+  const firstLimit = messageBatchSize === 0 ? 1_000 : Math.min(messageBatchSize, 1_000);
+  let page = await get(`/api/entries?last=${firstLimit}`);
+  let entries = page?.entries || [];
+  while (page?.hasBefore && entries.length && (messageBatchSize === 0 || entries.length < messageBatchSize)) {
+    const remaining = messageBatchSize === 0 ? 1_000 : Math.min(1_000, messageBatchSize - entries.length);
+    page = await get(`/api/entries?before=${encodeURIComponent(entries[0].id)}&limit=${remaining}`);
+    const older = page?.entries || [];
+    if (!older.length) break;
+    entries = [...older, ...entries];
+  }
+  return entries;
+}
+
 async function status() {
   const recordsDir = recordsDirFor(process.cwd());
   let info = null;
@@ -328,7 +342,11 @@ async function status() {
     if (!base) return null;
     try { return await (await fetch(base + route)).json(); } catch { return null; }
   };
-  const [state, registry, recent] = await Promise.all([get('/api/state'), get('/api/agents'), get('/api/entries?last=5')]);
+  const [state, registry] = await Promise.all([get('/api/state'), get('/api/agents')]);
+  const messageBatchSize = Number.isInteger(state?.messageBatchSize) && state.messageBatchSize >= 0
+    ? state.messageBatchSize
+    : Number.isInteger(state?.maxMessages) && state.maxMessages >= 0 ? state.maxMessages : 20;
+  const recent = await recentEntries(get, messageBatchSize);
   const seen = new Map((registry?.agents || []).map(agent => [agent.name, agent]));
   const agents = registeredAgents().map(agent => ({
     ...agent,
@@ -344,10 +362,11 @@ async function status() {
     server: live ? { running: true, url: base, pid: health.pid, broadcast: health.broadcast === true } : { running: false },
     agents,
     turn,
+    messageBatchSize,
     entryCount: state?.entryCount ?? null,
     outline: state?.outline ?? null,
     pin: state?.pin ?? null,
-    recent: recent?.entries || [],
+    recent,
     next: statusHint(live, agents, turn)
   }, null, 2));
 }

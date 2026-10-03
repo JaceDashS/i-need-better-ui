@@ -125,7 +125,7 @@ The gear at the foot of the open sidebar.
 | **Use AI-cleaned questions** | Checked shows the agent's concise wording of your message; unchecked shows your words as you typed them. The transcript always keeps both, so switching redraws the questions already on the page as well as the ones to come. |
 | **Text size** | Scales the conversation text, in this browser only. |
 | **Max response chars** | Length limit for a recorded answer; `0` removes it. An answer that does not fit is written shorter, never cut off. |
-| **Message count** | How many messages an agent gets in one batch; if older context is needed, the agent can request another batch. `0` sends everything. |
+| **Messages per batch** | How many messages an agent gets in one batch; if older context is needed, the agent can request another batch. `0` sends everything. |
 | **Broadcast access** | Lets other devices on your network open the page ([below](#network-access)). |
 | **Reset conversation** | Starts an empty conversation. The transcript file keeps every line. |
 

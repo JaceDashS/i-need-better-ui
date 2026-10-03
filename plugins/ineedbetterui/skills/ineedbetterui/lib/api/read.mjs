@@ -36,7 +36,7 @@ export function handleReadRoutes(req, res, url, context) {
   if (req.method === 'GET' && url.pathname === '/api/messages') {
     const beforeHead = url.searchParams.get('beforeHead');
     const rawLimit = url.searchParams.get('limit');
-    const parsedLimit = rawLimit === null ? runtime.current.maxMessages : Number(rawLimit);
+    const parsedLimit = rawLimit === null ? runtime.current.messageBatchSize : Number(rawLimit);
     if (!Number.isInteger(parsedLimit) || parsedLimit < 0) {
       context.errorResponse(res, 400, 'limit must be an integer of 0 or more.');
       return true;

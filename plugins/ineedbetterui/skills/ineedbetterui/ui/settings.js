@@ -27,7 +27,7 @@ const ineedbetteruiSettings = (() => {
         document.getElementById('font-size').value = String(fontSizes[saved] ? saved : 15);
       });
       set('maxResponseChars', () => { document.getElementById('max-response-chars').value = String(state.maxResponseChars ?? 3000); });
-      set('maxMessages', () => { document.getElementById('message-count').value = String(state.maxMessages ?? 20); });
+      set('messageBatchSize', () => { document.getElementById('message-count').value = String(state.messageBatchSize ?? state.maxMessages ?? 20); });
       set('broadcast', () => { document.getElementById('broadcast-toggle').checked = Boolean(state.broadcast && state.broadcast.enabled); });
       updateDraftUi();
     }
@@ -69,13 +69,13 @@ const ineedbetteruiSettings = (() => {
       }
       const maxResponseChars = readNumber('max-response-chars');
       if (maxResponseChars === null) return;
-      const maxMessages = readNumber('message-count');
-      if (maxMessages === null) return;
+      const messageBatchSize = readNumber('message-count');
+      if (messageBatchSize === null) return;
       const fontSize = Number(document.getElementById('font-size').value);
       const patch = {};
       if (dirty.has('questionMode')) patch.questionMode = document.getElementById('question-mode').checked ? 'cleaned' : 'raw';
       if (dirty.has('maxResponseChars')) patch.maxResponseChars = maxResponseChars;
-      if (dirty.has('maxMessages')) patch.maxMessages = maxMessages;
+      if (dirty.has('messageBatchSize')) patch.messageBatchSize = messageBatchSize;
       if (dirty.has('broadcast')) patch.broadcast = document.getElementById('broadcast-toggle').checked;
       busy = true; render();
       try {

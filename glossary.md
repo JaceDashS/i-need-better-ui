@@ -6,8 +6,13 @@
 
 ## Message
 - Definition: One text bubble in the transcript, either user input or an agent response. A turn still means one user question and its reply.
-- Code: `entry`, `maxMessages`
-- Notes: Use “message count” for the number included in one sync response; do not call that number a turn count.
+- Code: `entry`
+- Notes: A message count is not a turn count.
+
+## Message batch size
+- Definition: The configured maximum number of messages included in one sync response, older-message batch, or CLI status summary. Zero means unlimited.
+- Code: `messageBatchSize`, `syncResult`, `messagesBeforeHead`
+- Notes: Use “messages per batch” in the UI. `maxMessages` and `maxUnseenEvents` are legacy aliases.
 
 ## Message batch
 - Definition: An ordered group of transcript messages returned together, with a hash cursor for requesting the preceding group.

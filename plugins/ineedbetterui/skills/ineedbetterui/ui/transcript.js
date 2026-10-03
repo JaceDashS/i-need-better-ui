@@ -14,7 +14,7 @@ const ineedbetteruiTranscript = (() => {
   }
 
   function signature(value) {
-    return JSON.stringify({ head: value.head, turn: value.turn?.open === true, progress: value.turn?.progress || null, entryCount: value.entryCount, last: value.lastEntry?.id || null, pin: value.pin, broadcast: value.broadcast || null, outline: value.outline, questionMode: value.questionMode, maxResponseChars: value.maxResponseChars, maxMessages: value.maxMessages });
+    return JSON.stringify({ head: value.head, turn: value.turn?.open === true, progress: value.turn?.progress || null, entryCount: value.entryCount, last: value.lastEntry?.id || null, pin: value.pin, broadcast: value.broadcast || null, outline: value.outline, questionMode: value.questionMode, maxResponseChars: value.maxResponseChars, messageBatchSize: value.messageBatchSize });
   }
 
   function create(options) {

@@ -35,8 +35,10 @@ function eventSummary(runtime, { hash, event }) {
   if (event.t === 'turn') return Object.assign(item, { target: event.target || null, no: event.no ?? null, agent: event.agent || null, cancelledBy: event.source || 'user' });
   if (event.t === 'broadcast') return Object.assign(item, { enabled: event.enabled === true, url: event.url || null, port: event.port || null });
   if (event.t === 'settings') {
-    for (const key of ['questionMode', 'maxResponseChars', 'maxMessages']) if (key in event) item[key] = event[key];
-    if (!('maxMessages' in event) && 'maxUnseenEvents' in event) item.maxMessages = event.maxUnseenEvents;
+    for (const key of ['questionMode', 'maxResponseChars']) if (key in event) item[key] = event[key];
+    const messageBatchSize = [event.messageBatchSize, event.maxMessages, event.maxUnseenEvents]
+      .find(value => Number.isInteger(value) && value >= 0);
+    if (messageBatchSize !== undefined) item.messageBatchSize = messageBatchSize;
   }
   return item;
 }
@@ -46,7 +48,7 @@ export function syncResult(runtime, knownHead, { ownHash = null, limit } = {}) {
   const known = typeof knownHead === 'string' ? runtime.hashIndex.get(knownHead) : undefined;
   const index = known ?? runtime.lastResetIndex;
   const later = runtime.events.slice(index + 1).filter(item => item.hash !== ownHash);
-  const cap = limit ?? runtime.current.maxMessages;
+  const cap = limit ?? runtime.current.messageBatchSize;
   const messages = later.filter(item => item.event?.t === 'entry');
   const firstVisibleMessage = cap > 0 && messages.length > cap ? messages[messages.length - cap] : messages[0];
   const shown = cap > 0 && messages.length > cap ? later.slice(later.indexOf(firstVisibleMessage)) : later;

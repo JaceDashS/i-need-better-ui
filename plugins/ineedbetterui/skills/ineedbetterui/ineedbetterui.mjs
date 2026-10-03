@@ -132,7 +132,8 @@ function stateSummary() {
     questionMode: current.questionMode,
     broadcast: serverRuntime.state().broadcastInfo ? { ...serverRuntime.state().broadcastInfo } : null,
     maxResponseChars: current.maxResponseChars,
-    maxMessages: current.maxMessages,
+    messageBatchSize: current.messageBatchSize,
+    maxMessages: current.messageBatchSize, // Legacy alias for existing clients.
     head: runtime.head,
     eventCount: runtime.events.length,
     lastEntry: lastEntry ? { id: lastEntry.id, kind: lastEntry.kind, time: lastEntry.time } : null,
