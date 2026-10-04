@@ -59,6 +59,9 @@ try {
   const md = renderMarkdown('# Title\n## Sub\n\n> quoted line\n> second\n\nplain *italic* and _also_ with line<br>break');
   check('markdown: headings render below the entry heading level', md.includes('<h4 class="md-heading">Title</h4>') && md.includes('<h5 class="md-heading">Sub</h5>'), md);
   check('markdown: blockquote joins its lines', md.includes('<blockquote>quoted line<br>second</blockquote>'), md);
+  const rules = renderMarkdown('above\n---\n- - -\n***\nbelow\n\n- item');
+  check('markdown: ---, - - - and *** become rules, and a list still renders', rules === '<p>above</p><hr><hr><hr><p>below</p><ul><li>item</li></ul>', rules);
+  check('markdown: a table separator is not a rule', renderMarkdown('| a | b |\n|---|---|\n| c | d |').includes('<table>'));
   check('markdown: explicit br tag becomes a line break', /line<br>break/.test(md), md);
   check('markdown: italic with * and _', md.includes('<em>italic</em>') && md.includes('<em>also</em>'), md);
   const inertTags = renderMarkdown('<b>x</b> and <img src=x onerror=alert(1)>');

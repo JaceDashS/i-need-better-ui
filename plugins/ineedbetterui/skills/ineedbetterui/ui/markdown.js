@@ -128,6 +128,8 @@ const ineedbetteruiMarkdown = (() => {
         output.push('<h' + level + ' class="md-heading">' + inlineMarkdown(heading[2]) + '</h' + level + '>');
         continue;
       }
+      // Three or more -, * or _ alone on a line, checked before lists claim "- - -".
+      if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) { flushParagraph(); flushList(); output.push('<hr>'); continue; }
       const quote = /^\s{0,3}>\s?(.*)$/.exec(line);
       if (quote) {
         flushParagraph(); flushList();
