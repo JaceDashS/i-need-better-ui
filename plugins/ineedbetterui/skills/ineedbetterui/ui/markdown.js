@@ -8,14 +8,24 @@ const ineedbetteruiMarkdown = (() => {
     const tokens = [];
     const hold = html => { tokens.push(html); return '\u0001' + (tokens.length - 1) + '\u0002'; };
     text = text.replace(/\x60([^\x60\n]+)\x60/g, (_, code) => hold('<code>' + code + '</code>'));
+    // The tags are held back so the bare-URL pass below cannot link the URL
+    // inside them again; the label stays open to bold and italics.
+    const bareUrl = /https?:\/\/[^\s<]*[^\s<.,;:!?)\]'*_]/g;
+    const wrap = (open, label) => hold(open) + (bareUrl.test(label) ? hold(label) : label) + hold('</a>');
     text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
+      bareUrl.lastIndex = 0;
       // A project file: opened in the editor, or shown on the page instead.
       const local = /^file:([^#]+)(?:#L(\d+))?$/.exec(url);
-      if (local) return '<a class="local-link" href="#" data-path="' + local[1] + '"' + (local[2] ? ' data-line="' + local[2] + '"' : '') + '>' + label + '</a>';
+      if (local) return wrap('<a class="local-link" href="#" data-path="' + local[1] + '"' + (local[2] ? ' data-line="' + local[2] + '"' : '') + '>', label);
       if (!/^(?:https?:\/\/|mailto:|\/|#)/i.test(url)) return label;
       // A file the agent attached: saved, not opened, from this page.
-      if (/^\/api\/files\/[0-9a-f]{12}\/[^/]+$/.test(url)) return '<a class="file-link" href="' + url + '" download>' + label + '</a>';
-      return '<a href="' + url + '" target="_blank" rel="noreferrer">' + label + '</a>';
+      if (/^\/api\/files\/[0-9a-f]{12}\/[^/]+$/.test(url)) return wrap('<a class="file-link" href="' + url + '" download>', label);
+      return wrap('<a href="' + url + '" target="_blank" rel="noreferrer">', label);
+    });
+    // A web address written out in the text is a link too.
+    text = text.replace(bareUrl, match => {
+      const url = match.split(/&(?:quot|lt|gt);?/)[0];
+      return hold('<a href="' + url + '" target="_blank" rel="noreferrer">' + url + '</a>') + match.slice(url.length);
     });
     text = text.replace(/&lt;br\s*\/?&gt;/gi, () => hold('<br>'));
     text = text.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');

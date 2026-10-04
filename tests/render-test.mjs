@@ -67,6 +67,12 @@ try {
   const localLink = renderMarkdown('[app.js:42](file:src/app.js#L42) and [readme](file:README.md)');
   check('markdown: a file: link becomes a local-file link with its path and line', localLink.includes('<a class="local-link" href="#" data-path="src/app.js" data-line="42">app.js:42</a>') && localLink.includes('<a class="local-link" href="#" data-path="README.md">readme</a>'), localLink);
   check('markdown: a file: link cannot break out of its attribute', !renderMarkdown('[x](file:a"onclick=alert(1))').includes('"onclick'));
+  const bare = renderMarkdown('Open http://127.0.0.1:5000/api/files/0123456789ab/a.md, or see **https://example.com/a_b?x=1&y=2**. Not `https://in.code` and "https://quoted.example".');
+  check('markdown: a bare web address becomes a clickable link, without trailing punctuation', bare.includes('<a href="http://127.0.0.1:5000/api/files/0123456789ab/a.md" target="_blank" rel="noreferrer">http://127.0.0.1:5000/api/files/0123456789ab/a.md</a>,'), bare);
+  check('markdown: a bare address inside bold or with a query keeps its whole address', bare.includes('<strong><a href="https://example.com/a_b?x=1&amp;y=2" target="_blank" rel="noreferrer">https://example.com/a_b?x=1&amp;y=2</a></strong>'), bare);
+  check('markdown: inline code is not linked, and a quote does not end up in the address', bare.includes('<code>https://in.code</code>') && bare.includes('href="https://quoted.example"'), bare);
+  const labelled = renderMarkdown('[https://example.com](https://example.com) and [**docs**](https://example.com/docs)');
+  check('markdown: an explicit link is not linked twice, and its label still takes bold', labelled.split('<a ').length === 3 && labelled.includes('<strong>docs</strong></a>'), labelled);
   check('markdown: explicit br tag becomes a line break', /line<br>break/.test(md), md);
   check('markdown: italic with * and _', md.includes('<em>italic</em>') && md.includes('<em>also</em>'), md);
   const inertTags = renderMarkdown('<b>x</b> and <img src=x onerror=alert(1)>');
