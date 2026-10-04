@@ -65,7 +65,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `.../lib/api/mutations.mjs` | Entry, progress, pin and reset API routes |
 | `.../lib/api/files.mjs` | Attached files: the upload that copies one into the records folder, and its download |
 | `.../lib/api/local-files.mjs` | Links to project files: opening one in the editor, and reading one for the page viewer |
-| `…/ui/page.html`, `page.css`, `markdown.js`, `entries.js`, `settings.js`, `layout.js`, `transcript.js`, `page.js` | Page shell, styles, Markdown and entry renderers, settings, layout and transcript-data controllers, and client script, joined into one HTML at server start |
+| `…/ui/page.html`, `page.css`, `markdown.js`, `diagrams.js`, `entries.js`, `settings.js`, `layout.js`, `transcript.js`, `page.js` | Page shell, styles, Markdown renderer, Mermaid diagrams, entry renderer, settings, layout and transcript-data controllers, and client script, joined into one HTML at server start |
 | `…/SKILL.md` | Instructions the agent follows |
 | `…/references/reference.md` | This document |
 | `README.md` | npm page |
@@ -483,8 +483,17 @@ An agent points the user at a file in the project — the line it changed, the c
 - **Answering**: while `state.answering.open`, a spinner under the conversation shows `state.answering.progress`, the line the agent last sent, or a general message when it has sent none.
 - **Drawing**: each card is kept by entry ID with a version (body, heading, question mode, note and revision counts, pinned or not); only cards whose ID or version differ are added, replaced, moved or removed.
 - **Scroll**: near the bottom it follows new entries; while reading older entries it keeps the visible conversation entry and its screen position when entries are added or AI-cleaned question display changes. The pinned panel keeps its own scroll position. A `Scroll to bottom` button returns to the latest entry. The position before a reload is kept in `sessionStorage`.
-- **Markdown**: all text is HTML-escaped first. Entry headings use inline formatting. Bodies support: paragraphs, `#` headings (drawn as `h4`–`h6`), `>` quotes, `---` rules (also `***` and `___`), bold, italics, `<br>`, inline code, links (`http`, `https`, `mailto`, `/`, `#` only; a link to an attached file downloads it, and a `file:` link opens a project file; a bare `http`/`https` address outside code is linked too), flat lists, tables, and fenced code blocks opened and closed with three backticks or three tildes, optionally followed by a language label for light highlighting (`js`/`ts`, `json`, `py`, `bash`/`sh`, `ps1`, `html`/`xml`, `css`); each block has a transparent copy icon button that changes to a check after copying or an x if it fails.
+- **Markdown**: all text is HTML-escaped first. Entry headings use inline formatting. Bodies support: paragraphs, `#` headings (drawn as `h4`–`h6`), `>` quotes, `---` rules (also `***` and `___`), bold, italics, `<br>`, inline code, links (`http`, `https`, `mailto`, `/`, `#` only; a link to an attached file downloads it, and a `file:` link opens a project file; a bare `http`/`https` address outside code is linked too), flat lists, tables, fenced `mermaid` blocks drawn as diagrams ([7.1](#71-diagrams)), and fenced code blocks opened and closed with three backticks or three tildes, optionally followed by a language label for light highlighting (`js`/`ts`, `json`, `py`, `bash`/`sh`, `ps1`, `html`/`xml`, `css`); each block has a transparent copy icon button that changes to a check after copying or an x if it fails.
 - **Theme**: light and dark, following the system until the reader chooses; the choice and layout sizes are kept in `localStorage`.
+
+### 7.1 Diagrams
+
+A fenced block tagged `mermaid` is drawn as a diagram, in replies and in the pinned document alike.
+
+- The renderer writes the block as its source, a code block inside `.mermaid-block`. The page then loads Mermaid — only when a diagram is on the page, from `cdn.jsdelivr.net`, version 12.1.0, checked against its `sha384` hash — and draws over it with `securityLevel: 'strict'` and the page's light or dark theme, redrawing when the theme changes.
+- A **Source** button on the diagram shows the text it came from. A diagram Mermaid cannot parse keeps its source on the page with the parser's message (where it failed and what it expected) under it; with no network (or the script blocked) every diagram stays as source with a note saying so.
+- Drawn diagrams are kept by source and theme, so the pinned area, which is rebuilt on every refresh, does not redraw them.
+- The script comes from the network on first use, so opening a diagram tells the CDN that this page asked for Mermaid; nothing from the transcript is sent.
 
 ## 8. Broadcast
 
@@ -550,6 +559,7 @@ Tests use temporary folders and never touch the real home folder or global npm. 
 |---|---|
 | Highlighting | A light regex tokenizer: regex literals, triple-quoted strings, heredocs and TypeScript types are not coloured correctly |
 | Markdown | No nested lists or images; HTML tags other than `<br>` show as text |
+| Diagrams | Need the network once per page load to fetch Mermaid; offline they stay as source |
 | Old entries | Loaded 50 at a time while scrolling up; no jump to an entry |
 | Reading position | After a reload, restored by entry only if it is among the latest 50 |
 | Answer lock | An answer whose agent never replies blocks **other** agents' questions for up to 10 minutes; the agent answering is not blocked |

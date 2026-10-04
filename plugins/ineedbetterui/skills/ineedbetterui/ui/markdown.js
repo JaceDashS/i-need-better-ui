@@ -108,6 +108,14 @@ const ineedbetteruiMarkdown = (() => {
     }
     return out;
   }
+  // A mermaid block keeps its source as a code block: the page draws the
+  // diagram over it when it can, and the source stays readable when it cannot.
+  function codeBlock(source, language) {
+    if (language === 'mermaid') return '<div class="mermaid-block"><pre class="code-block" data-lang="mermaid"><code>' + escapeHtml(source) + '</code></pre></div>';
+    const langName = codeLanguageName(language);
+    const attr = langName ? ' data-lang="' + langName + '"' : '';
+    return '<pre class="code-block"' + attr + '><code>' + highlightCode(source, language) + '</code></pre>';
+  }
   function renderMarkdown(value) {
     const lines = String(value ?? '').replace(/\r\n?/g, '\n').split('\n');
     const output = [];
@@ -121,7 +129,7 @@ const ineedbetteruiMarkdown = (() => {
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
       if (code !== null) {
-        if (line.trim() === codeFence) { const source = code.join('\n'); const langName = codeLanguageName(codeLanguage); const attr = langName ? ' data-lang="' + langName + '"' : ''; output.push('<pre class="code-block"' + attr + '><code>' + highlightCode(source, codeLanguage) + '</code></pre>'); code = null; codeFence = null; codeLanguage = ''; }
+        if (line.trim() === codeFence) { output.push(codeBlock(code.join('\n'), codeLanguage)); code = null; codeFence = null; codeLanguage = ''; }
         else code.push(line);
         continue;
       }
@@ -168,7 +176,7 @@ const ineedbetteruiMarkdown = (() => {
       if (!line.trim()) { flushParagraph(); flushList(); continue; }
       flushList(); paragraph.push(line);
     }
-    if (code !== null) { const source = code.join('\n'); const langName = codeLanguageName(codeLanguage); const attr = langName ? ' data-lang="' + langName + '"' : ''; output.push('<pre class="code-block"' + attr + '><code>' + highlightCode(source, codeLanguage) + '</code></pre>'); }
+    if (code !== null) output.push(codeBlock(code.join('\n'), codeLanguage));
     flushParagraph(); flushList();
     return output.join('');
   }

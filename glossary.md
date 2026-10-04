@@ -82,3 +82,7 @@
 - Definition: A floating conversation control shown when the page is more than 24 pixels from its bottom; moves to the latest entry.
 - Code: `#scroll-bottom`, `isAtBottom`, `scrollToLatest`
 - Notes: Hidden near the bottom, where new entries continue to follow automatically.
+
+## Diagram
+- Definition: A fenced `mermaid` block in a reply or pinned document, drawn by the page with Mermaid loaded on demand; shown as source when it cannot be drawn.
+- Code: `.mermaid-block`, `ineedbetteruiDiagrams`, `ui/diagrams.js`

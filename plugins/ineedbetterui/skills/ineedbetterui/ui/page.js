@@ -1,6 +1,7 @@
 (() => {
   'use strict';
   const root = document.documentElement;
+  const diagrams = ineedbetteruiDiagrams.createDiagrams({ window, document, root });
   const sidebar = document.getElementById('sidebar');
   const outlineSection = document.getElementById('outline-section');
   const outlineScroll = document.getElementById('outline-scroll');
@@ -265,6 +266,7 @@
     const shown = target && view.pin ? target.id + ':' + (transcript.pinnedData.replies.length) + ':' + (transcript.state.pin.revisionCount || 0) : null;
     layout.syncPinned(shown);
     entryRenderer.render(target ? target.id : null);
+    void diagrams.renderAll();
     empty.textContent = transcript.needsToken ? L().needToken : L().empty;
     empty.hidden = !(transcript.needsToken || transcript.loaded) || transcript.entries.length > 0;
     // An answer stays open until the agent's reply; show that it is not over.

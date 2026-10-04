@@ -253,6 +253,13 @@ time,.muted{color:var(--muted);font-size:12px}
 .viewer-line:before{content:attr(data-no);display:inline-block;width:3.5em;margin-right:12px;text-align:right;color:var(--muted);user-select:none}
 .viewer-target{display:inline-block;width:100%;background:var(--nested-bg)}
 .entry a.file-link:before{content:"\2193 ";font-size:.9em}
+.mermaid-block{position:relative;margin:10px 0;width:min(720px,100%)}
+.mermaid-figure{overflow-x:auto;padding:8px 0;text-align:center}
+.mermaid-figure svg{max-width:100%;height:auto}
+.mermaid-block.rendered:not(.show-source) > pre,.mermaid-block.rendered:not(.show-source) > .code-block-wrap,.mermaid-block.show-source > .mermaid-figure{display:none}
+.mermaid-toggle{position:absolute;top:4px;right:4px;padding:2px 8px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:6px;font-size:11px;opacity:0;transition:opacity .15s}
+.mermaid-block:hover .mermaid-toggle,.mermaid-toggle:focus-visible{opacity:1}
+.mermaid-error{margin:4px 0 0;color:var(--muted);font-size:12px;font-family:ui-monospace,monospace;white-space:pre-wrap;overflow-x:auto}
 .entry hr{margin:14px 0;border:0;border-top:1px solid var(--line)}
 .entry blockquote{margin:10px 0;padding:6px 14px;border-left:3px solid var(--line);color:var(--muted)}
 .entry blockquote code{background:var(--nested-bg)}

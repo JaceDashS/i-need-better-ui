@@ -73,6 +73,9 @@ try {
   check('markdown: inline code is not linked, and a quote does not end up in the address', bare.includes('<code>https://in.code</code>') && bare.includes('href="https://quoted.example"'), bare);
   const labelled = renderMarkdown('[https://example.com](https://example.com) and [**docs**](https://example.com/docs)');
   check('markdown: an explicit link is not linked twice, and its label still takes bold', labelled.split('<a ').length === 3 && labelled.includes('<strong>docs</strong></a>'), labelled);
+  const diagram = renderMarkdown('```mermaid\nflowchart LR\n  A["<b>x</b>"] --> B\n```');
+  check('markdown: a mermaid block keeps its source, escaped, for the page to draw', diagram === '<div class="mermaid-block"><pre class="code-block" data-lang="mermaid"><code>flowchart LR\n  A[&quot;&lt;b&gt;x&lt;/b&gt;&quot;] --&gt; B</code></pre></div>', diagram);
+  check('page loads Mermaid only on demand, from a pinned version checked by its hash', html.includes('mermaid@12.1.0/dist/mermaid.min.js') && /sha384-[A-Za-z0-9+/=]{64}/.test(html) && html.includes("securityLevel: 'strict'") && !/<script[^>]+mermaid/.test(html));
   check('markdown: explicit br tag becomes a line break', /line<br>break/.test(md), md);
   check('markdown: italic with * and _', md.includes('<em>italic</em>') && md.includes('<em>also</em>'), md);
   const inertTags = renderMarkdown('<b>x</b> and <img src=x onerror=alert(1)>');
