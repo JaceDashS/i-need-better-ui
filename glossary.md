@@ -67,3 +67,8 @@
 - Definition: A file an agent hands to the user: a copy uploaded with `attach`, kept in the records folder, and downloaded from a link in a reply or the pinned document.
 - Code: `ineedbetterui attach`, `POST /api/files`, `GET /api/files/:id/:name`, `handleFileRoutes`, `a.file-link`
 - Avoid: "upload" for the user-facing feature; the user downloads, the agent attaches.
+
+## Local file link
+- Definition: A Markdown link `[label](file:<project path>#L<line>)` to a live file in the project. Clicking opens it in the editor on this computer, or in the page viewer otherwise; only files a recorded entry links to can be opened or read.
+- Code: `file:` links, `a.local-link`, `POST /api/local/open`, `GET /api/local`, `createLocalFileRoutes`, `INEEDBETTERUI_EDITOR`
+- Notes: Distinct from an attached file, which is a stored copy for download.

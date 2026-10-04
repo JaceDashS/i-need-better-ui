@@ -64,6 +64,9 @@ try {
   check('markdown: a table separator is not a rule', renderMarkdown('| a | b |\n|---|---|\n| c | d |').includes('<table>'));
   const fileLink = renderMarkdown('[report.pdf](/api/files/0123456789ab/report.pdf) and [docs](/guide)');
   check('markdown: an attached-file link downloads; other links open as before', fileLink.includes('<a class="file-link" href="/api/files/0123456789ab/report.pdf" download>report.pdf</a>') && fileLink.includes('<a href="/guide" target="_blank" rel="noreferrer">docs</a>'), fileLink);
+  const localLink = renderMarkdown('[app.js:42](file:src/app.js#L42) and [readme](file:README.md)');
+  check('markdown: a file: link becomes a local-file link with its path and line', localLink.includes('<a class="local-link" href="#" data-path="src/app.js" data-line="42">app.js:42</a>') && localLink.includes('<a class="local-link" href="#" data-path="README.md">readme</a>'), localLink);
+  check('markdown: a file: link cannot break out of its attribute', !renderMarkdown('[x](file:a"onclick=alert(1))').includes('"onclick'));
   check('markdown: explicit br tag becomes a line break', /line<br>break/.test(md), md);
   check('markdown: italic with * and _', md.includes('<em>italic</em>') && md.includes('<em>also</em>'), md);
   const inertTags = renderMarkdown('<b>x</b> and <img src=x onerror=alert(1)>');

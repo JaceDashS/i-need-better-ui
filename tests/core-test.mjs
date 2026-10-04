@@ -16,6 +16,8 @@ const sessionId = createHash('sha256').update(process.platform === 'win32' ? rea
 const dataFile = path.join(realDir, 'node_modules', '.ineedbetterui', 'transcript.jsonl');
 const { check, finish } = createResults();
 
+// Opening a linked file must never start a real editor during the tests.
+process.env.INEEDBETTERUI_EDITOR = 'none';
 const runServer = () => startServer(dir);
 let server = runServer();
 await server.ready;
@@ -301,6 +303,25 @@ try {
   const afterCancel = await call('POST', '/api/entries', { kind: 'question', rawBody: 'next one', cleanedBody: 'Next one.' });
   check('the next question is accepted after a cancelled answer', afterCancel.status === 201);
   await call('POST', '/api/entries', { kind: 'report', body: 'answer' });
+
+  // ---------- links to project files ----------
+  fs.mkdirSync(path.join(dir, 'src'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'src', 'app.js'), 'const a = 1;\nconst b = 2;\n');
+  fs.writeFileSync(path.join(dir, 'secret.env'), 'TOKEN=1\n');
+  fs.writeFileSync(path.join(dir, 'image.bin'), Buffer.from([1, 0, 2]));
+  await call('POST', '/api/entries', { kind: 'question', rawBody: 'where?', cleanedBody: 'Where?' });
+  await call('POST', '/api/entries', { kind: 'report', body: 'See [app.js:2](file:src/app.js#L2), [the image](file:./image.bin) and [gone](file:src/gone.js).' });
+  const viewed = await call('GET', '/api/local?path=' + encodeURIComponent('src/app.js'));
+  check('a linked project file can be read for the page viewer', viewed.status === 200 && viewed.data.content === 'const a = 1;\nconst b = 2;\n' && viewed.data.path === 'src/app.js', viewed.data);
+  check('a link written with ./ or backslashes names the same file', (await call('GET', '/api/local?path=' + encodeURIComponent('src\\app.js'))).status === 200);
+  check('a project file no entry links to cannot be read', (await call('GET', '/api/local?path=secret.env')).status === 404);
+  check('a path out of the project is refused', (await call('GET', '/api/local?path=' + encodeURIComponent('../outside.txt'))).status === 400);
+  check('a binary file is not shown as text', (await call('GET', '/api/local?path=image.bin')).status === 400);
+  check('a linked file that no longer exists is not found', (await call('GET', '/api/local?path=src/gone.js')).status === 404);
+  const openedLocal = await call('POST', '/api/local/open', { path: 'src/app.js', line: 2 }, asPage);
+  check('with no editor, opening says so and the page falls back to the viewer', openedLocal.status === 200 && openedLocal.data.opened === false && /No editor/.test(openedLocal.data.reason), openedLocal.data);
+  check('only the page opens files in the editor, not an agent', (await call('POST', '/api/local/open', { path: 'src/app.js' })).status === 400);
+  check('the page cannot open a file no entry links to', (await call('POST', '/api/local/open', { path: 'secret.env' }, asPage)).status === 404);
 
   // ---------- files the agent hands to the user ----------
   const fileText = '보고서 (draft)\n<script>alert(1)</script>\n';

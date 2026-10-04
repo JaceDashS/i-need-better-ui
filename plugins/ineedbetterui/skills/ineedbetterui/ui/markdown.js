@@ -9,6 +9,9 @@ const ineedbetteruiMarkdown = (() => {
     const hold = html => { tokens.push(html); return '\u0001' + (tokens.length - 1) + '\u0002'; };
     text = text.replace(/\x60([^\x60\n]+)\x60/g, (_, code) => hold('<code>' + code + '</code>'));
     text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
+      // A project file: opened in the editor, or shown on the page instead.
+      const local = /^file:([^#]+)(?:#L(\d+))?$/.exec(url);
+      if (local) return '<a class="local-link" href="#" data-path="' + local[1] + '"' + (local[2] ? ' data-line="' + local[2] + '"' : '') + '>' + label + '</a>';
       if (!/^(?:https?:\/\/|mailto:|\/|#)/i.test(url)) return label;
       // A file the agent attached: saved, not opened, from this page.
       if (/^\/api\/files\/[0-9a-f]{12}\/[^/]+$/.test(url)) return '<a class="file-link" href="' + url + '" download>' + label + '</a>';

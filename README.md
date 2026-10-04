@@ -102,6 +102,7 @@ Things worth asking for:
 - "Pin that answer."
 - (With **Add reply** on) "Add a line explaining the word *estimate*." The agent edits the pinned answer, and the page shows what changed.
 - "Make an outline for this task and keep it updated."
+- "Show me where you changed it." — the agent links the file, like `app.js:42`; clicking it opens that line in VS Code, or shows the file on the page when no editor is available (another device, no VS Code). Set `INEEDBETTERUI_EDITOR` to use another editor that takes `-g file:line`.
 - "Give me the report as a file." — the agent attaches it, and a download link (↓) appears in its answer or in the pinned answer. Attached files are kept in `node_modules/.ineedbetterui/files/`.
 - "Who is answering?" — each agent gets a name like `claude-otter`, shown on what it wrote whenever more than one agent shares the transcript.
 

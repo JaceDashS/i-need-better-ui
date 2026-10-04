@@ -47,7 +47,7 @@ Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the wr
   5. `other`: an acknowledgement or anything else that fits none of these.
 - Write progress, bodies, headings, cleaned questions and outline titles in the conversation's language. The UI and instructions remain English.
 - A question needs the user's exact words and a cleaned version that preserves intent, conditions and force, adds nothing, and removes only greetings, repetition and meta phrasing.
-- To give the user a file you made or changed, run `ineedbetterui attach <path>` and put the returned `file.markdown` link in your reply or pinned-document edit; the user downloads it from the page. Attach only what the user should have, at most 20 MB.
+- To point at a file in the project, link it as `[app.js:42](file:src/app.js#L42)` (path relative to the project); the user opens it in their editor, or on the page when no editor is available. To give the user a file you made or changed, run `ineedbetterui attach <path>` and put the returned `file.markdown` link in your reply or pinned-document edit; the user downloads it from the page. Attach only what the user should have, at most 20 MB.
 - If a reply exceeds the active limit, shorten it; never split or truncate it. Recorded replies are immutable, so correct one with a new reply.
 - Send `progress` right after recording the question, saying what you will do first, and again each time you start a new step: a file to change, a test or build run, a restart, the next outline item. Chain it onto that step's command with `&&` so it costs no extra call. Writing the same thing in your chat does not reach the page. It is visible but not recorded, and the reply clears it.
 

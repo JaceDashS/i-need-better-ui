@@ -13,6 +13,7 @@ import { handleSettingsRoutes } from './lib/api/settings.mjs';
 import { handleOutlineRoutes } from './lib/api/outline.mjs';
 import { handleMutationRoutes } from './lib/api/mutations.mjs';
 import { handleFileRoutes } from './lib/api/files.mjs';
+import { createLocalFileRoutes } from './lib/api/local-files.mjs';
 import { createAgentRegistry, USER_NAME } from './lib/agents.mjs';
 import { createProjectInfoStore } from './lib/project-info.mjs';
 import { createServerRuntime } from './lib/server-runtime.mjs';
@@ -276,6 +277,9 @@ const serverRuntime = createServerRuntime({
 const OPEN_ROUTES = new Set(['/api/agents']);
 
 const fileApiContext = { sessionDir, readJson, jsonResponse, errorResponse };
+const handleLocalFileRoutes = createLocalFileRoutes({
+  projectPath, runtime: () => runtime, isLoopbackRequest: req => serverRuntime.isLoopbackRequest(req), readJson, jsonResponse, errorResponse
+});
 
 const readApiContext = {
   appName: APP_NAME,
@@ -361,6 +365,8 @@ async function handleApi(req, res, url) {
     }
   }
   if (await handleFileRoutes(req, res, url, fileApiContext)) return;
+
+  if (await handleLocalFileRoutes(req, res, url)) return;
 
   if (handleReadRoutes(req, res, url, readApiContext)) return;
 

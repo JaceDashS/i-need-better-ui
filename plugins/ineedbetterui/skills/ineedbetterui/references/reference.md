@@ -64,6 +64,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `.../lib/api/outline.mjs` | Outline API routes |
 | `.../lib/api/mutations.mjs` | Entry, progress, pin and reset API routes |
 | `.../lib/api/files.mjs` | Attached files: the upload that copies one into the records folder, and its download |
+| `.../lib/api/local-files.mjs` | Links to project files: opening one in the editor, and reading one for the page viewer |
 | `…/ui/page.html`, `page.css`, `markdown.js`, `entries.js`, `settings.js`, `layout.js`, `transcript.js`, `page.js` | Page shell, styles, Markdown and entry renderers, settings, layout and transcript-data controllers, and client script, joined into one HTML at server start |
 | `…/SKILL.md` | Instructions the agent follows |
 | `…/references/reference.md` | This document |
@@ -266,6 +267,8 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `POST` | `/api/progress` | Say what you are doing while answering. Shown to the user, never recorded | `200`, `409` |
 | `POST` | `/api/files` | Attach a file: `{name, content}` with the bytes in base64, up to 20 MB. Returns its download link | `201`, `400` |
 | `GET` | `/api/files/:id/:name` | Download an attached file, always as an attachment | `200`, `404` |
+| `POST` | `/api/local/open` | Open a linked project file in the editor (`{path, line?}`). The page on this computer only | `200`, `400`, `404` |
+| `GET` | `/api/local` | Read a linked project file for the page viewer; query `path` is the project-relative path | `200`, `400`, `404` |
 | `GET` | `/api/outline` | `{ok, version, items}`; `items` is empty when there is no outline | `200` |
 | `PATCH` | `/api/outline` | Make the outline, or edit its titles, types and numbering | `200`, `409` |
 | `PATCH` | `/api/outline/status` | Move item statuses, one step each | `200`, `409` |
@@ -457,6 +460,19 @@ ineedbetterui attach out/report.pdf            # or --name to download it under 
 - `GET /api/files/:id/:name` always answers as a download (`Content-Disposition: attachment`, `application/octet-stream`, `nosniff`), so an attached `.html` never runs as the page. Another device needs the access token like any API call; the page adds the one it kept when the link is clicked.
 - `name` is a plain file name, up to 120 characters, with no folders; the command uses the file's own name unless `--name` gives another. An unknown id or name is `404`.
 
+### 6.9 Links to project files
+
+An agent points the user at a file in the project — the line it changed, the config it means — with a `file:` link instead of a copy:
+
+~~~markdown
+[app.js:42](file:src/app.js#L42)
+~~~
+
+- The path is relative to the project folder, with `/` (spaces as `%20`); `#L<n>` is optional. It works in replies and in the pinned document alike.
+- On this computer a click asks `POST /api/local/open` to open the file at that line in the editor: VS Code's `code -g`, or the command named by `INEEDBETTERUI_EDITOR` (`none` for no editor). It answers `{opened:true}`, or `{opened:false, reason}` when no editor was found or the path cannot be handed to one safely.
+- Otherwise — another device, no editor, a refusal — the page shows the file itself: `GET /api/local?path=` returns `{path, size, content}` and a viewer opens with line numbers, highlighting by extension and the linked line marked. Text files up to 1 MB; anything else is refused with a pointer to `attach`.
+- **Only a file some current entry links to** can be opened or read, so the page cannot be used to browse the project, including from another device with the access token. A path outside the project is `400`; an unlinked or missing file is `404`. It shows the file as it is now; to hand over a version that stays, attach it ([6.8](#68-attached-files)).
+
 ## 7. Page
 
 - **Layout**: a sidebar (a pin button reading `Hide pinned`/`Show pinned`, lit while the pinned reply is showing and the icon alone once the sidebar is collapsed; kind legend; outline with a clear button, reduced to its numbers when the sidebar is collapsed, still carrying the colour, weight and line through that show where the work is; and at the bottom the theme and settings buttons) and the conversation, oldest at the top, questions on the right, replies on the left. The pinned reply sits at the top, across the full width rather than to one side, and carries the same pin button as its entry does, so it can be unpinned where it is read. It is as tall as it needs to be and scrolls inside that; its divider drags (or takes arrow keys) to any height between a glimpse and the smaller of the whole message and 90% of the window, kept in this browser.
@@ -467,7 +483,7 @@ ineedbetterui attach out/report.pdf            # or --name to download it under 
 - **Answering**: while `state.answering.open`, a spinner under the conversation shows `state.answering.progress`, the line the agent last sent, or a general message when it has sent none.
 - **Drawing**: each card is kept by entry ID with a version (body, heading, question mode, note and revision counts, pinned or not); only cards whose ID or version differ are added, replaced, moved or removed.
 - **Scroll**: at the bottom it follows new entries; otherwise the entry on screen stays in place. The position before a reload is kept in `sessionStorage`.
-- **Markdown**: all text is HTML-escaped first. Entry headings use inline formatting. Bodies support: paragraphs, `#` headings (drawn as `h4`–`h6`), `>` quotes, `---` rules (also `***` and `___`), bold, italics, `<br>`, inline code, links (`http`, `https`, `mailto`, `/`, `#` only; a link to an attached file downloads it), flat lists, tables, and fenced code blocks opened and closed with three backticks or three tildes, optionally followed by a language label for light highlighting (`js`/`ts`, `json`, `py`, `bash`/`sh`, `ps1`, `html`/`xml`, `css`); each block has a transparent copy icon button that changes to a check after copying or an x if it fails.
+- **Markdown**: all text is HTML-escaped first. Entry headings use inline formatting. Bodies support: paragraphs, `#` headings (drawn as `h4`–`h6`), `>` quotes, `---` rules (also `***` and `___`), bold, italics, `<br>`, inline code, links (`http`, `https`, `mailto`, `/`, `#` only; a link to an attached file downloads it, and a `file:` link opens a project file), flat lists, tables, and fenced code blocks opened and closed with three backticks or three tildes, optionally followed by a language label for light highlighting (`js`/`ts`, `json`, `py`, `bash`/`sh`, `ps1`, `html`/`xml`, `css`); each block has a transparent copy icon button that changes to a check after copying or an x if it fails.
 - **Theme**: light and dark, following the system until the reader chooses; the choice and layout sizes are kept in `localStorage`.
 
 ## 8. Broadcast

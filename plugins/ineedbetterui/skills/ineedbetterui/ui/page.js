@@ -395,9 +395,54 @@
   document.getElementById('vis-pin').addEventListener('click', () => { view.pin = !view.pin; saveView(); render(); });
   document.getElementById('settings-button').addEventListener('click', () => { if (document.getElementById('settings-overlay').hidden) settings.setOpen(true); else settings.cancel(); });
   document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !document.getElementById('viewer-overlay').hidden) { closeViewer(); return; }
     if (event.key !== 'Escape' || document.getElementById('settings-overlay').hidden) return;
     settings.cancel();
   });
+  // A link to a project file opens it in the editor on this computer; when no
+  // editor can (another device, no editor found, an error) the page shows it.
+  const viewerOverlay = document.getElementById('viewer-overlay');
+  function closeViewer() { viewerOverlay.hidden = true; }
+  async function showLocalFile(filePath, line, note) {
+    try {
+      const data = await fetchJson('/api/local?path=' + encodeURIComponent(filePath));
+      const { highlightCode } = ineedbetteruiMarkdown;
+      const extension = (data.path.split('.').pop() || '').toLowerCase();
+      // Line by line, so every line is whole markup: a comment spanning lines
+      // loses its colour after the first, which is the price of the numbers.
+      const lines = data.content.replace(/\n$/, '').split('\n').map(text => highlightCode(text, extension));
+      document.getElementById('viewer-path').textContent = data.path + (line ? ':' + line : '');
+      document.getElementById('viewer-note').textContent = note || '';
+      document.getElementById('viewer-code').innerHTML = lines.map((html, index) => '<span class="viewer-line' + (index + 1 === line ? ' viewer-target' : '') + '" data-no="' + (index + 1) + '">' + (html || ' ') + '</span>').join('\n');
+      viewerOverlay.hidden = false;
+      const target = viewerOverlay.querySelector('.viewer-target');
+      if (target) target.scrollIntoView({ block: 'center' });
+      else document.getElementById('viewer-code').scrollTop = 0;
+    } catch (error) {
+      window.alert(error.message);
+    }
+  }
+  document.addEventListener('click', async event => {
+    const link = event.target.closest && event.target.closest('a.local-link');
+    if (!link) return;
+    event.preventDefault();
+    let filePath = link.dataset.path || '';
+    try { filePath = decodeURIComponent(filePath); } catch {}
+    const line = Number(link.dataset.line) || null;
+    let note = '';
+    if (isThisComputer()) {
+      try {
+        const result = await fetchJson('/api/local/open', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' }, body: JSON.stringify({ path: filePath, line }) });
+        if (result.opened) return;
+        note = result.reason || '';
+      } catch (error) {
+        note = error.message;
+      }
+    }
+    await showLocalFile(filePath, line, note);
+  });
+  document.getElementById('viewer-close').addEventListener('click', closeViewer);
+  viewerOverlay.addEventListener('pointerdown', event => { if (event.target === viewerOverlay) closeViewer(); });
   document.addEventListener('pointerdown', event => {
     // A click outside the panel (on the dimmed background) closes it.
     const overlay = document.getElementById('settings-overlay');
