@@ -17,7 +17,16 @@ Records belong to `node_modules/.ineedbetterui/` in the repository root; `tester
 
 ## Apply changes
 
-When the user asks to change, fix or investigate this repository, read [references/development.md](references/development.md) and carry out the change. Apply each change to the local workflow and verify it before reporting it as done.
+After each change to this repository, refresh what consumes it and confirm the new version is loaded before reporting it as done:
+
+| Changed | Refresh and verify |
+|---|---|
+| Server, UI or CLI source | Run `node bin/ineedbetterui.mjs stop` and start it again from the repository root, then reload the page and check the change. Restart before your next recording write when the CLI changed, since an older server may refuse what the new CLI sends. |
+| Product skill or references | Reread the edited files in this session. |
+| This development skill | Run `node scripts/install-ineedbetterui-dev.mjs` and reread it. Claude Code loads the refreshed copy in a new session. |
+| Anything else | Run the tests or command that consume it. |
+
+Restarting keeps `node_modules/.ineedbetterui/`.
 
 ## Maintaining this skill
 

@@ -208,7 +208,7 @@ Open this repository root in Codex or Claude Code to use the repository-local de
 - Codex: invoke `$ineedbetterui-dev`.
 - Claude Code: run `node scripts/install-ineedbetterui-dev.mjs` once, start a new session in this folder, then invoke `/ineedbetterui-dev`.
 
-The canonical skill source stays under `.agents/skills/ineedbetterui-dev/`, outside the npm package. Rerun the installer after changing the skill instructions or references. Both agents use `node bin/ineedbetterui.mjs` rather than the globally installed command.
+The canonical skill source stays under `.agents/skills/ineedbetterui-dev/`, outside the npm package. Rerun the installer after changing the skill. Both agents use `node bin/ineedbetterui.mjs` rather than the globally installed command.
 
 Open the URL it prints, then send a request to test recording, question wording, outlines, or pinned replies. Records are stored in the repository's `node_modules/.ineedbetterui/`; the sample data under `tester/node_modules/.ineedbetterui/` is separate.
 
