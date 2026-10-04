@@ -1,9 +1,32 @@
 # Local Development
 
-Use this guidance when the user asks to change, fix, or investigate I Need Better UI in this repository.
+Use this guidance when the user asks to change, fix or investigate I Need Better UI in this repository.
 
-- Treat a reported failure or requested behavior change as implementation work: inspect the relevant source, make the requested change, and report the result. Do not stop at a general explanation or plan unless the user asks for one.
-- Work in the current repository. Check `git status --short` before editing and preserve unrelated user changes. Follow the repository's `AGENTS.md` and glossary/decision-log rules.
-- Product code lives under `bin/` and `plugins/ineedbetterui/skills/ineedbetterui/`. Keep this development guidance under `.agents/skills/ineedbetterui-dev/`; `package.json` excludes `.agents/` from the npm package. This skill is for local development only.
-- After every requested change, apply the changed artifact to the local development workflow and verify that the updated version is loaded before reporting completion. Choose the refresh step for the changed artifact: for server or UI source, stop the project server with `node bin/ineedbetterui.mjs stop`, start it again from the repository root, and reload the printed local URL; for skill or instruction files, reread the edited instructions or start a fresh session; for other changes, run the relevant local command or check that consumes them.
-- Preserve `node_modules/.ineedbetterui/` transcript data when restarting the server. Do not add `.agents/` to the npm package or overwrite the global product skill.
+## Scope
+
+- Treat a reported failure or requested behavior change as implementation work: inspect the relevant source, make the change and report the result. Give only an explanation or plan when the user asks for one.
+- Run `git status --short` before editing and preserve unrelated changes.
+- Product code lives under `bin/` and `plugins/ineedbetterui/skills/ineedbetterui/`. The product skill, its references and the README ship in the npm package, so change their instructions only when the user asks for a product change.
+- Development guidance lives under `.agents/skills/ineedbetterui-dev/`. It stays out of the npm package and the global skill folders.
+
+## Apply and verify
+
+After each change, refresh what consumes it and confirm the new version is loaded:
+
+| Changed | Refresh and verify |
+|---|---|
+| Server or UI source | `node bin/ineedbetterui.mjs stop`, start it again from the repository root, reload the printed URL and check the change on the page. The server assembles UI source at startup. |
+| Product skill or references | Reread the edited files in this session. |
+| This development skill | Run `node scripts/install-ineedbetterui-dev.mjs`, check that the `.claude/skills/ineedbetterui-dev/` copy matches, and reread the edited files. Claude Code needs a new session to load the copy. |
+| Anything else | Run the local command, test or check that consumes it. |
+
+- Run the tests under `tests/` related to the change when it touches behavior, and report any you skipped.
+- Preserve `node_modules/.ineedbetterui/` across restarts. Never run a command that deletes `node_modules` without warning the user first.
+- Never install or overwrite the global product skill as part of this workflow.
+
+## Records of the work
+
+- Commit each step locally as `[wip] <summary>` and do not push unless the user asks.
+- Update `glossary.md` in the same commit when a domain term is introduced or changes meaning.
+- Add an entry to `decisions.private.md` when you make a non-trivial decision. Never stage or commit `*.private.*` files.
+- Tell the user the WIP commit hash in the reply.

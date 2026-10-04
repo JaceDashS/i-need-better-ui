@@ -5,26 +5,30 @@ description: Develop this repository from its current local source and record th
 
 # I Need Better UI Development
 
-This is the canonical repository-local development skill. It works against the current checkout so requested changes can be applied and loaded locally as development proceeds. Keep its source under `.agents/skills/ineedbetterui-dev/`; that directory is excluded from the npm package.
+Develop I Need Better UI from the current checkout and record the conversation with the repository's own CLI. Work from the repository root, which contains `bin/ineedbetterui.mjs` and `plugins/ineedbetterui/skills/ineedbetterui/SKILL.md`.
 
-Codex discovers this skill from `.agents/skills/ineedbetterui-dev/`. To make it available to Claude Code in this repository, run `node scripts/install-ineedbetterui-dev.mjs`. The script copies this folder to `.claude/skills/ineedbetterui-dev/`; rerun it after changing these instructions or their references.
+The skill name is `ineedbetterui-dev`; the application name, CLI arguments, API headers and data format remain `ineedbetterui`.
 
-Use this skill from the repository root containing `bin/ineedbetterui.mjs` and `plugins/ineedbetterui/skills/ineedbetterui/SKILL.md`.
+## Start
 
-1. Read `plugins/ineedbetterui/skills/ineedbetterui/SKILL.md` and follow its recording, turn, sync, outline, and pinned-document rules.
-2. Use the repository CLI for every command. Replace `ineedbetterui <arguments>` in those instructions with `node bin/ineedbetterui.mjs <arguments>`. Never resolve the globally installed command for this workflow.
+1. Read `plugins/ineedbetterui/skills/ineedbetterui/SKILL.md` and follow its recording, turn, sync, outline and pinned-document rules. Resolve the documents it links, such as `references/reference.md`, under `plugins/ineedbetterui/skills/ineedbetterui/`.
+2. Run every command through the repository CLI: replace `ineedbetterui <arguments>` with `node bin/ineedbetterui.mjs <arguments>`. Never use the globally installed command or skill for this workflow.
+3. Start `node bin/ineedbetterui.mjs` in the background from the repository root, sending its output to `server.private.log` and `server-error.private.log`. If it reports that a server is already running, keep that server. Tell the user the URL.
+4. Calling this skill alone starts the server and records nothing. A request included with the invocation is recorded from that request on.
 
-3. Start `node bin/ineedbetterui.mjs` in the background with the repository root as its working directory. Tell the user the printed URL. Calling this skill alone starts the server without recording that invocation; a request included with the invocation starts recording from that request.
-4. Resolve referenced documentation under `plugins/ineedbetterui/skills/ineedbetterui/`, including `references/reference.md` for HTTP fallback and API details.
-5. When the user asks to change or fix this repository, read [references/development.md](references/development.md) and carry out the requested source change.
+Records belong to `node_modules/.ineedbetterui/` in the repository root. The sample records under `tester/node_modules/.ineedbetterui/` belong to a separate project; never write to them.
 
-The development skill name is `ineedbetterui-dev`; the application name, CLI arguments, API headers, and data format remain `ineedbetterui`. Records belong to `node_modules/.ineedbetterui/` in the repository root. The sample records under `tester/node_modules/.ineedbetterui/` belong to a separate project.
+## Identity and turn numbers
 
-## Agent identities in development
+- A new session is a new agent. Register once with `node bin/ineedbetterui.mjs register --model <model>` before the first write, even when `status` lists existing agents, and pass the returned token with every `record` and `progress` command, for example through `INEEDBETTERUI_TOKEN`. Never reuse another agent's token or name.
+- Only when the same session resumes after compaction, run `node bin/ineedbetterui.mjs status` and recover your own identity from it instead of registering again.
+- Turn numbers belong to each agent. Count the user's messages in your own session, starting at 1, even when the transcript already holds turns from other agents.
+- Write the files you pass to `--rawFile`, `--cleanedFile` and `--file` in a scratch or temporary directory. If they must be inside the repository, name them `*.private.*`.
 
-- Each independent agent that writes transcript entries must register its own identity once before its first write with `node bin/ineedbetterui.mjs register --model <model>` and keep the returned token for that session.
-- Pass that token with every `record` and `progress` command. Do not share a token or `INEEDBETTERUI_TOKEN` between independent agents; otherwise their entries may be assigned to the same writer.
-- When resuming the same agent after compaction, use `node bin/ineedbetterui.mjs status` to recover its identity instead of registering again. A new independent agent registers even if `status` shows one existing agent, because the single-agent fallback assumes that caller is the existing writer.
-- The UI displays writer labels only when loaded transcript entries contain at least two distinct agent names.
+## Changing the repository
 
-After each requested change, apply the changed artifact to the local development workflow and verify it is loaded before reporting completion. For server or UI source, stop the server with `node bin/ineedbetterui.mjs stop`, start it again from this repository, and reload the local page; the server assembles UI source at startup. For skill or instruction changes, reread the edited instructions in this session or start a fresh session. For other changes, run the relevant local command or check that consumes them. Preserve transcript data across restarts. Do not install or overwrite the global skill as part of this workflow.
+When the user asks to change, fix or investigate this repository, read [references/development.md](references/development.md) and carry out the change. Apply each change to the local workflow and verify it before reporting it as done.
+
+## Maintaining this skill
+
+The canonical source is `.agents/skills/ineedbetterui-dev/`, which Codex discovers and `package.json` excludes from the npm package. Claude Code reads a copy at `.claude/skills/ineedbetterui-dev/`. Edit only the canonical source, then run `node scripts/install-ineedbetterui-dev.mjs` to refresh the copy; edits made to the copy are overwritten.
