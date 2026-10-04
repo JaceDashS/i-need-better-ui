@@ -28,6 +28,11 @@
 - Code: `handleOutlineRoutes`, `outline-clear`
 - Notes: Clearing the outline removes its steps while retaining conversation entries and the pinned reply.
 
+## Pinned reply panel
+- Definition: The resizable area that keeps a selected reply above the conversation.
+- Code: `#pinned`, `.pinned-resize`, `pinnedMaxHeight`, `--pinned-h`
+- Notes: Its height is bounded by the pinned content and 90% of the viewport height; overflow scrolls inside the panel.
+
 ## Development skill
 - Definition: The repository-local `ineedbetterui-dev` skill for recording conversations and developing this repository through the current source CLI.
 - Code: `.agents/skills/ineedbetterui-dev/SKILL.md`, `.claude/skills/ineedbetterui-dev/`, `scripts/install-ineedbetterui-dev.mjs`, `bin/ineedbetterui.mjs`

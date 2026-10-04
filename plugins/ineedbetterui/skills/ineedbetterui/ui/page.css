@@ -253,7 +253,7 @@ time,.muted{color:var(--muted);font-size:12px}
 .entry pre.code-block{background:var(--code-bg);border:1px solid var(--line);border-radius:8px;overflow-x:auto;white-space:pre;padding:12px;margin:10px 0}
 .code-block code{white-space:pre}.tok-comment{color:var(--tok-comment);font-style:italic}.tok-string{color:var(--tok-string)}.tok-keyword{color:var(--tok-keyword)}.tok-number{color:var(--tok-number)}.tok-function{color:var(--tok-function)}
 .note strong{display:block;margin-bottom:2px}
-.pinned{position:sticky;top:0;z-index:12;margin:0 0 16px;padding:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 4px 12px var(--shadow-1);height:var(--pinned-h,auto);max-height:50vh;display:flex;flex-direction:column;min-height:0}
+.pinned{position:sticky;top:0;z-index:12;margin:0 0 16px;padding:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 4px 12px var(--shadow-1);height:var(--pinned-h,auto);max-height:90vh;display:flex;flex-direction:column;min-height:0}
 /* The divider itself is the grip, so it sits on the line rather than above it:
    in the flow it ended up a padding's distance up, over the message. */
 .pinned-resize{position:absolute;left:0;right:0;bottom:-5px;height:11px;z-index:1;cursor:ns-resize;touch-action:none}

@@ -118,6 +118,7 @@ const ineedbetteruiLayout = (() => {
     backdrop.addEventListener('click', closeSidebar);
 
     const pinnedMinHeight = 96;
+    const pinnedMaxViewportRatio = 0.9;
     const pinnedChromeHeight = () => pinned.getBoundingClientRect().height - pinnedScroll.getBoundingClientRect().height;
     let pinnedDrag = null;
     function pinnedContentHeight() {
@@ -126,7 +127,7 @@ const ineedbetteruiLayout = (() => {
     }
     function pinnedMaxHeight() {
       const whole = pinnedContentHeight() + pinnedChromeHeight();
-      return Math.max(pinnedMinHeight, Math.min(Math.floor(window.innerHeight * 0.5), Math.ceil(whole)));
+      return Math.max(pinnedMinHeight, Math.min(Math.floor(window.innerHeight * pinnedMaxViewportRatio), Math.ceil(whole)));
     }
     let pinnedAtMax = true;
     let preferredPinnedHeight = null;
