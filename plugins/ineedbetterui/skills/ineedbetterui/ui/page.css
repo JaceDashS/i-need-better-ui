@@ -112,7 +112,8 @@ button:disabled{cursor:not-allowed;opacity:.55}
 /* Collapsed, the columns close rather than being covered: the table follows the
    sidebar's width and every column but the first goes to nothing, while the
    text inside folds and fades on the legend's timing. */
-.sidebar:not(.open) .outline-scroll{overflow:hidden}
+.sidebar:not(.open) .outline-scroll{overflow-x:hidden;overflow-y:auto;scrollbar-width:none}
+.sidebar:not(.open) .outline-scroll::-webkit-scrollbar{display:none}
 .sidebar:not(.open) .outline-scroll table{min-width:0}
 .sidebar:not(.open) .outline-scroll td:not(:first-child) .cell-text,.sidebar:not(.open) .outline-scroll th:not(:first-child) .cell-text{opacity:0}
 .sidebar:not(.open) .outline-scroll td:not(:first-child),.sidebar:not(.open) .outline-scroll th:not(:first-child){padding-left:0;padding-right:0}
