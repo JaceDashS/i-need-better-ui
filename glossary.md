@@ -32,3 +32,8 @@
 - Definition: The repository-local `ineedbetterui-dev` skill for recording conversations and developing this repository through the current source CLI.
 - Code: `.agents/skills/ineedbetterui-dev/SKILL.md`, `.agents/skills/ineedbetterui-dev/references/development.md`, `bin/ineedbetterui.mjs`
 - Notes: Local development only; excluded from npm. Distinct from the globally installed `ineedbetterui` skill; it uses repository-root transcript data.
+
+## Agent identity
+- Definition: A registered writer name used to identify transcript entries, independently of how many models or agent processes were invoked.
+- Code: `register`, `agentIdentity`, `entry.agent`
+- Notes: Independent writers need separate tokens; a resumed writer recovers its existing identity with `status`.
