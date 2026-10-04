@@ -161,7 +161,7 @@ ineedbetterui record report --file reply.md  # - reads standard input
 
 ### 3.5 Finding your place again
 
-An agent that loses its context — compaction, a new session, a crash — keeps none of what recording needs: not the token, not the sync head, not whether it was answering. All of it is on this computer already, so `status` gives it back instead of the agent guessing or registering a second time.
+An agent that loses its context — compaction, a resumed session, a crash — keeps none of what recording needs: not the token, not the sync head, not whether it was answering. All of it is on this computer already, so `status` gives it back instead of the agent guessing or registering a second time.
 
 ```bash
 ineedbetterui status
@@ -170,6 +170,7 @@ ineedbetterui status
 It prints one JSON object: `server` (running, address, PID, broadcast), `agents` (each registered agent with its **token**, model, `questions`, the number it has recorded since the last reset, and whether it is `answering`), `answering`, `outline`, `pin`, `entryCount`, the last `messageBatchSize` entries (all current entries when it is `0`), and `next`, which says what to do from here.
 
 - It needs no token and never writes. With no server running it says so and tells the agent to start one.
+- It is for an agent whose own conversation registered before. A new conversation is a new agent and registers, even when `status` lists others: taking a listed name would record two conversations as one writer.
 - The tokens are printed because the point is to hand one back; they are already in `project.json` next to the transcript, and reach no further than this computer ([6.5](#65-who-wrote-it)).
 - `GET /api/agents` is the same registry without the tokens, for a caller that has the HTTP API but not the command.
 
@@ -468,7 +469,7 @@ Broadcast lets other devices on the network open and use the page. It is off by 
 3. Record the reply you give the user; that closes the answer. With Add reply on, the reply is an edit sent to `POST /api/pin/edit`. While you work, say what you are doing with `POST /api/progress`.
 4. Keep the new `sync.head`. On `behind`, continue from `sync.unseen`; on `none` or `unknown`, `sync.unseen` holds the conversation since the last reset.
 5. Follow `next`. A refused write saved nothing; rewrite over-long replies.
-6. **If you no longer know where you are** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything. It gives back the token, the name and who is answering ([3.5](#35-finding-your-place-again)); do not register again.
+6. **If you no longer know where you are** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything. It gives back the token, the name and who is answering ([3.5](#35-finding-your-place-again)); do not register again. A new conversation registers instead.
 
 | Need | Request |
 |---|---|

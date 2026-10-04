@@ -308,8 +308,8 @@ function statusHint(live, agents, answering) {
   if (!agents.length) return `No agent is registered for this project. Register with "${APP_NAME} register --model <your model>", keep the token, and record the user's next message as a question.`;
   const hints = [];
   const mine = agents.length === 1 ? agents[0] : null;
-  if (mine) hints.push(`You are ${mine.name}; pass --token ${mine.token} (the only registered agent is used by default).`);
-  else hints.push(`Several agents are registered: ${agents.map(agent => `${agent.name} (${agent.model || 'unknown model'}, ${agent.questions ?? 0} questions, last seen ${agent.lastSeenAt || 'never'})`).join(', ')}. Say which one you are with --agent <name>; register again only if none of them is you.`);
+  if (mine) hints.push(`${mine.name} is the only registered agent and is used by default. If this conversation registered it before losing its context, pass --token ${mine.token}; a new conversation registers its own name instead.`);
+  else hints.push(`Several agents are registered: ${agents.map(agent => `${agent.name} (${agent.model || 'unknown model'}, ${agent.questions ?? 0} questions, last seen ${agent.lastSeenAt || 'never'})`).join(', ')}. If this conversation registered one of them before losing its context, say which with --agent <name>; a new conversation registers its own name instead.`);
   if (answering?.open) hints.push(`${answering.agent} is answering question ${answering.question}: if that is you, record its reply; if it is not, wait rather than recording.`);
   hints.push('Record every user message as a question before you answer it, and every reply you give.');
   return hints.join(' ');

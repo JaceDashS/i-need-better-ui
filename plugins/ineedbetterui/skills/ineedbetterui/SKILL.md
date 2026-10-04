@@ -32,11 +32,11 @@ ineedbetterui messages --beforeHead <hash>
 ineedbetterui record report --file reply.md
 ~~~
 
-Pass `--token` or set `INEEDBETTERUI_TOKEN`; with neither, the command works out who you are from the answer you hold, for replies and progress only, rather than making a second agent. If an answer carries `identity`, that is your name and token: use them, and read this file again. Put recorded text in files; shell arguments can damage quotes, backslashes and encoding. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
+Pass `--token` or set `INEEDBETTERUI_TOKEN`; with neither, the command works out who you are from the answer you hold, for replies and progress only, rather than making a second agent. If an answer carries `identity`, that is your name and token: use them, and read this file again. Put recorded text in files in a temporary directory, not the project folder; shell arguments can damage quotes, backslashes and encoding. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
 
 **Record every user message as `question`, before answering, and every reply you give. Never record internal reasoning or raw tool calls.**
 
-**If you have lost the thread of this recording** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything. It gives back your token, your name and whether you are answering. Never register twice in one session.
+**A new conversation is a new agent**: register, even when `ineedbetterui status` lists agents already. **If this conversation recorded before and lost the thread** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything and take back your own token and name from it. Never register twice in one conversation, and never take a name your conversation did not register.
 
 - Kinds are `question`, `report`, `decision`, `error`, `done` and `other`; bodies are Markdown.
 - Write progress, bodies, headings, cleaned questions and outline titles in the conversation's language. The UI and instructions remain English.
