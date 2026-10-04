@@ -115,7 +115,12 @@ try {
   check('progress is sent for the open answer and not recorded', JSON.parse(run(bin, ['progress', '읽는 중입니다'], withToken).out).written === false);
   const replied = JSON.parse(run(bin, ['record', 'report', '--file', replyFile], withToken).out);
   check('record report takes the body from a file, unchanged', replied.entry?.body === replyText, replied.entry);
-  const olderMessages = JSON.parse(run(bin, ['messages', '--beforeHead', replied.sync.head], withToken).out);
+  const attachedOut = run(bin, ['attach', replyFile, '--name', '결과.md'], withToken);
+  const attachedFile = JSON.parse(attachedOut.out).file || {};
+  check('attach uploads a file and returns its download link', attachedOut.code === 0 && attachedFile.name === '결과.md' && attachedFile.markdown?.startsWith('[결과.md](/api/files/'), attachedOut.out);
+  check('the attached file downloads unchanged', (await (await fetch(`http://127.0.0.1:${port}${attachedFile.url}`)).text()) === replyText);
+  check('attach refuses a path that is not a file', run(bin, ['attach', dirs.project], withToken).code !== 0);
+  const olderMessages =JSON.parse(run(bin, ['messages', '--beforeHead', replied.sync.head], withToken).out);
   check('messages CLI fetches earlier text entries by head hash', olderMessages.batch?.count === 1 && olderMessages.batch.messages[0].id === asked.entry.id && olderMessages.batch.messages[0].kind === 'question', olderMessages.batch);
   // Older instructions still pass --turn and --recovered; they are ignored.
   const legacy = run(bin, ['record', 'question', '--turn', '7', '--recovered', '--raw', 'old style', '--cleaned', 'Old style.'], withToken);

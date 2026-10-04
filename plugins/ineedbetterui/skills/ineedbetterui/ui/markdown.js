@@ -10,6 +10,8 @@ const ineedbetteruiMarkdown = (() => {
     text = text.replace(/\x60([^\x60\n]+)\x60/g, (_, code) => hold('<code>' + code + '</code>'));
     text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, url) => {
       if (!/^(?:https?:\/\/|mailto:|\/|#)/i.test(url)) return label;
+      // A file the agent attached: saved, not opened, from this page.
+      if (/^\/api\/files\/[0-9a-f]{12}\/[^/]+$/.test(url)) return '<a class="file-link" href="' + url + '" download>' + label + '</a>';
       return '<a href="' + url + '" target="_blank" rel="noreferrer">' + label + '</a>';
     });
     text = text.replace(/&lt;br\s*\/?&gt;/gi, () => hold('<br>'));

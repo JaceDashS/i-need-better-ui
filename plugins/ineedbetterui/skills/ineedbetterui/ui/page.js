@@ -378,6 +378,12 @@
   document.getElementById('question-mode').addEventListener('change', () => settings.markDirty('questionMode'));
   document.getElementById('reset-button').addEventListener('click', resetConversation);
   document.getElementById('answer-cancel').addEventListener('click', cancelAnswer);
+  // An attached file is fetched like the API: another device adds the access
+  // token it kept, which a plain link in a message cannot carry.
+  document.addEventListener('click', event => {
+    const link = event.target.closest && event.target.closest('a.file-link');
+    if (link) link.href = withToken(link.getAttribute('href').replace(/[?&]t=[^&]*/, ''));
+  });
   applyFontSize(read(localStorage, fontSizeKey));
   document.getElementById('font-size').addEventListener('change', () => settings.markDirty('fontSize'));
   document.getElementById('max-response-chars').addEventListener('input', event => { event.target.setCustomValidity(''); settings.markDirty('maxResponseChars'); });

@@ -12,6 +12,7 @@ import { handleReadRoutes } from './lib/api/read.mjs';
 import { handleSettingsRoutes } from './lib/api/settings.mjs';
 import { handleOutlineRoutes } from './lib/api/outline.mjs';
 import { handleMutationRoutes } from './lib/api/mutations.mjs';
+import { handleFileRoutes } from './lib/api/files.mjs';
 import { createAgentRegistry, USER_NAME } from './lib/agents.mjs';
 import { createProjectInfoStore } from './lib/project-info.mjs';
 import { createServerRuntime } from './lib/server-runtime.mjs';
@@ -182,13 +183,13 @@ function htmlResponse(res, body) {
   res.end(body);
 }
 
-function readJson(req) {
+function readJson(req, maxBytes = MAX_REQUEST_BYTES) {
   return new Promise((resolve, reject) => {
     let total = 0;
     const chunks = [];
     req.on('data', chunk => {
       total += chunk.length;
-      if (total > MAX_REQUEST_BYTES) {
+      if (total > maxBytes) {
         reject(new Error('The request body is too large.'));
         req.destroy();
         return;
@@ -274,6 +275,8 @@ const serverRuntime = createServerRuntime({
 
 const OPEN_ROUTES = new Set(['/api/agents']);
 
+const fileApiContext = { sessionDir, readJson, jsonResponse, errorResponse };
+
 const readApiContext = {
   appName: APP_NAME,
   sessionId,
@@ -357,6 +360,8 @@ async function handleApi(req, res, url) {
       return errorResponse(res, 400, error.message);
     }
   }
+  if (await handleFileRoutes(req, res, url, fileApiContext)) return;
+
   if (handleReadRoutes(req, res, url, readApiContext)) return;
 
   if (await handleSettingsRoutes(req, res, url, settingsApiContext)) return;

@@ -62,6 +62,8 @@ try {
   const rules = renderMarkdown('above\n---\n- - -\n***\nbelow\n\n- item');
   check('markdown: ---, - - - and *** become rules, and a list still renders', rules === '<p>above</p><hr><hr><hr><p>below</p><ul><li>item</li></ul>', rules);
   check('markdown: a table separator is not a rule', renderMarkdown('| a | b |\n|---|---|\n| c | d |').includes('<table>'));
+  const fileLink = renderMarkdown('[report.pdf](/api/files/0123456789ab/report.pdf) and [docs](/guide)');
+  check('markdown: an attached-file link downloads; other links open as before', fileLink.includes('<a class="file-link" href="/api/files/0123456789ab/report.pdf" download>report.pdf</a>') && fileLink.includes('<a href="/guide" target="_blank" rel="noreferrer">docs</a>'), fileLink);
   check('markdown: explicit br tag becomes a line break', /line<br>break/.test(md), md);
   check('markdown: italic with * and _', md.includes('<em>italic</em>') && md.includes('<em>also</em>'), md);
   const inertTags = renderMarkdown('<b>x</b> and <img src=x onerror=alert(1)>');

@@ -62,3 +62,8 @@
 - Definition: The category of an agent reply, chosen as the first that fits: `error` (something failed or is blocked), `decision` (asks the user to choose or confirm), `done` (what was asked was carried out), `report` (explanation only, or work stopped partway), `other`.
 - Code: `entry.kind`, `KINDS`, `kindHint`
 - Notes: `question` is the user's message, not a reply kind. Do not default to `report`.
+
+## Attached file
+- Definition: A file an agent hands to the user: a copy uploaded with `attach`, kept in the records folder, and downloaded from a link in a reply or the pinned document.
+- Code: `ineedbetterui attach`, `POST /api/files`, `GET /api/files/:id/:name`, `handleFileRoutes`, `a.file-link`
+- Avoid: "upload" for the user-facing feature; the user downloads, the agent attaches.

@@ -237,6 +237,7 @@ time,.muted{color:var(--muted);font-size:12px}
 .entry h4.md-heading{font-size:1.067em}
 .entry h5.md-heading{font-size:1em}
 .entry h6.md-heading{font-size:.933em;color:var(--muted)}
+.entry a.file-link:before{content:"\2193 ";font-size:.9em}
 .entry hr{margin:14px 0;border:0;border-top:1px solid var(--line)}
 .entry blockquote{margin:10px 0;padding:6px 14px;border-left:3px solid var(--line);color:var(--muted)}
 .entry blockquote code{background:var(--nested-bg)}

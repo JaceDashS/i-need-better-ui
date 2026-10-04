@@ -102,6 +102,7 @@ Things worth asking for:
 - "Pin that answer."
 - (With **Add reply** on) "Add a line explaining the word *estimate*." The agent edits the pinned answer, and the page shows what changed.
 - "Make an outline for this task and keep it updated."
+- "Give me the report as a file." — the agent attaches it, and a download link (↓) appears in its answer or in the pinned answer. Attached files are kept in `node_modules/.ineedbetterui/files/`.
 - "Who is answering?" — each agent gets a name like `claude-otter`, shown on what it wrote whenever more than one agent shares the transcript.
 
 ### While it works
@@ -165,7 +166,7 @@ Run these in a terminal, from the project folder where it matters.
 | `ineedbetterui --broadcast` | Same, but start with network access already on |
 | `ineedbetterui stop` | Stop the server for the project in the current folder |
 | `ineedbetterui status` | What is being recorded here: the server, the agents connected to it and the last entries. An agent that loses track of the conversation uses it to find its place again |
-| `ineedbetterui register`, `record`, `progress` | What the agent uses to write to the transcript; you do not need them |
+| `ineedbetterui register`, `record`, `progress`, `attach` | What the agent uses to write to the transcript and hand you files; you do not need them |
 | `ineedbetterui install` | Register the skill |
 | `ineedbetterui uninstall` | Remove the skill (transcripts stay in each project) |
 | `ineedbetterui --version` | Print the version |

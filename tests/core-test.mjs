@@ -302,6 +302,19 @@ try {
   check('the next question is accepted after a cancelled answer', afterCancel.status === 201);
   await call('POST', '/api/entries', { kind: 'report', body: 'answer' });
 
+  // ---------- files the agent hands to the user ----------
+  const fileText = '보고서 (draft)\n<script>alert(1)</script>\n';
+  const attached = await call('POST', '/api/files', { name: 'report (1).html', content: Buffer.from(fileText).toString('base64') });
+  const fileInfo = attached.data.file || {};
+  check('attaching a file returns a download link and a ready Markdown link', attached.status === 201 && /^\/api\/files\/[0-9a-f]{12}\/report%20%281%29\.html$/.test(fileInfo.url) && fileInfo.markdown === `[report (1).html](${fileInfo.url})` && fileInfo.size === Buffer.byteLength(fileText), attached.data);
+  check('the copy is kept under the records folder', fs.readFileSync(path.join(path.dirname(dataFile), 'files', fileInfo.id, 'report (1).html'), 'utf8') === fileText);
+  const download = await fetch(base + fileInfo.url);
+  check('the link downloads the same bytes as an attachment, never as a page', download.status === 200 && await download.text() === fileText && download.headers.get('content-type') === 'application/octet-stream' && /^attachment; filename\*=UTF-8''report%20\(1\)\.html$/.test(download.headers.get('content-disposition')) && download.headers.get('x-content-type-options') === 'nosniff', Object.fromEntries(download.headers));
+  check('a file that was never attached is not found', (await fetch(base + '/api/files/000000000000/report.html')).status === 404);
+  check('a path out of the files folder is not found', (await fetch(base + `/api/files/${fileInfo.id}/..%2F..%2Ftranscript.jsonl`)).status === 404 && (await fetch(base + `/api/files/${fileInfo.id}/x/y`)).status === 404);
+  check('a name with folders is refused', (await call('POST', '/api/files', { name: '../evil.txt', content: '' })).status === 400);
+  check('attaching needs an agent token', (await fetch(base + '/api/files', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'a.txt', content: '' }) })).status === 401);
+
   check('reset without confirm rejected', (await call('POST', '/api/reset', {}, asPage)).status === 400);
   await call('POST', '/api/entries', { kind: 'question', rawBody: 'wait', cleanedBody: 'wait' });
   check('reset is refused while an answer is open', (await call('POST', '/api/reset', { confirm: true }, asPage)).status === 409);

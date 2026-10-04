@@ -433,6 +433,20 @@ async function record(argv) {
   await send('/api/entries', payload, agentIdentity(flags));
 }
 
+// Hands a file to the user: the server keeps a copy and returns a link that
+// downloads it from the page, to be put in a reply or a pinned-document edit.
+const MAX_ATTACH_BYTES = 20 * 1024 * 1024;
+async function attach(argv) {
+  const { flags, rest } = readFlags(argv);
+  const source = rest[0];
+  if (!source) throw new Error('attach needs a file: attach <path> [--name <download name>].');
+  const stat = fs.statSync(source, { throwIfNoEntry: false });
+  if (!stat?.isFile()) throw new Error(`${source} is not a file.`);
+  if (stat.size > MAX_ATTACH_BYTES) throw new Error(`${source} is ${stat.size} bytes; a file can be at most ${MAX_ATTACH_BYTES}.`);
+  const name = typeof flags.name === 'string' ? flags.name : path.basename(source);
+  await send('/api/files', { name, content: fs.readFileSync(source).toString('base64') }, agentIdentity(flags));
+}
+
 async function progress(argv) {
   const { flags, rest } = readFlags(argv);
   const text = readContent(flags, 'text', 'file') ?? rest.join(' ');
@@ -462,6 +476,7 @@ Usage:
   ${APP_NAME} register --model M         Get an agent name and token for this session
   ${APP_NAME} record <kind> ...         Record a question or a reply
   ${APP_NAME} progress "..."            Say what you are doing (not recorded)
+  ${APP_NAME} attach <path> [--name N]  Give the user a file: returns a download link for a reply
   ${APP_NAME} messages --beforeHead H [--limit N] Request an older message batch
   ${APP_NAME} install            Register the skill for Codex and Claude Code
   ${APP_NAME} uninstall          Remove the skill (transcripts stay in each project)
@@ -493,6 +508,8 @@ try {
     await record(process.argv.slice(3));
   } else if (command === 'progress') {
     await progress(process.argv.slice(3));
+  } else if (command === 'attach') {
+    await attach(process.argv.slice(3));
   } else if (command === 'messages') {
     await messages(process.argv.slice(3));
   } else if (command === 'postinstall') {

@@ -46,7 +46,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | Path | Role |
 |---|---|
 | `package.json` | npm package `ineedbetterui` (command, install script, `files`) |
-| `bin/ineedbetterui.mjs` | Command: start the server, `stop`, `status`, `register`, `record`, `progress`, `messages`, `install`, `uninstall` ([3.3](#33-npm-commands)) |
+| `bin/ineedbetterui.mjs` | Command: start the server, `stop`, `status`, `register`, `record`, `progress`, `attach`, `messages`, `install`, `uninstall` ([3.3](#33-npm-commands)) |
 | `plugins/ineedbetterui/skills/ineedbetterui/` | The skill folder, shared by the npm package and the (phase 2) marketplace |
 | `…/ineedbetterui.mjs` | Server: record storage, API, server lifecycle |
 | `…/lib/paths.mjs` | Session ID and records folder rules, shared by the server and `bin` |
@@ -63,6 +63,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `.../lib/api/settings.mjs` | Settings and broadcast-switch API routes |
 | `.../lib/api/outline.mjs` | Outline API routes |
 | `.../lib/api/mutations.mjs` | Entry, progress, pin and reset API routes |
+| `.../lib/api/files.mjs` | Attached files: the upload that copies one into the records folder, and its download |
 | `…/ui/page.html`, `page.css`, `markdown.js`, `entries.js`, `settings.js`, `layout.js`, `transcript.js`, `page.js` | Page shell, styles, Markdown and entry renderers, settings, layout and transcript-data controllers, and client script, joined into one HTML at server start |
 | `…/SKILL.md` | Instructions the agent follows |
 | `…/references/reference.md` | This document |
@@ -79,6 +80,7 @@ The npm package holds only `package.json`, `README.md`, `bin/` and `plugins/inee
 | `.gitignore` | `*`; keeps the folder out of git. Left alone if it exists |
 | `transcript.jsonl` | The transcript |
 | `cli-heads.json` | Each agent token's last head, so `record` can send `knownHead` by itself ([3.4](#34-recording-from-the-command-line)). Once it holds more than 100, the heads of tokens no longer in `project.json` are dropped on the next write: those agents were forgotten after 7 days and their tokens are refused from then on |
+| `files/<id>/<name>` | Copies of the files agents attached, one folder per upload. Kept across resets; delete a folder to remove its file ([6.8](#68-attached-files)) |
 | `project.json` | `app`, `sessionId`, `projectPath`, `createdAt`, `lastStartedAt`, while a server runs `server: {port, pid, startedAt}` (the one place that says where it runs), and `agents`, the registered agents keyed by their token ([6.5](#65-who-wrote-it)) |
 | `open.html` | While a server runs: open it in a browser to go to the page |
 | `start.lock` | Exists only for the moment a start is checking, binding and recording (see [3.2](#32-resuming-a-session)) |
@@ -128,6 +130,7 @@ Running again in the same folder reuses that project's server.
 | `ineedbetterui status` | Where the recording stands: server, registered agents and their tokens, who is answering, outline, pin and the last entries ([3.5](#35-finding-your-place-again)) |
 | `ineedbetterui record <kind> …` | Record a question or a reply |
 | `ineedbetterui progress "…"` | Say what you are doing; not recorded |
+| `ineedbetterui attach <path> [--name N]` | Give the user a file: uploads a copy and returns its download link ([6.8](#68-attached-files)) |
 | `ineedbetterui messages --beforeHead H [--limit N]` | Request one older message batch |
 | `ineedbetterui stop` | Stop this folder's server (found through `project.json` and checked through the health session ID), then clear its `server` entry and `open.html` |
 | `ineedbetterui install` | Copy the skill folder (without `*.private.*`) to `~/.agents/skills/ineedbetterui/` (Codex) and `~/.claude/skills/ineedbetterui/` (Claude Code) with a `.ineedbetterui-install.json` marker. A folder without the marker is left alone. Ends with a banner that links the manual |
@@ -261,6 +264,8 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `GET` | `/api/agents` | Who is registered, how far each one got, and who is answering | `200` |
 | `POST` | `/api/agents` | Register and get a name and a token | `201` |
 | `POST` | `/api/progress` | Say what you are doing while answering. Shown to the user, never recorded | `200`, `409` |
+| `POST` | `/api/files` | Attach a file: `{name, content}` with the bytes in base64, up to 20 MB. Returns its download link | `201`, `400` |
+| `GET` | `/api/files/:id/:name` | Download an attached file, always as an attachment | `200`, `404` |
 | `GET` | `/api/outline` | `{ok, version, items}`; `items` is empty when there is no outline | `200` |
 | `PATCH` | `/api/outline` | Make the outline, or edit its titles, types and numbering | `200`, `409` |
 | `PATCH` | `/api/outline/status` | Move item statuses, one step each | `200`, `409` |
@@ -439,6 +444,19 @@ The server does not number the user's messages. An agent that never records a me
 - The page shows `active` rows in the accent colour, the deepest one in bold, and `done` rows greyed out with a line through them. The outline area hides when there are no items.
 - A row whose step has a reply is a link to the first reply recorded under it, and every such reply carries a badge with its step's number and title. Both come from `outlineNo`, which the server writes as it records the reply; the agent sends nothing for it.
 
+### 6.8 Attached files
+
+An agent hands the user a file — a report, an image, a build — by attaching it and putting the link in a reply.
+
+~~~bash
+ineedbetterui attach out/report.pdf            # or --name to download it under another name
+~~~
+
+- The command uploads the bytes to `POST /api/files` (`{name, content}`, base64, at most 20 MB, an agent token required). The server copies them to `files/<id>/<name>` in the records folder and returns `file`: `{id, name, size, url, markdown}`. The copy is what is downloaded, so the link keeps working whatever later happens to the original, and only what an agent chose to attach can be downloaded at all.
+- `file.markdown` is a ready link, `[name](/api/files/<id>/<name>)`. Put it in a reply or in a pinned-document edit; the page draws it as a download link (with a ↓) in the conversation and in the pinned area alike.
+- `GET /api/files/:id/:name` always answers as a download (`Content-Disposition: attachment`, `application/octet-stream`, `nosniff`), so an attached `.html` never runs as the page. Another device needs the access token like any API call; the page adds the one it kept when the link is clicked.
+- `name` is a plain file name, up to 120 characters, with no folders; the command uses the file's own name unless `--name` gives another. An unknown id or name is `404`.
+
 ## 7. Page
 
 - **Layout**: a sidebar (a pin button reading `Hide pinned`/`Show pinned`, lit while the pinned reply is showing and the icon alone once the sidebar is collapsed; kind legend; outline with a clear button, reduced to its numbers when the sidebar is collapsed, still carrying the colour, weight and line through that show where the work is; and at the bottom the theme and settings buttons) and the conversation, oldest at the top, questions on the right, replies on the left. The pinned reply sits at the top, across the full width rather than to one side, and carries the same pin button as its entry does, so it can be unpinned where it is read. It is as tall as it needs to be and scrolls inside that; its divider drags (or takes arrow keys) to any height between a glimpse and the smaller of the whole message and 90% of the window, kept in this browser.
@@ -449,7 +467,7 @@ The server does not number the user's messages. An agent that never records a me
 - **Answering**: while `state.answering.open`, a spinner under the conversation shows `state.answering.progress`, the line the agent last sent, or a general message when it has sent none.
 - **Drawing**: each card is kept by entry ID with a version (body, heading, question mode, note and revision counts, pinned or not); only cards whose ID or version differ are added, replaced, moved or removed.
 - **Scroll**: at the bottom it follows new entries; otherwise the entry on screen stays in place. The position before a reload is kept in `sessionStorage`.
-- **Markdown**: all text is HTML-escaped first. Entry headings use inline formatting. Bodies support: paragraphs, `#` headings (drawn as `h4`–`h6`), `>` quotes, `---` rules (also `***` and `___`), bold, italics, `<br>`, inline code, links (`http`, `https`, `mailto`, `/`, `#` only), flat lists, tables, and fenced code blocks opened and closed with three backticks or three tildes, optionally followed by a language label for light highlighting (`js`/`ts`, `json`, `py`, `bash`/`sh`, `ps1`, `html`/`xml`, `css`); each block has a transparent copy icon button that changes to a check after copying or an x if it fails.
+- **Markdown**: all text is HTML-escaped first. Entry headings use inline formatting. Bodies support: paragraphs, `#` headings (drawn as `h4`–`h6`), `>` quotes, `---` rules (also `***` and `___`), bold, italics, `<br>`, inline code, links (`http`, `https`, `mailto`, `/`, `#` only; a link to an attached file downloads it), flat lists, tables, and fenced code blocks opened and closed with three backticks or three tildes, optionally followed by a language label for light highlighting (`js`/`ts`, `json`, `py`, `bash`/`sh`, `ps1`, `html`/`xml`, `css`); each block has a transparent copy icon button that changes to a check after copying or an x if it fails.
 - **Theme**: light and dark, following the system until the reader chooses; the choice and layout sizes are kept in `localStorage`.
 
 ## 8. Broadcast
@@ -522,6 +540,7 @@ Tests use temporary folders and never touch the real home folder or global npm. 
 | Pinned edits | An edit applies only while Add reply is on; the user turns it on again for each edit |
 | Unrecorded messages | A user message the agent never records leaves nothing behind, so it is not detected. Gaps marked by older versions (`missedTurns`) are no longer shown |
 | Memory | The server keeps the whole transcript and its bytes in memory |
+| Attached files | At most 20 MB each, sent as base64 in one request. They are never removed by the server, not even by Reset; delete `files/<id>/` to remove one |
 | Progress | The line an agent is on is not recorded, so it is gone after a restart and cannot be looked back at |
 | Agent names | A write without a token or `--agent` is refused; an agent that registers again instead of recovering its token appears as a second name. Two sessions sharing one registration are recorded as one writer, and a recorded entry is never edited. A name freed after 7 days can be given out again, while old entries keep it |
 | Hand edits | A changed line shows only as `unknown` heads, without saying which line |
