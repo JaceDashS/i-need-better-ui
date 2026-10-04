@@ -30,8 +30,8 @@
 
 ## Development skill
 - Definition: The repository-local `ineedbetterui-dev` skill for recording conversations and developing this repository through the current source CLI.
-- Code: `.agents/skills/ineedbetterui-dev/SKILL.md`, `.agents/skills/ineedbetterui-dev/references/development.md`, `bin/ineedbetterui.mjs`
-- Notes: Local development only; excluded from npm. Distinct from the globally installed `ineedbetterui` skill; it uses repository-root transcript data.
+- Code: `.agents/skills/ineedbetterui-dev/SKILL.md`, `.agents/skills/ineedbetterui-dev/references/development.md`, `.claude/skills/ineedbetterui-dev/`, `scripts/install-ineedbetterui-dev.mjs`, `bin/ineedbetterui.mjs`
+- Notes: `.agents/skills/ineedbetterui-dev/` is the canonical source and is excluded from npm; the installer mirrors it for Claude Code. Distinct from the globally installed `ineedbetterui` skill; it uses repository-root transcript data.
 
 ## Agent identity
 - Definition: A registered writer name used to identify transcript entries, independently of how many models or agent processes were invoked.

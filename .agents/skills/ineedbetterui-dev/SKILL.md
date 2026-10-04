@@ -5,7 +5,9 @@ description: Develop this repository from its current local source and record th
 
 # I Need Better UI Development
 
-This is the repository-local development skill. It works against the current checkout so requested changes can be applied and loaded locally as development proceeds. It is not part of the npm package; keep it under `.agents/skills/ineedbetterui-dev/`.
+This is the canonical repository-local development skill. It works against the current checkout so requested changes can be applied and loaded locally as development proceeds. Keep its source under `.agents/skills/ineedbetterui-dev/`; that directory is excluded from the npm package.
+
+Codex discovers this skill from `.agents/skills/ineedbetterui-dev/`. To make it available to Claude Code in this repository, run `node scripts/install-ineedbetterui-dev.mjs`. The script copies this folder to `.claude/skills/ineedbetterui-dev/`; rerun it after changing these instructions or their references.
 
 Use this skill from the repository root containing `bin/ineedbetterui.mjs` and `plugins/ineedbetterui/skills/ineedbetterui/SKILL.md`.
 
