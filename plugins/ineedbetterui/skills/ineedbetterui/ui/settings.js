@@ -1,7 +1,7 @@
 const ineedbetteruiSettings = (() => {
   'use strict';
 
-  function create({ document, storage, fontSizeKey, fontSizes, labels, read, write, applyFontSize, fetchJson, getState, setState, render, showError }) {
+  function create({ document, storage, fontSizeKey, fontSizes, labels, read, write, applyFontSize, fetchJson, getState, setState, render, captureView, restoreView, showError }) {
     let busy = false;
     const dirty = new Set();
 
@@ -77,6 +77,7 @@ const ineedbetteruiSettings = (() => {
       if (dirty.has('maxResponseChars')) patch.maxResponseChars = maxResponseChars;
       if (dirty.has('messageBatchSize')) patch.messageBatchSize = messageBatchSize;
       if (dirty.has('broadcast')) patch.broadcast = document.getElementById('broadcast-toggle').checked;
+      const viewPosition = dirty.has('questionMode') ? captureView() : null;
       busy = true; render();
       try {
         if (Object.keys(patch).length) {
@@ -91,6 +92,7 @@ const ineedbetteruiSettings = (() => {
         showError(error.message);
       } finally {
         busy = false; render();
+        if (viewPosition) document.defaultView.requestAnimationFrame(() => restoreView(viewPosition));
       }
     }
 

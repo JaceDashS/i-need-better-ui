@@ -14,6 +14,11 @@
 - Code: `renderMarkdown`, `.code-block`, `.code-copy-button`, `codeCopyIcon`, `copyCodeText`
 - Notes: An optional language label enables highlighting. The transparent copy icon copies the code text, changes to a check on success, and an x on failure.
 
+## Question display mode
+- Definition: Selects whether question messages display the stored AI-cleaned wording or the user's original wording.
+- Code: `questionMode`, `rawBody`, `cleanedBody`
+- Notes: Apply and Save switch between stored forms without another AI pass and keep the current reading position in place.
+
 ## Message batch size
 - Definition: The configured maximum number of messages included in one sync response, older-message batch, or CLI status summary. Zero means unlimited.
 - Code: `messageBatchSize`, `syncResult`, `messagesBeforeHead`

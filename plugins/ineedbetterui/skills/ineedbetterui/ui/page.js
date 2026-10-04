@@ -211,6 +211,8 @@
     getState: () => transcript.state,
     setState: transcript.setState,
     render,
+    captureView,
+    restoreView,
     showError: message => window.alert(message)
   });
   function render() {
@@ -324,7 +326,7 @@
     element.scrollTop = Math.max(0, element.scrollHeight - element.clientHeight);
   }
   function captureView() {
-    const visible = Array.from(document.querySelectorAll('[data-entry-id]')).find(node => { const rect = node.getBoundingClientRect(); return rect.bottom > 0 && rect.top < innerHeight; });
+    const visible = Array.from(entriesList.querySelectorAll('[data-entry-id]')).find(node => { const rect = node.getBoundingClientRect(); return rect.bottom > 0 && rect.top < innerHeight; });
     return { atBottom: isAtBottom(), pinnedAtBottom: !pinned.hidden && isElementAtBottom(pinnedScroll), pinnedScrollTop: pinnedScroll.scrollTop, atTop: scrollY < 80, id: visible?.dataset.entryId, top: visible?.getBoundingClientRect().top, y: scrollY };
   }
   function restoreView(saved) {
@@ -335,7 +337,7 @@
     if (!saved) { scrollToBottom(); scrollElementToBottom(pinnedScroll); return; }
     if (saved.atBottom) { scrollToBottom(); restorePinned(); return; }
     if (saved.atTop) { scrollTo(0, 0); restorePinned(); return; }
-    const node = Array.from(document.querySelectorAll('[data-entry-id]')).find(item => item.dataset.entryId === saved.id);
+    const node = Array.from(entriesList.querySelectorAll('[data-entry-id]')).find(item => item.dataset.entryId === saved.id);
     if (node && Number.isFinite(saved.top)) scrollBy(0, node.getBoundingClientRect().top - saved.top);
     else scrollTo(0, saved.y || 0);
     restorePinned();
