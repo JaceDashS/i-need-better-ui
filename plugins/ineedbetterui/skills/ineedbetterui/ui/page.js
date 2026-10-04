@@ -9,6 +9,7 @@
   const pinnedResize = document.getElementById('pinned-resize');
   const entriesList = document.getElementById('entries-list');
   const empty = document.getElementById('empty');
+  const scrollBottomButton = document.getElementById('scroll-bottom');
   const pageKey = location.pathname;
   const viewKey = 'agent-view:' + pageKey;
   const themeKey = 'agent-theme:' + pageKey;
@@ -284,6 +285,7 @@
     cancelButton.textContent = L().cancelAnswer;
     cancelButton.disabled = cancelBusy || !isThisComputer();
     cancelButton.title = isThisComputer() ? '' : L().cancelAnswerLocalOnly;
+    updateScrollBottomButton();
   }
   // The turn is what gets the transition, so it is switched on for the length of
   // one and then off again.
@@ -306,6 +308,14 @@
   function scrollToBottom() {
     const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
     scrollTo(0, maxScroll);
+  }
+  function scrollToLatest() {
+    const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
+    const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+    window.scrollTo({ top: maxScroll, behavior });
+  }
+  function updateScrollBottomButton() {
+    scrollBottomButton.hidden = isAtBottom();
   }
   function isElementAtBottom(element) {
     return element.scrollTop + element.clientHeight >= element.scrollHeight - 24;
@@ -393,6 +403,9 @@
   document.getElementById('settings-apply').addEventListener('click', () => { void settings.apply(false); });
   document.getElementById('settings-panel').addEventListener('submit', event => { event.preventDefault(); void settings.apply(true); });
   document.getElementById('vis-pin').addEventListener('click', () => { view.pin = !view.pin; saveView(); render(); });
+  scrollBottomButton.addEventListener('click', scrollToLatest);
+  addEventListener('scroll', updateScrollBottomButton, { passive: true });
+  addEventListener('resize', updateScrollBottomButton);
   document.getElementById('settings-button').addEventListener('click', () => { if (document.getElementById('settings-overlay').hidden) settings.setOpen(true); else settings.cancel(); });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !document.getElementById('viewer-overlay').hidden) { closeViewer(); return; }

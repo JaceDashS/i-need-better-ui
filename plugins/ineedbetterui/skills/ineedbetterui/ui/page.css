@@ -199,6 +199,11 @@ button:disabled{cursor:not-allowed;opacity:.55}
    message. The right side has no rail, so it takes the gutter alone: what the
    eye measures is the same distance on both sides. */
 .content{font-size:var(--content-font-size,15px);width:100%;min-width:0;padding:16px var(--gutter) 24px calc(var(--rail) + var(--gutter))}
+.scroll-bottom-button{position:fixed;right:20px;bottom:20px;z-index:16;display:grid;place-items:center;width:42px;height:42px;padding:0;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:50%;box-shadow:0 4px 14px var(--shadow-3)}
+.scroll-bottom-button svg{display:block;width:20px;height:20px}
+.scroll-bottom-button:hover,.scroll-bottom-button:focus-visible{color:var(--accent);border-color:var(--accent)}
+.scroll-bottom-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.scroll-bottom-button[hidden]{display:none}
 .entries-list{display:flex;flex-direction:column;gap:16px}
 .entry{position:relative;max-width:88%;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:10px;padding:14px 16px;overflow-wrap:anywhere;transition:margin var(--t) cubic-bezier(.2,.8,.2,1),max-width var(--t) cubic-bezier(.2,.8,.2,1)}
 .entries-list .entry[data-kind="question"]{align-self:flex-end;margin-left:12%;border-top-right-radius:4px}

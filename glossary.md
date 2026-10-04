@@ -72,3 +72,8 @@
 - Definition: A Markdown link `[label](file:<project path>#L<line>)` to a live file in the project. Clicking opens it in the editor on this computer, or in the page viewer otherwise; only files a recorded entry links to can be opened or read.
 - Code: `file:` links, `a.local-link`, `POST /api/local/open`, `GET /api/local`, `createLocalFileRoutes`, `INEEDBETTERUI_EDITOR`
 - Notes: Distinct from an attached file, which is a stored copy for download.
+
+## Scroll-to-bottom button
+- Definition: A floating conversation control shown when the page is more than 24 pixels from its bottom; moves to the latest entry.
+- Code: `#scroll-bottom`, `isAtBottom`, `scrollToLatest`
+- Notes: Hidden near the bottom, where new entries continue to follow automatically.
