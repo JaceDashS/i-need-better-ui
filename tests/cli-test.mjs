@@ -20,6 +20,8 @@ const dirs = Object.fromEntries(['home', 'home2', 'home3', 'codex', 'prefix', 'p
 for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true });
 
 const baseEnv = { ...process.env, USERPROFILE: dirs.home, HOME: dirs.home, CODEX_HOME: dirs.codex };
+// A token from the shell running the tests would make every "no token" case pass as an agent.
+delete baseEnv.INEEDBETTERUI_TOKEN;
 const quote = value => (/[\s"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
 
 function run(command, args, options = {}) {
@@ -121,11 +123,13 @@ try {
   run(bin, ['record', 'report', '--text', 'old style answer'], withToken);
   const refusedReply = run(bin, ['record', 'report', '--text', 'second'], withToken);
   check('a reply with no question waiting is refused with a non-zero exit code', refusedReply.code !== 0 && /No question is waiting/.test(refusedReply.out), refusedReply.out);
-  // A compacted context loses the token; the registration is on disk, so the
-  // one agent of this project is reused instead of a second name appearing.
+  // Without a token nothing is guessed, even with a single agent: a new
+  // conversation would otherwise be recorded under that agent's name.
   run(bin, ['record', 'question', '--raw', 'next', '--cleaned', 'Next question.'], withToken);
   const noToken = run(bin, ['record', 'report', '--text', 'answer'], { cwd: dirs.project });
-  check('without a token the only registered agent is reused, not registered again', noToken.code === 0 && JSON.parse(noToken.out).entry?.agent === registered.agent, noToken.out);
+  check('without a token the write is refused even with one agent, and says how to get one', noToken.code !== 0 && /register --model/.test(noToken.out) && /status/.test(noToken.out), noToken.out);
+  const named = run(bin, ['record', 'report', '--text', 'answer', '--agent', registered.agent], { cwd: dirs.project });
+  check('--agent names an agent explicitly and is recorded as it', named.code === 0 && JSON.parse(named.out).entry?.agent === registered.agent && JSON.parse(named.out).identity === undefined, named.out);
   const wrongAgent = run(bin, ['record', 'report', '--text', 'x', '--agent', 'nobody-here'], { cwd: dirs.project });
   check('an unknown --agent name is refused and points at status', wrongAgent.code !== 0 && /status/.test(wrongAgent.out), wrongAgent.out);
 
@@ -134,18 +138,14 @@ try {
   check('status says the server is running and that nobody is answering', state.server.running === true && state.answering.open === false && state.turn === undefined && /Record every user message/.test(state.next) && !/turn/i.test(state.next), { server: state.server, next: state.next });
   check('status shows the last entries', state.recent.at(-1)?.kind === 'report' && state.recent.length >= 3, state.recent);
 
-  // With two agents registered there is nothing to guess from, but only the
-  // agent answering may reply, so an unidentified reply belongs to it.
   const second = JSON.parse(run(bin, ['register', '--model', 'gpt-5-codex'], { cwd: dirs.project }).out);
   check('a second agent of another model gets its own name', second.agent !== registered.agent && /^gpt-[a-z]+$/.test(second.agent), second);
   const stuck = run(bin, ['record', 'report', '--text', 'x'], { cwd: dirs.project });
-  check('with several agents and nobody answering, the token is refused rather than guessed', stuck.code !== 0 && /--agent <name>/.test(stuck.out), stuck.out);
+  check('with several agents the write without a token is refused too', stuck.code !== 0 && /No token/.test(stuck.out), stuck.out);
   run(bin, ['record', 'question', '--raw', 'q3', '--cleaned', 'Q3.'], withToken);
-  const unnamedQuestion = run(bin, ['record', 'question', '--raw', 'who?', '--cleaned', 'Who?'], { cwd: dirs.project });
-  check('an unidentified question is not given to the agent answering', unnamedQuestion.code !== 0 && /--agent <name>/.test(unnamedQuestion.out), unnamedQuestion.out);
-  const held = JSON.parse(run(bin, ['record', 'report', '--text', 'answer 3'], { cwd: dirs.project }).out);
-  check('an unidentified reply is recorded as the agent answering', held.entry?.agent === registered.agent && held.identity?.token === registered.token, held.identity);
-  check('and the answer says who it is and sends it back to the instructions', /that is you/.test(held.next) && /read the skill instructions/.test(held.next), held.next);
+  const unnamedReply = run(bin, ['record', 'report', '--text', 'answer 3'], { cwd: dirs.project });
+  check('an unidentified reply is not given to the agent answering', unnamedReply.code !== 0 && /No token/.test(unnamedReply.out), unnamedReply.out);
+  run(bin, ['record', 'report', '--text', 'answer 3'], withToken);
 
   // Heads pile up one per token; the tokens of forgotten agents are cleared
   // once the file has grown, so a long-lived project does not keep them for good.

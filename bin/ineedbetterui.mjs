@@ -308,7 +308,7 @@ function statusHint(live, agents, answering) {
   if (!agents.length) return `No agent is registered for this project. Register with "${APP_NAME} register --model <your model>", keep the token, and record the user's next message as a question.`;
   const hints = [];
   const mine = agents.length === 1 ? agents[0] : null;
-  if (mine) hints.push(`${mine.name} is the only registered agent and is used by default. If this conversation registered it before losing its context, pass --token ${mine.token}; a new conversation registers its own name instead.`);
+  if (mine) hints.push(`${mine.name} is registered. If this conversation registered it before losing its context, pass --token ${mine.token}; a new conversation registers its own name instead.`);
   else hints.push(`Several agents are registered: ${agents.map(agent => `${agent.name} (${agent.model || 'unknown model'}, ${agent.questions ?? 0} questions, last seen ${agent.lastSeenAt || 'never'})`).join(', ')}. If this conversation registered one of them before losing its context, say which with --agent <name>; a new conversation registers its own name instead.`);
   if (answering?.open) hints.push(`${answering.agent} is answering question ${answering.question}: if that is you, record its reply; if it is not, wait rather than recording.`);
   hints.push('Record every user message as a question before you answer it, and every reply you give.');
@@ -370,45 +370,18 @@ async function status() {
   }, null, 2));
 }
 
-// Who is writing, when the agent no longer knows. An open answer names the
-// agent answering, and only that agent may reply or report progress, so an
-// unidentified reply or progress line can only come from it: the lock already
-// knows the answer, and it is looked up here rather than guessed. A question is
-// not worked out this way, since it may come from another agent entirely.
-// The real token is then sent, so the server still sees an identified write.
-async function answeringAgent() {
-  try {
-    const { base } = await runningBase();
-    const state = await (await fetch(base + '/api/state')).json();
-    return state?.answering?.open && state.answering.agent ? state.answering : null;
-  } catch {
-    return null;
-  }
-}
-
-async function agentIdentity(flags, { reply = false } = {}) {
+// Who is writing: only what the agent says itself. Guessing from the open
+// answer or a single registration would put a new conversation's words under
+// another agent's name, and a recorded entry is never edited.
+function agentIdentity(flags) {
   const token = typeof flags.token === 'string' ? flags.token : process.env.INEEDBETTERUI_TOKEN;
   if (token) return { token };
-  const agents = registeredAgents();
   if (typeof flags.agent === 'string') {
-    const named = agents.find(agent => agent.name === flags.agent);
+    const named = registeredAgents().find(agent => agent.name === flags.agent);
     if (!named) throw new Error(`No agent named ${flags.agent} is registered for this project. Run "${APP_NAME} status" to see the registered agents.`);
     return { token: named.token };
   }
-  const holder = reply ? await answeringAgent() : null;
-  const held = holder && agents.find(agent => agent.name === holder.agent);
-  if (held) return { token: held.token, agent: held.name, why: `${held.name} is answering question ${holder.question}` };
-  if (agents.length === 1) return { token: agents[0].token, agent: agents[0].name, why: 'it is the only agent registered for this project' };
-  if (!agents.length) {
-    throw new Error(`No agent token. Register once with "${APP_NAME} register --model <your model>", then pass --token or set INEEDBETTERUI_TOKEN.`);
-  }
-  throw new Error(`Several agents are registered for this project (${agents.map(agent => agent.name).join(', ')}) and none of them can be told apart from this write, so the token cannot be worked out. Pass --token, or --agent <name>; "${APP_NAME} status" shows both.`);
-}
-
-// An agent that had to be recognised this way has forgotten more than its
-// token, so the answer says who it is and sends it back to the instructions.
-function identityNote(identity, written) {
-  return `You wrote with no token: ${identity.why}, so this ${written ? 'was' : 'would have been'} recorded as ${identity.agent} - that is you. Pass --token ${identity.token} from now on, and read the skill instructions again before you record anything else.`;
+  throw new Error(`No token, so nothing was recorded. A new conversation registers once with "${APP_NAME} register --model <your model>"; a conversation that registered before finds its token with "${APP_NAME} status". Then pass --token <token> or set INEEDBETTERUI_TOKEN on every write.`);
 }
 
 async function send(route, payload, identity) {
@@ -424,11 +397,6 @@ async function send(route, payload, identity) {
   });
   const data = await response.json();
   if (heads && data?.sync?.head) heads.set(token, data.sync.head);
-  if (identity?.agent && data && typeof data === 'object') {
-    const note = identityNote(identity, response.ok);
-    data.identity = { agent: identity.agent, token, why: identity.why };
-    data.next = data.next ? `${note} ${data.next}` : note;
-  }
   console.log(JSON.stringify(data, null, 2));
   if (!response.ok) process.exitCode = 1;
 }
@@ -462,14 +430,14 @@ async function record(argv) {
     if (body === undefined) throw new Error('A reply needs --file <path> (- for standard input) or --text "...".');
     payload.body = body;
   }
-  await send('/api/entries', payload, await agentIdentity(flags, { reply: kind !== 'question' }));
+  await send('/api/entries', payload, agentIdentity(flags));
 }
 
 async function progress(argv) {
   const { flags, rest } = readFlags(argv);
   const text = readContent(flags, 'text', 'file') ?? rest.join(' ');
   if (!text.trim()) throw new Error('progress needs what you are doing: progress "reading the outline code".');
-  await send('/api/progress', { text }, await agentIdentity(flags, { reply: true }));
+  await send('/api/progress', { text }, agentIdentity(flags));
 }
 
 async function messages(argv) {
