@@ -250,7 +250,13 @@ time,.muted{color:var(--muted);font-size:12px}
 .note{border-left:3px solid var(--accent);background:var(--nested-bg);padding:9px 12px;margin:10px 0}
 .reply-entry{background:var(--nested-bg)}.reply-entry .note{background:var(--card)}
 .entry .entry-meta + div > :first-child{margin-top:0}
-.entry pre.code-block{background:var(--code-bg);border:1px solid var(--line);border-radius:8px;overflow-x:auto;white-space:pre;padding:12px;margin:10px 0}
+.entry .code-block-wrap{position:relative;margin:10px 0}
+.entry pre.code-block{background:var(--code-bg);border:1px solid var(--line);border-radius:8px;overflow-x:auto;white-space:pre;padding:42px 12px 12px;margin:0}
+.code-copy-button{position:absolute;top:6px;right:6px;z-index:1;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;color:var(--muted);background:transparent;border:0;box-shadow:none}
+.code-copy-button svg{display:block;width:17px;height:17px}
+.code-copy-button:hover,.code-copy-button[data-state="copied"]{color:var(--accent)}
+.code-copy-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.code-copy-button[data-state="failed"]{color:#d46b6b}
 .code-block code{white-space:pre}.tok-comment{color:var(--tok-comment);font-style:italic}.tok-string{color:var(--tok-string)}.tok-keyword{color:var(--tok-keyword)}.tok-number{color:var(--tok-number)}.tok-function{color:var(--tok-function)}
 .note strong{display:block;margin-bottom:2px}
 .pinned{position:sticky;top:0;z-index:12;margin:0 0 16px;padding:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 4px 12px var(--shadow-1);height:var(--pinned-h,auto);max-height:90vh;display:flex;flex-direction:column;min-height:0}

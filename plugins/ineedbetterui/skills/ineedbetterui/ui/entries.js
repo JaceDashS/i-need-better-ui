@@ -44,6 +44,92 @@ const ineedbetteruiEntries = (() => {
       return html;
     }
 
+    async function copyCodeText(text) {
+      const clipboard = document.defaultView?.navigator?.clipboard;
+      if (clipboard?.writeText) {
+        try { await clipboard.writeText(text); return; } catch {}
+      }
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.setAttribute('readonly', '');
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      document.body.append(textarea);
+      let copied = false;
+      try {
+        textarea.select();
+        copied = typeof document.execCommand === 'function' && document.execCommand('copy');
+      } finally { textarea.remove(); }
+      if (!copied) throw new Error('Clipboard copy failed.');
+    }
+
+    function codeCopyIcon(state) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '1.8');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      if (state === 'copied') {
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', 'm5 12 4 4L19 6');
+        svg.append(path);
+      } else if (state === 'failed') {
+        const path = document.createElementNS(ns, 'path');
+        path.setAttribute('d', 'M7 7l10 10M17 7 7 17');
+        svg.append(path);
+      } else {
+        const back = document.createElementNS(ns, 'rect');
+        back.setAttribute('x', '8'); back.setAttribute('y', '8'); back.setAttribute('width', '13'); back.setAttribute('height', '13'); back.setAttribute('rx', '2');
+        const front = document.createElementNS(ns, 'path');
+        front.setAttribute('d', 'M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h3');
+        svg.append(back, front);
+      }
+      return svg;
+    }
+
+    function addCodeCopyButtons(container) {
+      container.querySelectorAll('pre.code-block').forEach(pre => {
+        if (pre.parentElement?.classList.contains('code-block-wrap')) return;
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'code-copy-button';
+        button.append(codeCopyIcon('copy'));
+        button.setAttribute('aria-label', labels().copyCode);
+        button.title = labels().copyCode;
+        let feedbackTimer = null;
+        button.addEventListener('click', async () => {
+          const code = pre.querySelector('code');
+          if (!code) return;
+          clearTimeout(feedbackTimer);
+          try {
+            await copyCodeText(code.textContent || '');
+            button.dataset.state = 'copied';
+            button.replaceChildren(codeCopyIcon('copied'));
+          } catch {
+            button.dataset.state = 'failed';
+            button.replaceChildren(codeCopyIcon('failed'));
+          }
+          const status = button.dataset.state === 'copied' ? labels().codeCopied : labels().codeCopyFailed;
+          button.setAttribute('aria-label', status);
+          button.title = status;
+          feedbackTimer = setTimeout(() => {
+            button.replaceChildren(codeCopyIcon('copy'));
+            button.setAttribute('aria-label', labels().copyCode);
+            button.title = labels().copyCode;
+            delete button.dataset.state;
+          }, 1600);
+        });
+        const wrapper = document.createElement('div');
+        wrapper.className = 'code-block-wrap';
+        pre.parentNode.insertBefore(wrapper, pre);
+        wrapper.append(button, pre);
+      });
+    }
+
     function formatTime(value) {
       try { return new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value)); }
       catch { return value; }
@@ -128,6 +214,7 @@ const ineedbetteruiEntries = (() => {
       else { const body = document.createElement('div'); body.innerHTML = bodyHtml(entry); article.append(body); }
       const qrFigure = makeQrFigure(entry.qr, entry.broadcastUrl);
       if (qrFigure) { article.classList.add('broadcast-entry'); article.append(qrFigure); }
+      addCodeCopyButtons(article);
       return article;
     }
 
