@@ -47,3 +47,8 @@
 - Definition: The user ending an open answer from the page; the question stays, marked cancelled, and the agent must not reply to it.
 - Code: `POST /api/answer/cancel`, `cancel` event, `answering.cancelled`
 - Notes: Older records store the same event as `{"t":"turn","open":false}`; `/api/turn/cancel` answers with the new path.
+
+## Reply kind
+- Definition: The category of an agent reply, chosen as the first that fits: `error` (something failed or is blocked), `decision` (asks the user to choose or confirm), `done` (what was asked was carried out), `report` (explanation only, or work stopped partway), `other`.
+- Code: `entry.kind`, `KINDS`, `kindHint`
+- Notes: `question` is the user's message, not a reply kind. Do not default to `report`.

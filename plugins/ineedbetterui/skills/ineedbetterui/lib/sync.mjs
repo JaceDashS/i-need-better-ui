@@ -120,7 +120,7 @@ export function nextHint(runtime, writer, sync, replyTarget = null) {
     hints.push(`The user cancelled the answer to question ${answering.cancelled} from the page: it takes no reply. Record their next message as a question.`);
   } else if (last?.kind === 'question') {
     if (replyTarget) hints.push(`Add reply is on: your reply edits pinned entry ${replyTarget.id}. Read it with GET /api/entries/${replyTarget.id} and send the change to POST /api/pin/edit as old and new.`);
-    else hints.push('Record your reply to the user when you give it.');
+    else hints.push('Record your reply to the user when you give it, as the first kind that fits: error (something failed), decision (you need their choice), done (you carried out what was asked), report (explanation only) or other.');
     const limit = runtime.current.maxResponseChars;
     if (limit > 0) hints.push(`Keep what you write within ${limit} characters; if it does not fit, write it shorter rather than splitting it in two.`);
     hints.push('Recording that reply closes the answer. While you work, say what you are doing with POST /api/progress {"text": "..."}; it is shown to the user and not recorded.');

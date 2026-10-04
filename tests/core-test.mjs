@@ -279,6 +279,7 @@ try {
   const asked = await call('POST', '/api/entries', { kind: 'question', rawBody: 'hint q', cleanedBody: 'hint q' });
   check('write response reminds to send knownHead', asked.data.next.includes('knownHead'), asked.data.next);
   check('after a question the hint asks for the reply', asked.data.next.includes('Record your reply'), asked.data.next);
+  check('the hint says how to pick the reply kind', /first kind that fits: error .* decision .* done .* report .* other/.test(asked.data.next), asked.data.next);
   const answered = await call('POST', '/api/entries', { kind: 'report', body: 'answer', knownHead: asked.data.sync.head });
   check('after the reply the hint asks for the next question and offers an older message batch when needed', answered.data.next.includes("Record the user's next message") && answered.data.next.includes('ineedbetterui messages --beforeHead') && !answered.data.next.includes('knownHead'), answered.data.next);
   const linesBefore = fs.readFileSync(dataFile, 'utf8').trim().split('\n').length;

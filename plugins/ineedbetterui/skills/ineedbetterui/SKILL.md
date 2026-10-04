@@ -29,7 +29,7 @@ ineedbetterui register --model <your model>
 ineedbetterui record question --rawFile q.txt --cleanedFile clean.txt
 ineedbetterui progress "reading the outline code"
 ineedbetterui messages --beforeHead <hash>
-ineedbetterui record report --file reply.md
+ineedbetterui record done --file reply.md
 ~~~
 
 Pass `--token` or set `INEEDBETTERUI_TOKEN`; with neither, the command works out who you are from the answer you hold, for replies and progress only, rather than making a second agent. If an answer carries `identity`, that is your name and token: use them, and read this file again. Put recorded text in files in a temporary directory, not the project folder; shell arguments can damage quotes, backslashes and encoding. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
@@ -38,7 +38,12 @@ Pass `--token` or set `INEEDBETTERUI_TOKEN`; with neither, the command works out
 
 **A new conversation is a new agent**: register, even when `ineedbetterui status` lists agents already. **If this conversation recorded before and lost the thread** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything and take back your own token and name from it. Never register twice in one conversation, and never take a name your conversation did not register.
 
-- Kinds are `question`, `report`, `decision`, `error`, `done` and `other`; bodies are Markdown.
+- Bodies are Markdown. Give each reply the **first kind that fits**, judged by how the reply ends, not by habit:
+  1. `error`: something you tried failed or is blocked, and the reply says what.
+  2. `decision`: the reply asks the user to choose or confirm before you go on.
+  3. `done`: you carried out what was asked (changed, ran, created or removed something) and the reply gives the result.
+  4. `report`: an explanation or answer with nothing carried out, or work that stopped partway without failing.
+  5. `other`: an acknowledgement or anything else that fits none of these.
 - Write progress, bodies, headings, cleaned questions and outline titles in the conversation's language. The UI and instructions remain English.
 - A question needs the user's exact words and a cleaned version that preserves intent, conditions and force, adds nothing, and removes only greetings, repetition and meta phrasing.
 - If a reply exceeds the active limit, shorten it; never split or truncate it. Recorded replies are immutable, so correct one with a new reply.

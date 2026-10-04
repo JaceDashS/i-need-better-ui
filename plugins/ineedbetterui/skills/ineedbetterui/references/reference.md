@@ -224,7 +224,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 
 | Field | Values |
 |---|---|
-| `kind` | `question`, `report`, `decision`, `error`, `done`, `other` |
+| `kind` | `question`, `report`, `decision`, `error`, `done`, `other`. A reply takes the first that fits: `error` (something failed or is blocked), `decision` (it asks the user to choose or confirm), `done` (what was asked was carried out), `report` (explanation only, or work stopped partway), `other` |
 | `questionMode` | `cleaned`, `raw` |
 | outline `status` | `pending`, `active`, `done` |
 
@@ -329,7 +329,7 @@ Returns `{ok, batch: {beforeHead, messages, count, hasMore, nextBeforeHead}}`. W
 
 ~~~json
 {"kind":"question","rawBody":"original","cleanedBody":"cleaned","knownHead":"..."}
-{"kind":"report","body":"reply","heading":"Title","knownHead":"..."}
+{"kind":"done","body":"reply","heading":"Title","knownHead":"..."}
 ~~~
 
 1. `kind` must be a valid kind. Questions need both `rawBody` and `cleanedBody` as strings; other kinds need `body`.
