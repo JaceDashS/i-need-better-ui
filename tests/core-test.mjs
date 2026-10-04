@@ -35,24 +35,29 @@ try {
   const cleaned = await call('POST', '/api/entries', { kind: 'question', rawBody: 'raw text', cleanedBody: 'clean text', clientRef: 'q1' });
   check('question in cleaned mode uses cleanedBody', cleaned.status === 201 && cleaned.data.entry.body === 'clean text' && cleaned.data.entry.rawBody === 'raw text');
   const dup = await call('POST', '/api/entries', { kind: 'question', rawBody: 'raw text', cleanedBody: 'clean text', clientRef: 'q1' });
-  check('same clientRef is deduplicated, even while the turn is open', dup.status === 200 && dup.data.deduplicated === true && dup.data.state.entryCount === 1);
-  check('a question opens the turn', cleaned.data.state.turn.open === true, cleaned.data.state.turn);
+  check('same clientRef is deduplicated, even while the answer is open', dup.status === 200 && dup.data.deduplicated === true && dup.data.state.entryCount === 1);
+  check('a question opens the answer', cleaned.data.state.answering.open === true && cleaned.data.state.answering.question === cleaned.data.entry.id, cleaned.data.state.answering);
+  check('the state has no turn any more', cleaned.data.state.turn === undefined && cleaned.data.entry.turn === undefined, cleaned.data.state);
 
   // The user may say several things before the agent answers: an answer it was
   // stopped from giving must not lock them out of their own transcript.
   const stacked = await call('POST', '/api/entries', { kind: 'question', rawBody: 'raw 2', cleanedBody: 'clean 2' });
-  check('the same agent may record another message before it has answered', stacked.status === 201 && stacked.data.state.turn.open === true, stacked.data.state.turn);
+  check('the same agent may record another message before it has answered', stacked.status === 201 && stacked.data.state.answering.open === true && stacked.data.state.answering.question === stacked.data.entry.id, stacked.data.state.answering);
+  const resent = await call('POST', '/api/entries', { kind: 'question', rawBody: 'raw 2', cleanedBody: 'clean 2' });
+  check('the same question sent again while its answer is open is one entry', resent.status === 200 && resent.data.deduplicated === true && resent.data.entry.id === stacked.data.entry.id && resent.data.state.entryCount === 2, resent.data);
+  const legacy = await call('POST', '/api/entries', { kind: 'question', rawBody: 'raw 3', cleanedBody: 'clean 3', turn: 99, recovered: true });
+  check('turn and recovered from older clients are accepted and ignored', legacy.status === 201 && legacy.data.entry.turn === undefined && legacy.data.entry.missedTurns === undefined, legacy.data);
   await sleep(5);
   const working = await call('POST', '/api/progress', { text: 'reading the outline code' });
-  // The lock frees a turn nobody is working on, so saying what you are doing
-  // starts its ten minutes again: work that takes longer keeps its turn.
-  check('progress starts the turn clock again', Date.parse(working.data.state.turn.since) > Date.parse(stacked.data.entry.time), { since: working.data.state.turn.since, question: stacked.data.entry.time });
-  check('progress is shown, not recorded, and keeps the turn open', working.status === 200 && working.data.written === false && working.data.state.turn.progress === 'reading the outline code' && working.data.state.entryCount === 2, working.data);
+  // The lock frees an answer nobody is working on, so saying what you are doing
+  // starts its ten minutes again: work that takes longer keeps its answer.
+  check('progress starts the answer clock again', Date.parse(working.data.state.answering.since) > Date.parse(legacy.data.entry.time), { since: working.data.state.answering.since, question: legacy.data.entry.time });
+  check('progress is shown, not recorded, and keeps the answer open', working.status === 200 && working.data.written === false && working.data.state.answering.progress === 'reading the outline code' && working.data.state.entryCount === 3, working.data);
   check('progress must say something, and cannot be a reply in disguise', (await call('POST', '/api/progress', { text: '' })).status === 400 && (await call('POST', '/api/progress', { text: 'x'.repeat(201) })).status === 400);
   const closing = await call('POST', '/api/entries', { kind: 'report', body: 'done' });
-  check('the reply closes the turn and clears the progress line', closing.data.state.turn.open === false && closing.data.state.turn.progress === null && closing.data.next.includes("Record the user's next message"), closing.data);
-  check('a second reply in the same turn is refused', (await call('POST', '/api/entries', { kind: 'report', body: 'more' })).status === 409);
-  check('progress without an open turn is refused', (await call('POST', '/api/progress', { text: 'still going' })).status === 409);
+  check('the reply closes the answer and clears the progress line', closing.data.state.answering.open === false && closing.data.state.answering.progress === null && closing.data.next.includes("Record the user's next message"), closing.data);
+  check('a second reply to the same question is refused', (await call('POST', '/api/entries', { kind: 'report', body: 'more' })).status === 409);
+  check('progress without an open answer is refused', (await call('POST', '/api/progress', { text: 'still going' })).status === 409);
   check('final is refused and says why', (await call('POST', '/api/entries', { kind: 'question', rawBody: 'x', cleanedBody: 'x', final: true })).status === 400);
   await call('PATCH', '/api/settings', { questionMode: 'raw' });
   check('question in raw mode uses rawBody', (await call('POST', '/api/entries', { kind: 'question', rawBody: 'raw 2', cleanedBody: 'clean 2' })).data.entry.body === 'raw 2');
@@ -98,8 +103,8 @@ try {
   const replyOn = await call('POST', '/api/pin/reply', { active: true });
   check('Add reply turns on for the pinned entry and shows in state.pin', replyOn.status === 200 && replyOn.data.state.pin.replyActive === true, replyOn.data.state.pin);
   const briefed = await call('POST', '/api/entries', { kind: 'question', rawBody: 'add that it is noisy', cleanedBody: 'Add that it is noisy.', knownHead: ok10.data.sync.head });
-  const turn = briefed.data.turn || {};
-  check('question response carries the turn brief', turn.replyLimit === 1200 && turn.replyTo === docId && turn.outline?.no === '2' && turn.outline?.title === 'Details' && turn.unseen?.count >= 2 && turn.unseen.kinds.entry >= 1 && turn.unseen.kinds.pin === undefined && turn.unseen.kinds.settings === undefined && turn.unseen.in === 'sync.unseen' && briefed.data.sync.unseen.length === turn.unseen.count, turn);
+  const brief = briefed.data.brief || {};
+  check('question response carries the brief', brief.replyLimit === 1200 && brief.replyTo === docId && brief.outline?.no === '2' && brief.outline?.title === 'Details' && brief.unseen?.count >= 2 && brief.unseen.kinds.entry >= 1 && brief.unseen.kinds.pin === undefined && brief.unseen.kinds.settings === undefined && brief.unseen.in === 'sync.unseen' && briefed.data.sync.unseen.length === brief.unseen.count && briefed.data.turn === undefined, brief);
   check('the next hint sends the reply to the pin edit and names the limit', /Add reply is on/.test(briefed.data.next) && /POST \/api\/pin\/edit/.test(briefed.data.next) && /within 1200 characters/.test(briefed.data.next), briefed.data.next);
   const normal = await call('POST', '/api/entries', { kind: 'report', body: 'A normal reply.' });
   check('a normal reply while Add reply is on is refused and points to the pin edit', normal.status === 400 && /pin\/edit/.test(normal.data.error), normal.data);
@@ -112,7 +117,7 @@ try {
   const editedId = edited.data.entry?.id;
   check('a pin edit records a new reply with the whole document and the change', edited.status === 201 && edited.data.entry.revises === docId && edited.data.entry.body === 'The estimate is 0.27, and noisy.\nThe estimate is rounded.' && edited.data.entry.patch.new === 'is 0.27, and noisy.', edited.data.entry);
   check('the pin moves to the new version and Add reply turns off', edited.data.state.pin?.target === editedId && edited.data.state.pin.replyActive === false, edited.data.state);
-  check('a pin edit is the turn\'s reply, so it closes the turn', edited.data.state.turn.open === false);
+  check('a pin edit is the reply, so it closes the answer', edited.data.state.answering.open === false);
   check('the earlier version is left as it was', (await call('GET', `/api/entries/${docId}`)).data.entry.body === 'The estimate is 0.27.\nThe estimate is rounded.');
   const shared = (await call('GET', `/api/sync?knownHead=${briefed.data.sync.head}`)).data.unseen.at(-1);
   check('other agents get the change, not the whole document', shared?.revises === docId && shared.new === 'is 0.27, and noisy.' && shared.body === undefined && shared.preview === undefined, shared);
@@ -143,7 +148,7 @@ try {
   const derived = (await call('GET', '/api/outline')).data.items;
   check('a parent is active because its sub-item is, and nothing stores current', stepped.status === 200 && derived[1].status === 'active' && derived[2].status === 'active' && derived.every(item => item.current === undefined), derived);
   await call('POST', '/api/entries', { kind: 'report', body: 'closing' });
-  check('the turn brief names the deepest active item', (await call('POST', '/api/entries', { kind: 'question', rawBody: 'and then?', cleanedBody: 'And then?' })).data.turn?.outline?.no === '2-1');
+  check('the brief names the deepest active item', (await call('POST', '/api/entries', { kind: 'question', rawBody: 'and then?', cleanedBody: 'And then?' })).data.brief?.outline?.no === '2-1');
   await call('POST', '/api/entries', { kind: 'report', body: 'ok' });
   check('a parent is done once every sub-item is', (await call('PATCH', '/api/outline/status', { items: [{ no: '2-1', status: 'done' }] })).status === 200 && (await call('GET', '/api/outline')).data.items[1].status === 'done');
   const half = await call('PATCH', '/api/outline/status', { items: [{ no: '3', status: 'active' }, { no: '1', status: 'pending' }] });
@@ -232,84 +237,43 @@ try {
 
   const mine = await asAgent(one.token, 'POST', '/api/entries', { kind: 'question', rawBody: 'who?', cleanedBody: 'Who is there?' });
   check('an entry records the name of whoever wrote it', mine.data.entry.agent === one.agent, mine.data.entry);
-  check('an entry carries the turn it belongs to', mine.data.entry.turn === 1, mine.data.entry);
-  check('the open turn belongs to that agent', mine.data.state.turn.agent === one.agent, mine.data.state.turn);
+  check('the open answer belongs to that agent', mine.data.state.answering.agent === one.agent, mine.data.state.answering);
   const intruder = await asAgent(two.token, 'POST', '/api/entries', { kind: 'report', body: 'not mine' });
-  check("another agent cannot answer someone else's turn, and is told who is", intruder.status === 409 && intruder.data.error.includes(one.agent), intruder.data.error);
+  check("another agent cannot answer someone else's question, and is told who is", intruder.status === 409 && intruder.data.error.includes(one.agent), intruder.data.error);
   check("another agent cannot report progress on it either", (await asAgent(two.token, 'POST', '/api/progress', { text: 'meddling' })).status === 409);
   const cutIn = await asAgent(two.token, 'POST', '/api/entries', { kind: 'question', rawBody: 'mine now', cleanedBody: 'Mine now.' });
-  check('another agent cannot start a turn over this one, and is told who holds it', cutIn.status === 409 && cutIn.data.error.includes(one.agent) && /only when the user asks/.test(cutIn.data.error), cutIn.data.error);
+  check('another agent cannot ask over this answer, and is told who is answering', cutIn.status === 409 && cutIn.data.error.includes(one.agent) && /only when the user asks/.test(cutIn.data.error), cutIn.data.error);
   const again = await asAgent(one.token, 'POST', '/api/entries', { kind: 'question', rawBody: 'actually', cleanedBody: 'Actually, never mind that.' });
-  check('the agent that holds the turn may add to it, which is what an interrupted answer looks like', again.status === 201 && again.data.state.turn.agent === one.agent, again.data.state.turn);
+  check('the agent answering may add to it, which is what an interrupted answer looks like', again.status === 201 && again.data.state.answering.agent === one.agent, again.data.state.answering);
   await asAgent(one.token, 'POST', '/api/progress', { text: 'still here' });
-  check('a new message clears what the agent last said it was doing', (await asAgent(one.token, 'POST', '/api/entries', { kind: 'question', rawBody: 'and', cleanedBody: 'And one more.' })).data.state.turn.progress === null);
+  check('a new message clears what the agent last said it was doing', (await asAgent(one.token, 'POST', '/api/entries', { kind: 'question', rawBody: 'and', cleanedBody: 'And one more.' })).data.state.answering.progress === null);
   const ours = await asAgent(one.token, 'POST', '/api/entries', { kind: 'report', body: 'mine' });
-  check('the turn owner answers it and the turn is free again', ours.status === 201 && ours.data.entry.agent === one.agent && ours.data.state.turn.open === false, ours.data.state.turn);
+  check('the agent answering replies and the answer is free again', ours.status === 201 && ours.data.entry.agent === one.agent && ours.data.state.answering.open === false, ours.data.state.answering);
   // An agent that lost its context asks who is registered and how far each got.
   const connected = (await call('GET', '/api/agents')).data;
   const listed = connected.agents.find(agent => agent.name === one.agent);
-  check('the registry says who is registered and how far each one got', listed?.lastTurn === 3 && listed.holdsTurn === false && listed.model === 'claude-opus-5', connected);
+  check('the registry says who is registered and how far each one got', listed?.questions === 3 && listed.answering === false && listed.model === 'claude-opus-5' && listed.lastTurn === undefined, connected);
   check('the registry hands out no tokens', !JSON.stringify(connected).includes(one.token), connected);
-
-  // ---------- the agent counts the user's messages ----------
-  const three = (await register('gpt-5-codex')).data;
-  const counted = (body, token = three.token) => asAgent(token, 'POST', '/api/entries', body);
-  const first = await counted({ kind: 'question', rawBody: 'one', cleanedBody: 'One.', turn: 7 });
-  check('an agent joining mid-conversation sets its own baseline', first.status === 201 && first.data.state.turn.no === 7, first.data.state.turn);
-  check('a reply belongs to the turn it answers', (await counted({ kind: 'report', body: 'answer', turn: 7 })).status === 201);
-  const skipped = await counted({ kind: 'question', rawBody: 'three', cleanedBody: 'Three.', turn: 9 });
-  check('a turn that was never recorded is refused as a gap, by number', skipped.status === 409 && /Turn 8 .* never recorded/.test(skipped.data.error) && skipped.data.error.includes('record turn 8 now'), skipped.data.error);
-  const wideGap = await counted({ kind: 'question', rawBody: 'later', cleanedBody: 'Later.', turn: 11 });
-  check('several missing turns are named as a list', wideGap.status === 409 && /Turns 8, 9 and 10 of this conversation were never recorded/.test(wideGap.data.error), wideGap.data.error);
-  const back = await counted({ kind: 'question', rawBody: 'again', cleanedBody: 'Again.', turn: 7, clientRef: 'other' });
-  check('a turn number already recorded is refused, and says which one is next', back.status === 409 && /you are at turn 7/.test(back.data.error), back.data.error);
-  check('a gap says how to record it when the messages are gone', /recovered/.test(skipped.data.error), skipped.data.error);
-  check('recovered is refused where there is no gap', (await counted({ kind: 'question', rawBody: 'no gap', cleanedBody: 'No gap.', turn: 8, recovered: true, clientRef: 'nogap' })).status === 400);
-  const recovered = await counted({ kind: 'question', rawBody: 'two', cleanedBody: 'Two.', turn: 8 });
-  check('the skipped turn can still be recorded, because the agent still has it', recovered.status === 201 && recovered.data.state.turn.no === 8, recovered.data.state.turn);
-  const wrongReply = await counted({ kind: 'report', body: 'answer', turn: 9 });
-  check("a reply numbered past the open turn says the user's message is missing", wrongReply.status === 409 && /This is turn 8, not turn 9/.test(wrongReply.data.error), wrongReply.data.error);
-  check('progress belongs to the open turn too', (await asAgent(three.token, 'POST', '/api/progress', { text: 'thinking', turn: 9 })).status === 409);
-  check('a write with no turn number is refused', (await counted({ kind: 'report', body: 'answer', turn: null })).status === 400);
-  check('turn must be a whole number from 1', (await counted({ kind: 'report', body: 'answer', turn: 0 })).status === 400 && (await counted({ kind: 'report', body: 'answer', turn: 1.5 })).status === 400);
-  const retry = { kind: 'question', rawBody: 'four', cleanedBody: 'Four.', turn: 9 };
-  await counted({ kind: 'report', body: 'answer', turn: 8 });
-  const once = await counted(retry);
-  const twice = await counted(retry);
-  check('a question carries its own retry key, so recording a turn twice is one entry', once.status === 201 && twice.data.deduplicated === true, twice.data);
-  await counted({ kind: 'report', body: 'answer', turn: 9 });
-
-  // A compacted context cannot produce the missing messages, so the gap is
-  // recorded as a gap and the turn numbers stay true to the conversation.
-  const four = (await register('claude-opus-5')).data;
-  await asAgent(four.token, 'POST', '/api/entries', { kind: 'question', rawBody: 'first', cleanedBody: 'First.', turn: 1 });
-  await asAgent(four.token, 'POST', '/api/entries', { kind: 'report', body: 'answer', turn: 1 });
-  const lost = await asAgent(four.token, 'POST', '/api/entries', { kind: 'question', rawBody: 'after the gap', cleanedBody: 'After the gap.', turn: 5, recovered: true });
-  check('a recovered question records the gap it jumps over', lost.status === 201 && JSON.stringify(lost.data.entry.missedTurns) === '[2,3,4]' && lost.data.state.turn.no === 5, lost.data.entry);
-  check('the gap is on the line in the transcript, not only in the response', fs.readFileSync(dataFile, 'utf8').includes('"missedTurns":[2,3,4]'));
-  check('recovered belongs to a question, not a reply', (await asAgent(four.token, 'POST', '/api/entries', { kind: 'report', body: 'x', turn: 5, recovered: true })).status === 400);
-  await asAgent(four.token, 'POST', '/api/entries', { kind: 'report', body: 'answer after the gap', turn: 5 });
-
 
   const registry = JSON.parse(fs.readFileSync(path.join(path.dirname(dataFile), 'project.json'), 'utf8'));
   check('registrations are kept in project.json, not the transcript', Object.values(registry.agents).some(agent => agent.name === one.agent && agent.lastSeenAt) && !fs.readFileSync(dataFile, 'utf8').includes('"t":"agent"'), Object.keys(registry.agents).length);
   check('the page is the user, and says so with the same header', (await call('POST', '/api/pin', { target: ours.data.entry.id }, asPage)).data.state.pin.source === 'user');
   await call('POST', '/api/pin', { target: null }, asPage);
 
-  // An agent that knows nothing yet, and one every tenth turn, is told again
+  // An agent that knows nothing yet, and one every tenth question, is told again
   // what recording is: a long conversation loses the instructions it read once.
   const fresh = (await register('gpt-5-codex')).data;
-  const firstWrite = await asAgent(fresh.token, 'POST', '/api/entries', { kind: 'question', rawBody: 'hello', cleanedBody: 'Hello.', turn: 1 });
+  const firstWrite = await asAgent(fresh.token, 'POST', '/api/entries', { kind: 'question', rawBody: 'hello', cleanedBody: 'Hello.' });
   check('a first write reminds the agent what recording is', firstWrite.data.next.includes('Reminder: record every user message'), firstWrite.data.next);
-  await asAgent(fresh.token, 'POST', '/api/entries', { kind: 'report', body: 'answer', turn: 1, knownHead: firstWrite.data.sync.head });
+  await asAgent(fresh.token, 'POST', '/api/entries', { kind: 'report', body: 'answer', knownHead: firstWrite.data.sync.head });
   let head = null;
-  for (let turn = 2; turn <= 10; turn += 1) {
-    const question = await asAgent(fresh.token, 'POST', '/api/entries', { kind: 'question', rawBody: 'q' + turn, cleanedBody: 'Q' + turn, turn, knownHead: head });
+  for (let n = 2; n <= 10; n += 1) {
+    const question = await asAgent(fresh.token, 'POST', '/api/entries', { kind: 'question', rawBody: 'q' + n, cleanedBody: 'Q' + n, knownHead: head });
     head = question.data.sync.head;
-    const reply = await asAgent(fresh.token, 'POST', '/api/entries', { kind: 'report', body: 'a' + turn, turn, knownHead: head });
+    const reply = await asAgent(fresh.token, 'POST', '/api/entries', { kind: 'report', body: 'a' + n, knownHead: head });
     head = reply.data.sync.head;
-    if (turn === 9) check('an agent in step is not reminded on every turn', !reply.data.next.includes('Reminder:'), reply.data.next);
-    if (turn === 10) check('every tenth turn says the rule again', reply.data.next.includes('Reminder: record every user message'), reply.data.next);
+    if (n === 9) check('an agent in step is not reminded on every question', !reply.data.next.includes('Reminder:'), reply.data.next);
+    if (n === 10) check('every tenth question says the rule again', reply.data.next.includes('Reminder: record every user message'), reply.data.next);
   }
 
   const asked = await call('POST', '/api/entries', { kind: 'question', rawBody: 'hint q', cleanedBody: 'hint q' });
@@ -318,27 +282,28 @@ try {
   const answered = await call('POST', '/api/entries', { kind: 'report', body: 'answer', knownHead: asked.data.sync.head });
   check('after the reply the hint asks for the next question and offers an older message batch when needed', answered.data.next.includes("Record the user's next message") && answered.data.next.includes('ineedbetterui messages --beforeHead') && !answered.data.next.includes('knownHead'), answered.data.next);
   const linesBefore = fs.readFileSync(dataFile, 'utf8').trim().split('\n').length;
-  // A turn the agent stops answering: the user ends it from the page, and the
+  // An answer the agent stops giving: the user ends it from the page, and the
   // question keeps the mark so the conversation does not read as finished.
   const abandoned = await call('POST', '/api/entries', { kind: 'question', rawBody: 'are you there?', cleanedBody: 'Are you there?' });
-  check('an agent cannot cancel a turn itself', (await call('POST', '/api/turn/cancel', {})).status === 400);
-  const cancelled = await call('POST', '/api/turn/cancel', {}, asPage);
-  check('the user cancels the open turn from the page', cancelled.status === 200 && cancelled.data.state.turn.open === false && cancelled.data.state.turn.cancelled !== null, cancelled.data.state.turn);
-  check('the cancel response says the turn takes no reply', /takes no reply/.test(cancelled.data.next), cancelled.data.next);
-  check('cancelling with no open turn is refused', (await call('POST', '/api/turn/cancel', {}, asPage)).status === 409);
+  check('an agent cannot cancel an answer itself', (await call('POST', '/api/answer/cancel', {})).status === 400);
+  check('the old cancel endpoint says where it went', (await call('POST', '/api/turn/cancel', {}, asPage)).data.error?.includes('/api/answer/cancel'));
+  const cancelled = await call('POST', '/api/answer/cancel', {}, asPage);
+  check('the user cancels the open answer from the page', cancelled.status === 200 && cancelled.data.state.answering.open === false && cancelled.data.state.answering.cancelled === abandoned.data.entry.id, cancelled.data.state.answering);
+  check('the cancel response says the question takes no reply', /takes no reply/.test(cancelled.data.next), cancelled.data.next);
+  check('cancelling with no open answer is refused', (await call('POST', '/api/answer/cancel', {}, asPage)).status === 409);
   const late = await call('POST', '/api/entries', { kind: 'report', body: 'sorry, here it is' });
-  check('a reply to a cancelled turn is refused and told why', late.status === 409 && /cancelled turn/.test(late.data.error), late.data.error);
-  check('progress on a cancelled turn is refused too', (await call('POST', '/api/progress', { text: 'still going' })).status === 409);
+  check('a reply to a cancelled question is refused and told why', late.status === 409 && /cancelled the answer/.test(late.data.error), late.data.error);
+  check('progress on a cancelled question is refused too', (await call('POST', '/api/progress', { text: 'still going' })).status === 409);
   const marked = (await call('GET', '/api/entries/' + abandoned.data.entry.id)).data;
   check('the cancelled question carries the mark', (marked.entry || marked).cancelled === true, marked);
-  check('the cancellation is on the chain, so agents see it in sync', fs.readFileSync(dataFile, 'utf8').includes('"t":"turn"'));
+  check('the cancellation is on the chain, so agents see it in sync', fs.readFileSync(dataFile, 'utf8').includes('"t":"cancel"'));
   const afterCancel = await call('POST', '/api/entries', { kind: 'question', rawBody: 'next one', cleanedBody: 'Next one.' });
-  check('the next question is accepted after a cancelled turn', afterCancel.status === 201);
+  check('the next question is accepted after a cancelled answer', afterCancel.status === 201);
   await call('POST', '/api/entries', { kind: 'report', body: 'answer' });
 
   check('reset without confirm rejected', (await call('POST', '/api/reset', {}, asPage)).status === 400);
   await call('POST', '/api/entries', { kind: 'question', rawBody: 'wait', cleanedBody: 'wait' });
-  check('reset is refused while a turn is open', (await call('POST', '/api/reset', { confirm: true }, asPage)).status === 409);
+  check('reset is refused while an answer is open', (await call('POST', '/api/reset', { confirm: true }, asPage)).status === 409);
   await call('POST', '/api/entries', { kind: 'report', body: 'ok' });
   const linesBeforeReset = fs.readFileSync(dataFile, 'utf8').trim().split('\n').length;
   const reset = await call('POST', '/api/reset', { confirm: true }, asPage);

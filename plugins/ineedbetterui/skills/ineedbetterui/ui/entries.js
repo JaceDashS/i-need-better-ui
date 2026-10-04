@@ -115,21 +115,13 @@ const ineedbetteruiEntries = (() => {
         meta.append(actions);
       }
       article.append(meta);
-      // Turns the agent lost before this one: the transcript says so rather
-      // than letting the conversation look continuous.
+      // A question the user cancelled: the transcript says it was never
+      // answered rather than letting the conversation look finished.
       if (entry.cancelled) {
         const note = document.createElement('p');
-        note.className = 'turn-cancelled';
-        note.textContent = labels().turnCancelled;
+        note.className = 'answer-cancelled';
+        note.textContent = labels().answerCancelled;
         article.append(note);
-      }
-      if (Array.isArray(entry.missedTurns) && entry.missedTurns.length) {
-        const gap = document.createElement('p');
-        gap.className = 'turn-gap';
-        const list = entry.missedTurns;
-        const range = list.length === 1 ? String(list[0]) : list[0] + '-' + list[list.length - 1];
-        gap.textContent = (list.length === 1 ? labels().missedTurn : labels().missedTurns).replace('{turns}', range);
-        article.append(gap);
       }
       if (entry.heading) { const heading = document.createElement('h3'); heading.innerHTML = inlineMarkdown(entry.heading); article.append(heading); }
       if (entry.patch && !isPinned) article.append(makeChange(entry));

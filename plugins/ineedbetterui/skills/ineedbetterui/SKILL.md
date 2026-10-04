@@ -26,17 +26,17 @@ Register once before the first write and keep the token for this session:
 
 ~~~bash
 ineedbetterui register --model <your model>
-ineedbetterui record question --turn 3 --rawFile q.txt --cleanedFile clean.txt
-ineedbetterui progress --turn 3 "reading the outline code"
+ineedbetterui record question --rawFile q.txt --cleanedFile clean.txt
+ineedbetterui progress "reading the outline code"
 ineedbetterui messages --beforeHead <hash>
-ineedbetterui record report --turn 3 --file reply.md
+ineedbetterui record report --file reply.md
 ~~~
 
-Pass `--token` or set `INEEDBETTERUI_TOKEN`; with neither, the command works out who you are from the turn you hold rather than making a second agent. If an answer carries `identity`, that is your name and token: use them, and read this file again. Put recorded text in files; shell arguments can damage quotes, backslashes and encoding. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
+Pass `--token` or set `INEEDBETTERUI_TOKEN`; with neither, the command works out who you are from the answer you hold, for replies and progress only, rather than making a second agent. If an answer carries `identity`, that is your name and token: use them, and read this file again. Put recorded text in files; shell arguments can damage quotes, backslashes and encoding. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
 
 **Record every user message as `question`, before answering, and every reply you give. Never record internal reasoning or raw tool calls.**
 
-**If you have lost the thread of this recording** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything. It gives back your token, your name, the open turn and the turn number to send next. Never register twice in one session, and never guess a turn number.
+**If you have lost the thread of this recording** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything. It gives back your token, your name and whether you are answering. Never register twice in one session.
 
 - Kinds are `question`, `report`, `decision`, `error`, `done` and `other`; bodies are Markdown.
 - Write progress, bodies, headings, cleaned questions and outline titles in the conversation's language. The UI and instructions remain English.
@@ -44,18 +44,18 @@ Pass `--token` or set `INEEDBETTERUI_TOKEN`; with neither, the command works out
 - If a reply exceeds the active limit, shorten it; never split or truncate it. Recorded replies are immutable, so correct one with a new reply.
 - Use `progress` while working and whenever the activity changes. It is visible but not recorded, and the reply clears it.
 
-## Turns and sync
+## Answering and sync
 
-A turn is one user message and your one reply. **One question gets one reply; never write a second reply for a turn.** `--turn` is that user message's 1-based position in the conversation; use the same number for its question, progress and reply.
+Recording a question opens your answer; recording your reply closes it. **One question gets one reply; never write a second reply to it.**
 
-- Record the question first; that response is also your sync. Before answering, account for `sync.unseen` and the returned `turn` fields (`replyLimit`, `replyTo`, `outline`); fetch a full entry when its preview is insufficient. The CLI carries the sync head; always follow `next`.
-- A message is one text entry/bubble, whether it is user input or an agent reply. A turn remains the user question and its reply.
+- Record the question first; that response is also your sync. Before answering, account for `sync.unseen` and the returned `brief` fields (`replyLimit`, `replyTo`, `outline`); fetch a full entry when its preview is insufficient. The CLI carries the sync head; always follow `next`.
+- A message is one text entry/bubble, whether it is user input or an agent reply.
 - If more history is needed and `sync.messageBatch.hasMore` is true, request one older message batch with `ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>`. Read `batch.messages` in order and use `batch.nextBeforeHead` for the next older batch. Stop once the context is sufficient or `hasMore` is false; do not fetch more history by default.
 - If the user sends more before your reply, including after interrupting you, record each message as its own question and give one reply when finished.
 - On a `409` naming another agent, record and reply nothing. Tell the user in the conversation's language that agent is still answering. Retry the original message only if the user asks; do not record the retry request.
-- If a turn number or other write is refused, follow the error exactly; do not invent, skip or reuse turns.
-- The user can cancel an open turn from the page. A write refused for that reason means the answer is not wanted: do not record it anywhere, say so, and wait for their next message.
-- If turns are missing and you no longer have those messages, record the next question with `--recovered`: the gap is marked as a gap. Never write the user's words from memory.
+- If a write is refused, follow the error exactly.
+- The user can cancel an open answer from the page. A write refused for that reason means the answer is not wanted: do not record it anywhere, say so, and wait for their next message.
+- If you no longer have messages you did not record, leave them out. Never write the user's words from memory.
 
 ## Outline
 
@@ -67,9 +67,9 @@ For outline payloads and version rules, read the Outline section of [references/
 
 ## Pinned document
 
-When `turn.replyTo` is present, Add reply is on: this turn edits that pinned reply instead of adding an ordinary reply. Read the entry named by `replyTo`, then send `old` copied exactly from its single occurrence and the replacement as `new` to `POST /api/pin/edit`; this edit is the turn's one reply.
+When `brief.replyTo` is present, Add reply is on: your reply edits that pinned reply instead of adding an ordinary one. Read the entry named by `replyTo`, then send `old` copied exactly from its single occurrence and the replacement as `new` to `POST /api/pin/edit`; this edit is your one reply.
 
-- If the user asks to edit while `replyTo` is absent, do not edit. Ask them to pin the reply and enable Add reply, then edit on their next turn.
+- If the user asks to edit while `replyTo` is absent, do not edit. Ask them to pin the reply and enable Add reply, then edit when they ask again.
 - Pin or unpin with `POST /api/pin` only when the user asks.
 - Never reset the conversation. If asked, direct the user to the Reset button in page settings.
 

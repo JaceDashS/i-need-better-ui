@@ -2,6 +2,18 @@ export async function handleMutationRoutes(req, res, url, context) {
   const runtime = () => context.runtime();
   const parts = url.pathname.split('/').filter(Boolean);
 
+  // A question sent again while its answer is still open - a retry after a lost
+  // response - is the same message, so it is not recorded twice.
+  function repeatedQuestion(writer, rawBody, cleanedBody) {
+    const { answering, entries } = runtime().current;
+    if (!answering.open || answering.agent !== writer) return null;
+    for (let index = entries.length - 1; index >= 0 && entries[index].kind === 'question'; index -= 1) {
+      const entry = entries[index];
+      if (entry.agent === writer && entry.rawBody === rawBody && entry.cleanedBody === cleanedBody) return entry;
+    }
+    return null;
+  }
+
   if (req.method === 'POST' && url.pathname === '/api/entries') {
     try {
       const body = await context.readJson(req);
@@ -17,35 +29,30 @@ export async function handleMutationRoutes(req, res, url, context) {
       const sourceBody = body.kind === 'question'
         ? (runtime().current.questionMode === 'raw' ? rawBody : cleanedBody)
         : fallback;
-      const turnNo = context.readTurnNo(body);
-      const clientRef = typeof body.clientRef === 'string' && body.clientRef
-        ? body.clientRef
-        : (body.kind === 'question' ? `${res.writer}-turn-${turnNo}-q` : '');
+      // turn and recovered came from older clients that numbered the user's
+      // messages; they are accepted and ignored.
+      const clientRef = typeof body.clientRef === 'string' && body.clientRef ? body.clientRef : '';
       context.requiredText(sourceBody, 'body');
-      if (clientRef && runtime().clientRefs.has(clientRef)) {
-        const existing = runtime().clientRefs.get(clientRef);
+      const existing = clientRef
+        ? runtime().clientRefs.get(clientRef)
+        : (body.kind === 'question' ? repeatedQuestion(res.writer, rawBody, cleanedBody) : null);
+      if (existing) {
         context.writeResponse(res, 200, { written: false, deduplicated: true, entry: context.publicEntry(existing, true) }, body.knownHead, null, { brief: existing.kind === 'question' });
         return true;
       }
-      if (body.kind === 'question' && context.turnLocked() && runtime().current.turn.agent !== res.writer) {
-        throw context.statusError(409, `${runtime().current.turn.agent} is answering right now, so this message was not recorded. Tell the user that it cannot be recorded while another agent is mid-turn, and that they can ask you to try again once it has answered. Do not record a reply, and do not retry on your own; record the message again only when the user asks you to.`);
+      const { answering } = runtime().current;
+      if (body.kind === 'question' && context.answerLocked() && answering.agent !== res.writer) {
+        throw context.statusError(409, `${answering.agent} is answering right now, so this message was not recorded. Tell the user that it cannot be recorded while another agent is answering, and that they can ask you to try again once it has answered. Do not record a reply, and do not retry on your own; record the message again only when the user asks you to.`);
       }
       context.refuseFinal(body);
-      const recovered = body.recovered === true;
-      if (recovered && body.kind !== 'question') throw new Error('recovered belongs on a question: it says the user messages before this one are gone. A reply carries the open turn number.');
-      let missedTurns = [];
-      if (body.kind === 'question') missedTurns = context.checkQuestionTurn(turnNo, runtime().turnNo.get(res.writer), recovered);
-      else context.checkOpenTurn(turnNo, runtime().current.turn.no);
-      if (recovered && !missedTurns.length) throw new Error(`Nothing is missing before turn ${turnNo}, so there is no gap to recover. Record it as an ordinary question.`);
-      if (body.kind !== 'question' && !runtime().current.turn.open) {
-        const cancelled = runtime().current.turn.cancelled;
-        throw context.statusError(409, cancelled
-          ? `The user cancelled turn ${cancelled} from the page, so it takes no reply and nothing was recorded. Do not record this answer anywhere: tell the user the turn was cancelled, and record their next message as a question.`
-          : "This turn is closed, so nothing was recorded. One question takes one reply. Record the user's next message as a question before replying again.");
+      if (body.kind !== 'question' && !answering.open) {
+        throw context.statusError(409, answering.cancelled
+          ? `The user cancelled the answer to question ${answering.cancelled} from the page, so it takes no reply and nothing was recorded. Do not record this answer anywhere: tell the user it was cancelled, and record their next message as a question.`
+          : "No question is waiting for a reply, so nothing was recorded. One question takes one reply. Record the user's next message as a question before replying again.");
       }
-      context.refuseOtherTurn(res);
+      context.refuseOtherAnswer(res);
       const pinned = body.kind === 'question' ? null : context.activeReplyTarget();
-      if (pinned) throw new Error(`Add reply is on for pinned entry ${pinned.id}: this turn's reply edits that document. Send it to POST /api/pin/edit as old and new.`);
+      if (pinned) throw new Error(`Add reply is on for pinned entry ${pinned.id}: your reply edits that document. Send it to POST /api/pin/edit as old and new.`);
       if (body.kind !== 'question') context.enforceResponseLimit(sourceBody, runtime().current.maxResponseChars);
       const id = `a-${runtime().nextEntryNo + 1}`;
       const event = {
@@ -67,8 +74,6 @@ export async function handleMutationRoutes(req, res, url, context) {
         event.questionMode = runtime().current.questionMode;
       }
       if (clientRef) event.clientRef = clientRef;
-      if (missedTurns.length) event.missedTurns = missedTurns;
-      event.turn = turnNo;
       const ownHash = context.appendEvent(event);
       context.writeResponse(res, 201, { written: true, entry: context.publicEntry(runtime().current.byId.get(id), true) }, body.knownHead, ownHash, { brief: body.kind === 'question' });
     } catch (error) {
@@ -81,12 +86,11 @@ export async function handleMutationRoutes(req, res, url, context) {
     try {
       const body = await context.readJson(req);
       const pinned = context.activeReplyTarget();
-      if (!pinned) throw new Error('Add reply is off, so the pinned document cannot be edited. Do not edit it another way: reply to the user asking them to pin the reply and turn on Add reply, then make the edit in the next turn.');
+      if (!pinned) throw new Error('Add reply is off, so the pinned document cannot be edited. Do not edit it another way: reply to the user asking them to pin the reply and turn on Add reply, then make the edit when they write next.');
       if (body.body !== undefined) throw new Error('A pinned document is edited only with old and new; send the part that changes.');
       context.refuseFinal(body);
-      if (!runtime().current.turn.open) throw context.statusError(409, "This turn is closed, so nothing was recorded. Record the user's next message as a question before editing again.");
-      context.checkOpenTurn(context.readTurnNo(body), runtime().current.turn.no);
-      context.refuseOtherTurn(res);
+      if (!runtime().current.answering.open) throw context.statusError(409, "No question is waiting for a reply, so nothing was recorded. Record the user's next message as a question before editing again.");
+      context.refuseOtherAnswer(res);
       const document = context.applyPatch(pinned.body || '', body, 'the pinned document', `read it with GET /api/entries/${pinned.id}`);
       context.requiredText(document, 'The edited document');
       context.enforceResponseLimit(body.new, runtime().current.maxResponseChars);
@@ -131,18 +135,17 @@ export async function handleMutationRoutes(req, res, url, context) {
       const body = await context.readJson(req);
       if (typeof body.text !== 'string' || !body.text.trim()) throw new Error('text must be a non-empty string saying what you are doing.');
       if (body.text.length > 200) throw new Error('text must be 200 characters or fewer: it is one line under the conversation, not a reply.');
-      if (!runtime().current.turn.open) {
-        const cancelled = runtime().current.turn.cancelled;
-        throw context.statusError(409, cancelled
-          ? `The user cancelled turn ${cancelled} from the page, so there is nothing to report progress on. Stop working on it and wait for their next message.`
-          : "There is no open turn, so there is nothing to report progress on. Record the user's message first.");
+      const { answering } = runtime().current;
+      if (!answering.open) {
+        throw context.statusError(409, answering.cancelled
+          ? `The user cancelled the answer to question ${answering.cancelled} from the page, so there is nothing to report progress on. Stop working on it and wait for their next message.`
+          : "No question is waiting for a reply, so there is nothing to report progress on. Record the user's message first.");
       }
-      context.checkOpenTurn(context.readTurnNo(body), runtime().current.turn.no);
-      context.refuseOtherTurn(res);
-      // The lock is there to free a turn nobody is working on. A progress line
-      // is the agent saying it still is, so it starts the clock again: the turn
-      // opens up only after ten minutes of silence, not ten minutes of work.
-      runtime().current.turn.since = context.nowIso();
+      context.refuseOtherAnswer(res);
+      // The lock is there to free an answer nobody is working on. A progress
+      // line is the agent saying it still is, so it starts the clock again: the
+      // answer opens up only after ten minutes of silence, not ten minutes of work.
+      answering.since = context.nowIso();
       runtime().progress = body.text.trim();
       runtime().stateVersion += 1;
       context.notifyWatchers();
@@ -186,23 +189,26 @@ export async function handleMutationRoutes(req, res, url, context) {
     return true;
   }
 
-  // The user's way out of a turn the agent stopped answering. Without it the
-  // page can only wait for the 10-minute unlock, which says nothing.
   if (req.method === 'POST' && url.pathname === '/api/turn/cancel') {
+    context.errorResponse(res, 400, 'This endpoint was renamed: cancel an answer with POST /api/answer/cancel.');
+    return true;
+  }
+
+  // The user's way out of an answer the agent stopped giving. Without it the
+  // page can only wait for the 10-minute unlock, which says nothing.
+  if (req.method === 'POST' && url.pathname === '/api/answer/cancel') {
     try {
       const body = await context.readJson(req);
       if (!res.fromPage || !context.isLoopbackRequest(req)) {
-        throw new Error('Only the user cancels a turn, with the button under the conversation on this computer. Record your reply instead, or tell the user the turn can be cancelled there.');
+        throw new Error('Only the user cancels an answer, with the button under the conversation on this computer. Record your reply instead, or tell the user the answer can be cancelled there.');
       }
-      if (!context.turnLocked()) throw context.statusError(409, 'No turn is open, so there is nothing to cancel.');
-      const question = runtime().current.entries.at(-1);
+      if (!context.answerLocked()) throw context.statusError(409, 'No question is waiting for a reply, so there is nothing to cancel.');
+      const { answering } = runtime().current;
       const ownHash = context.appendEvent({
-        t: 'turn',
+        t: 'cancel',
         time: context.nowIso(),
-        open: false,
-        target: question?.id || null,
-        no: runtime().current.turn.no,
-        agent: runtime().current.turn.agent,
+        target: answering.question,
+        agent: answering.agent,
         source: 'user'
       });
       context.writeResponse(res, 200, { written: true }, body.knownHead, ownHash);
@@ -218,7 +224,7 @@ export async function handleMutationRoutes(req, res, url, context) {
     if (!res.fromPage || !context.isLoopbackRequest(req)) {
       throw new Error('Only the user resets the conversation, with the Reset button in the page\'s settings on this computer. If the user asks you to reset, tell them where that button is.');
     }
-    if (context.turnLocked()) throw context.statusError(409, 'A turn is in progress; reset once it has been answered.');
+    if (context.answerLocked()) throw context.statusError(409, 'An answer is in progress; reset once it has been given.');
     if (body.confirm !== true) throw new Error('Reset needs confirm:true.');
     const ownHash = context.appendEvent({ t: 'reset', time: context.nowIso() });
     context.writeResponse(res, 200, { written: true }, body.knownHead, ownHash);

@@ -55,7 +55,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `.../lib/transcript.mjs` | Transcript replay, current state and hash-chain reconstruction |
 | `.../lib/sync.mjs` | Agent synchronization results, next hints and public entry views |
 | `.../lib/outline.mjs` | Outline validation, editing and derived status calculation |
-| `.../lib/turns.mjs` | Turn numbering, reply limits and exact text-patch validation |
+| `.../lib/checks.mjs` | Reply limits and exact text-patch validation |
 | `.../lib/project-info.mjs` | Atomic project.json updates, open.html and legacy server files |
 | `.../lib/server-runtime.mjs` | Port selection, start locking, server reuse and broadcast rebinding |
 | `.../lib/agents.mjs` | Persistent agent registration, identity and expiry |
@@ -125,9 +125,9 @@ Running again in the same folder reuses that project's server.
 |---|---|
 | `ineedbetterui` | Start or reuse the server for the current folder |
 | `ineedbetterui register --model M` | Register an agent and print its name and token ([3.4](#34-recording-from-the-command-line)) |
-| `ineedbetterui status` | Where the recording stands: server, registered agents and their tokens, open turn, outline, pin and the last entries ([3.5](#35-finding-your-place-again)) |
-| `ineedbetterui record <kind> --turn N …` | Record a question or a reply |
-| `ineedbetterui progress --turn N "…"` | Say what you are doing; not recorded |
+| `ineedbetterui status` | Where the recording stands: server, registered agents and their tokens, who is answering, outline, pin and the last entries ([3.5](#35-finding-your-place-again)) |
+| `ineedbetterui record <kind> …` | Record a question or a reply |
+| `ineedbetterui progress "…"` | Say what you are doing; not recorded |
 | `ineedbetterui messages --beforeHead H [--limit N]` | Request one older message batch |
 | `ineedbetterui stop` | Stop this folder's server (found through `project.json` and checked through the health session ID), then clear its `server` entry and `open.html` |
 | `ineedbetterui install` | Copy the skill folder (without `*.private.*`) to `~/.agents/skills/ineedbetterui/` (Codex) and `~/.claude/skills/ineedbetterui/` (Claude Code) with a `.ineedbetterui-install.json` marker. A folder without the marker is left alone. Ends with a banner that links the manual |
@@ -145,29 +145,29 @@ The banner's lettering is drawn with block characters where the console reads UT
 ```bash
 ineedbetterui register --model claude-opus-5          # once: prints agent and token
 export INEEDBETTERUI_TOKEN=<token>                    # or pass --token on each call
-ineedbetterui record question --turn 3 --rawFile q.txt --cleaned "What the user asked"
-ineedbetterui progress --turn 3 "reading the outline code"
-ineedbetterui record report --turn 3 --file reply.md  # - reads standard input
+ineedbetterui record question --rawFile q.txt --cleaned "What the user asked"
+ineedbetterui progress "reading the outline code"
+ineedbetterui record report --file reply.md  # - reads standard input
 ```
 
 - Text comes from `--file`/`--rawFile`/`--cleanedFile` (a path, or `-` for standard input) or from `--text`/`--raw`/`--cleaned`. **A file is the safe one**: a shell mangles quotes and backslashes, and Windows adds an encoding trap.
 - `register` takes `--model`, the model the agent runs as; it is what the agent's name is made from ([6.5](#65-who-wrote-it)).
-- `--turn` is required ([6.6](#66-turn-numbers)). `--heading` and `--clientRef` are optional. `--recovered`, on a question, records the turns before it as a gap ([6.6](#66-turn-numbers)).
+- `--heading` and `--clientRef` are optional. `--turn` and `--recovered`, which older instructions sent to number the user's messages, are accepted and ignored.
 - Request older history with `ineedbetterui messages --beforeHead <hash> [--limit N]`; `--beforeHead` comes from `sync.messageBatch.beforeHead` or a previous batch's `nextBeforeHead`, and `--limit` overrides the message count for that request ([GET /api/messages](#get-apimessages)).
-- The token comes from `--token` or `INEEDBETTERUI_TOKEN`. With neither, it is worked out from what is on this computer, in order: the agent `--agent <name>` names; the agent holding the open turn, when `--turn` is that turn's number; the only agent of this project when there is just one. Anything else is refused rather than guessed. The command then sends that agent's real token, so the server still sees an identified write ([6.5](#65-who-wrote-it)).
-- A write recognised that way comes back with `identity` (`{agent, token, why}`) and a `next` that names the agent and says to read the instructions again: an agent that no longer knows its own token has usually lost the rules with it. Turn numbers are per agent, so being recognised as the wrong one would misnumber the conversation — hence the open turn, which is held by one agent at a time, rather than a guess at who wrote last.
+- The token comes from `--token` or `INEEDBETTERUI_TOKEN`. With neither, it is worked out from what is on this computer, in order: the agent `--agent <name>` names; for a reply or a progress line, the agent answering, since only it may send them; the only agent of this project when there is just one. Anything else is refused rather than guessed. The command then sends that agent's real token, so the server still sees an identified write ([6.5](#65-who-wrote-it)).
+- A write recognised that way comes back with `identity` (`{agent, token, why}`) and a `next` that names the agent and says to read the instructions again: an agent that no longer knows its own token has usually lost the rules with it. A question is never given to the agent answering this way, because another agent's question would then be recorded under the wrong name.
 - `knownHead` is kept for the agent in `cli-heads.json` next to the transcript and sent automatically, so syncing costs nothing to carry.
 - Everything else (outline, pin, settings) stays on the HTTP API ([5](#5-http-api)).
 
 ### 3.5 Finding your place again
 
-An agent that loses its context — compaction, a new session, a crash — keeps none of what recording needs: not the token, not the sync head, not the turn it was on. All of it is on this computer already, so `status` gives it back instead of the agent guessing or registering a second time.
+An agent that loses its context — compaction, a new session, a crash — keeps none of what recording needs: not the token, not the sync head, not whether it was answering. All of it is on this computer already, so `status` gives it back instead of the agent guessing or registering a second time.
 
 ```bash
 ineedbetterui status
 ```
 
-It prints one JSON object: `server` (running, address, PID, broadcast), `agents` (each registered agent with its **token**, model, `lastTurn` and whether it holds the open turn), `turn`, `outline`, `pin`, `entryCount`, the last `messageBatchSize` entries (all current entries when it is `0`), and `next`, which says what to do from here.
+It prints one JSON object: `server` (running, address, PID, broadcast), `agents` (each registered agent with its **token**, model, `questions`, the number it has recorded since the last reset, and whether it is `answering`), `answering`, `outline`, `pin`, `entryCount`, the last `messageBatchSize` entries (all current entries when it is `0`), and `next`, which says what to do from here.
 
 - It needs no token and never writes. With no server running it says so and tells the agent to start one.
 - The tokens are printed because the point is to hand one back; they are already in `project.json` next to the transcript, and reach no further than this computer ([6.5](#65-who-wrote-it)).
@@ -180,10 +180,10 @@ It prints one JSON object: `server` (running, address, PID, broadcast), `agents`
 UTF-8, one JSON object per line, `\n` line ends. The event type is `t`; keys and enum values are English. `time` is ISO 8601 with the local offset and milliseconds. Lines that are not JSON are skipped when replaying but still count in the hash chain.
 
 ~~~json
-{"t":"entry","id":"a-12","kind":"question","time":"...","turn":14,"heading":"","body":"cleaned","rawBody":"original","cleanedBody":"cleaned","questionMode":"cleaned","clientRef":"claude-otter-turn-14-q"}
+{"t":"entry","id":"a-12","kind":"question","time":"...","heading":"","body":"cleaned","rawBody":"original","cleanedBody":"cleaned","questionMode":"cleaned","agent":"claude-otter"}
 {"t":"entry","id":"a-13","kind":"report","time":"...","heading":"Reply","body":"text","outlineNo":"2-1","agent":"claude-otter"}
 {"t":"entry","id":"a-15","kind":"report","time":"...","heading":"Reply","body":"whole new document","revises":"a-13","patch":{"old":"...","new":"..."}}
-{"t":"turn","time":"...","open":false,"target":"a-12","no":14,"agent":"claude-otter","source":"user"}
+{"t":"cancel","time":"...","target":"a-12","agent":"claude-otter","source":"user"}
 {"t":"pin","time":"...","target":"a-13","source":"user"}
 {"t":"pin-reply","time":"...","active":true,"target":"a-13","source":"user"}
 {"t":"outline","time":"...","items":[{"no":"1","title":"Item","type":"report","status":"active"}]}
@@ -198,10 +198,10 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 
 | `t` | Effect |
 |---|---|
-| `entry` | Appends an entry. A question opens the turn and the reply to it closes it. A reply carries `outlineNo` when an outline step was active as it was recorded, and every entry carries `agent`, the name of whoever wrote it. An entry with `revises` is a new version of the pinned document, with the change in `patch` |
+| `entry` | Appends an entry. A question opens an answer and the reply to it closes it. A reply carries `outlineNo` when an outline step was active as it was recorded, and every entry carries `agent`, the name of whoever wrote it. An entry with `revises` is a new version of the pinned document, with the change in `patch`. Older records may carry `turn` and `missedTurns`; they are read and ignored |
 | `note`, `revision` | Older records only: a note on an entry, or a replaced body |
 | `pin` | Sets or clears the single pin (`target` ID or `null`); a new pin turns Add reply off |
-| `pin-reply` | Add reply on (`active:true`, with the pinned `target`) or off: this turn's reply edits the pinned document; valid only while that entry stays pinned. Older records use `reply-target` (`target` or `null`), still read |
+| `pin-reply` | Add reply on (`active:true`, with the pinned `target`) or off: the next reply edits the pinned document; valid only while that entry stays pinned. Older records use `reply-target` (`target` or `null`), still read |
 | `outline` | Replaces the outline (an empty `items` means there is none) |
 | `settings` | Applies the valid fields it carries |
 | `broadcast` | Records a broadcast switch ([8](#8-broadcast)) |
@@ -213,8 +213,8 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 
 - Entry IDs are `a-N`, one more than the highest N in the whole file; numbers are never reused, even after a reset. Notes are `n-<ms>-<5 chars>`, revisions `r-<ms>-<5 chars>`.
 - **Hash chain**: only conversation lines are chained: `entry`, `note`, `revision`, `reset` and lines that are not JSON. Each one's hash is the first 16 hex digits of `sha256(previous hash + "\n" + line)`, starting from `0000000000000000`; the last hash is the **head**. Hashes are not stored; the server computes them once per line in memory. `eventCount` counts chained lines.
-- **State switches** (`pin`, `pin-reply`, `settings`, `broadcast`, `outline`) are stored and applied but not chained: only their current value matters, so their history would be noise in `sync.unseen`. They do not move the head; agents read their current values in `state` and `turn`, and pages learn of them through `/api/events`.
-- Replay: file order is canonical; the last `revision` is the body; the last `pin`, `pin-reply` and `outline` win; `settings` apply field by field; entry numbering includes lines before resets, while `clientRef` deduplication and turn numbers start over at each reset.
+- **State switches** (`pin`, `pin-reply`, `settings`, `broadcast`, `outline`) are stored and applied but not chained: only their current value matters, so their history would be noise in `sync.unseen`. They do not move the head; agents read their current values in `state` and `brief`, and pages learn of them through `/api/events`.
+- Replay: file order is canonical; the last `revision` is the body; the last `pin`, `pin-reply` and `outline` win; `settings` apply field by field; entry numbering includes lines before resets, while `clientRef` deduplication and question counts start over at each reset.
 - Defaults: `questionMode` `cleaned`, `maxResponseChars` 3000, `messageBatchSize` 20 (`0` removes either limit), empty outline, no pin.
 - Settings events stored by earlier versions with `maxMessages` or `maxUnseenEvents` are replayed as `messageBatchSize`; new settings events use the canonical name.
 - A write parses and hashes only its own line. Before each write the server compares the file with the bytes it expects; an outside change makes it replay the whole file first.
@@ -236,11 +236,11 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 - Every request is refused with `403` unless the Host is `127.0.0.1`, `localhost`, `[::1]` or the broadcast LAN address (against DNS rebinding). Writes (`POST`, `PATCH`) also need `Content-Type: application/json` and, if an `Origin` is sent, the same origin as the Host (against cross-site requests).
 - Every write body accepts `knownHead` ([6.3](#63-sync)). Error messages are English and say what to fix.
 
-**Errors**: `{"ok":false,"error":"...","written":false}` with `400` (validation, bad JSON, too large, unknown target, over the character limit, an edit that cannot apply), `403` (a Host, token or cross-origin refusal), `404` (unknown path) or `409` (a question while another turn is open, [6.4](#64-turns-and-the-pinned-document)).
+**Errors**: `{"ok":false,"error":"...","written":false}` with `400` (validation, bad JSON, too large, unknown target, over the character limit, an edit that cannot apply), `403` (a Host, token or cross-origin refusal), `404` (unknown path) or `409` (a question while another agent is answering, [6.4](#64-answers-and-the-pinned-document)).
 
-**Successful writes** return `ok`, `written` (whether a line or switch was stored), `state`, `outlineVersion` (only while there is an outline), `sync` ([5.3](#53-the-sync-object)), `next` (a one-line hint for the agent) and, for entry APIs, `entry`. Recording a question also returns `turn` ([5.7](#57-post-apientries)). For agents `state` is `GET /api/state` without `outline` and the broadcast QR code, since it comes back with every write; requests from the page (`X-Ineedbetterui-UI: 1`) get the full state. Error responses carry the same `state` and `outlineVersion`.
+**Successful writes** return `ok`, `written` (whether a line or switch was stored), `state`, `outlineVersion` (only while there is an outline), `sync` ([5.3](#53-the-sync-object)), `next` (a one-line hint for the agent) and, for entry APIs, `entry`. Recording a question also returns `brief` ([5.7](#57-post-apientries)). For agents `state` is `GET /api/state` without `outline` and the broadcast QR code, since it comes back with every write; requests from the page (`X-Ineedbetterui-UI: 1`) get the full state. Error responses carry the same `state` and `outlineVersion`.
 
-`next` says, as needed: read `sync.unseen` (the conversation so far for a new agent, or events missed); send `sync.head` as `knownHead`; `unseen` was truncated; after a question, where to send the reply (`POST /api/pin/edit` when Add reply is on), the character limit, and that `POST /api/progress` is there for saying what it is doing meanwhile; while a turn is open, that the reply closes it; otherwise, to record the user's next message first.
+`next` says, as needed: read `sync.unseen` (the conversation so far for a new agent, or events missed); send `sync.head` as `knownHead`; `unseen` was truncated; after a question, where to send the reply (`POST /api/pin/edit` when Add reply is on), the character limit, and that `POST /api/progress` is there for saying what it is doing meanwhile; while an answer is open, that the reply closes it; otherwise, to record the user's next message first.
 
 ### 5.2 Endpoints
 
@@ -258,9 +258,9 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `POST` | `/api/entries/:id/notes`, `/api/entries/:id/revisions` | Always refused: recorded replies are not edited | `400` |
 | `PATCH` | `/api/settings` | Question mode, character limit, message count, broadcast | `200` |
 | `GET` | `/api/messages` | An older message batch selected by a head-hash cursor | `200`, `400`, `409` |
-| `GET` | `/api/agents` | Who is registered, how far each one got, and the open turn | `200` |
+| `GET` | `/api/agents` | Who is registered, how far each one got, and who is answering | `200` |
 | `POST` | `/api/agents` | Register and get a name and a token | `201` |
-| `POST` | `/api/progress` | Say what you are doing in the open turn. Shown to the user, never recorded | `200`, `409` |
+| `POST` | `/api/progress` | Say what you are doing while answering. Shown to the user, never recorded | `200`, `409` |
 | `GET` | `/api/outline` | `{ok, version, items}`; `items` is empty when there is no outline | `200` |
 | `PATCH` | `/api/outline` | Make the outline, or edit its titles, types and numbering | `200`, `409` |
 | `PATCH` | `/api/outline/status` | Move item statuses, one step each | `200`, `409` |
@@ -269,7 +269,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `POST` | `/api/pin/reply` | Turn Add reply on or off for the pinned entry (the page's switch) | `200` |
 | `POST` | `/api/reply-target` | Renamed: refused with a pointer to `/api/pin/reply` | `400` |
 | `POST` | `/api/broadcast` | Moved into settings: refused with a pointer to `PATCH /api/settings` | `400` |
-| `POST` | `/api/turn/cancel` | End the open turn without a reply. The page on this computer only | `200`, `400`, `409` |
+| `POST` | `/api/answer/cancel` | End the open answer without a reply. The page on this computer only. The older `/api/turn/cancel` answers `400` with the new path | `200`, `400`, `409` |
 | `POST` | `/api/reset` | Reset, from the page's Reset button only (`{"confirm":true}`) | `200` |
 
 ### 5.3 The sync object
@@ -281,13 +281,13 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
            {"hash":"9c1f...","t":"entry","time":"...","id":"a-31","kind":"report","heading":"","preview":"first 200 chars","length":1280,"truncated":true}]}
 ~~~
 
-- `next` tells the agent what to do from here: the turn number to send, the reply limit, unseen events, the pinned document. On an agent's first write, and on every tenth turn after it, it also repeats what recording is and how to find the place again; the server has no other way to reach an agent whose instructions have fallen out of its context.
+- `next` tells the agent what to do from here: the reply limit, unseen events, the pinned document. On an agent's first write, and on every tenth question after it, it also repeats what recording is and how to find the place again; the server has no other way to reach an agent whose instructions have fallen out of its context.
 - `status`: `current`, `behind`, `none` or `unknown` ([6.3](#63-sync)). `unseenCount` counts all unseen events; `truncated` says earlier events were omitted to keep the message count. `messageBatch` reports how many messages were included and, when older messages remain, the `beforeHead` cursor to request them.
-- Every summary has `hash`, `t`, `time`. Entries add `id`, `kind`, `heading`, `replyTo`, `outlineNo`, `agent`, `missedTurns`; a `turn` event adds `target`, `no`, `agent` and `cancelledBy`; a new version of the pinned document carries `revises`, `old` and `new` instead of its body; questions carry the full `body` and `questionMode`; other bodies and non-question revisions are `{"body"}` up to 200 code points, else `{"preview","length","truncated":true}`. Notes carry their full text. A non-JSON line is `{"t":"invalid"}`. State switches never appear here.
+- Every summary has `hash`, `t`, `time`. Entries add `id`, `kind`, `heading`, `replyTo`, `outlineNo`, `agent`; a `cancel` event (or a legacy `turn` event, summarised as `cancel`) adds `target`, `agent` and `cancelledBy`; a new version of the pinned document carries `revises`, `old` and `new` instead of its body; questions carry the full `body` and `questionMode`; other bodies and non-question revisions are `{"body"}` up to 200 code points, else `{"preview","length","truncated":true}`. Notes carry their full text. A non-JSON line is `{"t":"invalid"}`. State switches never appear here.
 
 ### 5.4 GET /api/state
 
-`mode`, `outline` (with derived parent statuses), `pin` (`{target, source, revisionCount, replyActive}` or `null`; `replyActive` is Add reply), `turn` (`{open, since, agent, no, progress, cancelled}`; `since` is the turn's last sign of life, which a progress line moves forward; `cancelled` is the number of the last turn the user cancelled, until the next entry; `open` turns false once the 10-minute limit passes, and the last three are `null` unless it is open), `questionMode`, `broadcast` (`{enabled, url, port, qr}` or `null`), `maxResponseChars`, `messageBatchSize`, `maxMessages` (legacy alias), `head`, `eventCount`, `lastEntry` (`{id, kind, time}`), `entryCount`.
+`mode`, `outline` (with derived parent statuses), `pin` (`{target, source, revisionCount, replyActive}` or `null`; `replyActive` is Add reply), `answering` (`{open, since, agent, question, progress, cancelled}`; `question` is the ID of the latest question waiting for the reply; `since` is the answer's last sign of life, which a progress line moves forward; `cancelled` is the ID of the last question the user cancelled, until the next entry; `open` turns false once the 10-minute limit passes, and `agent`, `question` and `progress` are `null` unless it is open), `questionMode`, `broadcast` (`{enabled, url, port, qr}` or `null`), `maxResponseChars`, `messageBatchSize`, `maxMessages` (legacy alias), `head`, `eventCount`, `lastEntry` (`{id, kind, time}`), `entryCount`.
 
 ### 5.5 GET /api/sync
 
@@ -309,7 +309,7 @@ Returns `{ok, ...sync}`.
 | `replyTo` | none | Only entries whose `replyTo` is this ID (a pinned reply's thread) |
 | `full` | none | `1` adds `body`, `patch`, `notes[]`, `revisions[]`, `clientRef`, question and broadcast fields |
 
-Returns `{ok, entries, nextAfter, hasMore, hasBefore}`: `hasMore` means entries exist after the returned ones, `hasBefore` before them. The basic form is `{id, kind, time, heading, replyTo?, revises?, outlineNo?, agent?, turn?, missedTurns?, cancelled?}`.
+Returns `{ok, entries, nextAfter, hasMore, hasBefore}`: `hasMore` means entries exist after the returned ones, `hasBefore` before them. The basic form is `{id, kind, time, heading, replyTo?, revises?, outlineNo?, agent?, cancelled?}`.
 
 `GET /api/entries/:id` returns one current entry in the `full=1` form; an unknown ID is `400`.
 
@@ -327,25 +327,24 @@ Returns `{ok, batch: {beforeHead, messages, count, hasMore, nextBeforeHead}}`. W
 ### 5.7 POST /api/entries
 
 ~~~json
-{"kind":"question","turn":14,"rawBody":"original","cleanedBody":"cleaned","knownHead":"..."}
-{"kind":"report","turn":14,"body":"reply","heading":"Title","knownHead":"..."}
+{"kind":"question","rawBody":"original","cleanedBody":"cleaned","knownHead":"..."}
+{"kind":"report","body":"reply","heading":"Title","knownHead":"..."}
 ~~~
 
 1. `kind` must be a valid kind. Questions need both `rawBody` and `cleanedBody` as strings; other kinds need `body`.
-1. `recovered: true` on a question lets it skip the turns that were never recorded; they are written to the entry as `missedTurns` ([6.6](#66-turn-numbers)). It is refused on a reply, and when there is no gap to recover.
-1. `turn` is required on every write: a whole number from 1, the position of the user's message in the conversation, counted by the agent itself ([6.6](#66-turn-numbers)).
+1. `turn` and `recovered`, which older clients sent to number the user's messages, are accepted and ignored.
 2. A question's `body` is `rawBody` when `questionMode` is `raw`, else `cleanedBody`. An empty body is refused.
-3. A known `clientRef` writes nothing and returns the existing entry with `deduplicated:true` (even while a turn is open). A question with no `clientRef` gets `<agent>-turn-<n>-q`, so recording the same turn twice is one entry; a reply gets none, so a rewritten reply is not mistaken for a retry.
-4. A question while **another agent's** turn is open is refused with `409`; the agent holding the turn may record as many messages as the user sends before it answers. A reply with no open turn is refused with `409`: one question takes one reply. A `final` field is refused; recording the reply closes the turn by itself.
+3. A known `clientRef` writes nothing and returns the existing entry with `deduplicated:true` (even while an answer is open). A question with no `clientRef` is deduplicated against the questions of the writer's open answer: the same `rawBody` and `cleanedBody` returns the existing one ([6.6](#66-repeated-questions)). A reply is never deduplicated, so a rewritten reply is not mistaken for a retry.
+4. A question while **another agent** is answering is refused with `409`; the agent answering may record as many messages as the user sends before it replies. A reply with no question waiting is refused with `409`: one question takes one reply. A `final` field is refused; recording the reply closes the answer by itself.
 5. While Add reply is on, a non-question is refused and pointed to `POST /api/pin/edit`.
-6. Non-questions are checked against the character limit, close the turn, and are stamped with the active outline step as `outlineNo`. A reply that does not fit the limit is written shorter, never split in two.
+6. Non-questions are checked against the character limit, close the answer, and are stamped with the active outline step as `outlineNo`. A reply that does not fit the limit is written shorter, never split in two.
 
-**Turn brief**: the response to a question (new or deduplicated) carries `turn`, what the agent needs before writing this turn's reply. Fields appear only when they apply:
+**Brief**: the response to a question (new or deduplicated) carries `brief`, what the agent needs before writing its reply. Fields appear only when they apply:
 
 | Field | Meaning |
 |---|---|
 | `replyLimit` | The character limit for the reply (absent when unlimited) |
-| `replyTo` | Add reply is on: this turn's reply edits this pinned entry through `POST /api/pin/edit` |
+| `replyTo` | Add reply is on: the reply edits this pinned entry through `POST /api/pin/edit` |
 | `outline` | `{no, title}` of the step being worked on: the `active` item with no sub-items |
 | `unseen` | `{count, kinds, in}`: a summary only, how many events the agent missed counted by `t`; `in` is `"sync.unseen"`, where the events themselves are in the same response |
 
@@ -355,18 +354,18 @@ Everything else stays in `state`. `next` repeats the essentials in words (Add re
 
 | Endpoint | Body and rules |
 |---|---|
-| `POST /api/pin/edit` | `{old, new, heading?}` while Add reply is on, and with an open turn: this edit is the turn's reply, so it closes it. `old` (non-empty) must occur exactly once in the pinned document and is replaced by `new` (may be empty to delete). A `body` is refused: the only way is `old`/`new`. `new` is checked against the character limit. The whole resulting document is recorded as a new reply with `revises` and `patch`; the pin moves to it and Add reply turns off; the earlier version is unchanged |
+| `POST /api/pin/edit` | `{old, new, heading?}` while Add reply is on, and while answering: this edit is the reply, so it closes the answer. `old` (non-empty) must occur exactly once in the pinned document and is replaced by `new` (may be empty to delete). A `body` is refused: the only way is `old`/`new`. `new` is checked against the character limit. The whole resulting document is recorded as a new reply with `revises` and `patch`; the pin moves to it and Add reply turns off; the earlier version is unchanged |
 | `POST /api/entries/:id/notes`, `POST /api/entries/:id/revisions` | Refused with a message: to correct a reply, say so in a new reply; to work on it as a document, pin it and use Add reply |
 | `PATCH /api/settings` | Any of `questionMode` (`cleaned`/`raw`), `maxResponseChars`, `messageBatchSize` (integer ≥ 0), and `broadcast` (boolean, this computer only, [8](#8-broadcast)). `maxMessages` and `maxUnseenEvents` are accepted as legacy aliases and normalized to `messageBatchSize`. The state response also includes `maxMessages` as a legacy alias. Every field is checked first, so a request applies whole or not at all. The first three are kept across restarts; `broadcast` is not |
 | `POST /api/agents` | `{model}`, the model the agent runs as, or nothing. Returns `{agent, token}`. Needs no identity of its own |
-| `POST /api/turn/cancel` | Nothing. Refused unless the page on this computer sends it, and with `409` when no turn is open. It appends a `turn` event that closes the turn, marks the question `cancelled` and leaves the transcript otherwise untouched |
-| `POST /api/progress` | `{text}`, 1 to 200 characters, in the language of the conversation. It starts the turn's ten minutes again ([6.4](#64-turns-and-the-pinned-document)). Refused with `409` when no turn is open. It writes nothing (`written` is `false`), replaces whatever was there, and is cleared by any entry, so a stopped answer leaves no stale line behind. It lives in memory only, so a restarted server has none |
+| `POST /api/answer/cancel` | Nothing. Refused unless the page on this computer sends it, and with `409` when no question is waiting. It appends a `cancel` event that closes the answer, marks the question `cancelled` and leaves the transcript otherwise untouched |
+| `POST /api/progress` | `{text}`, 1 to 200 characters, in the language of the conversation. It starts the answer's ten minutes again ([6.4](#64-answers-and-the-pinned-document)). Refused with `409` when no question is waiting. It writes nothing (`written` is `false`), replaces whatever was there, and is cleared by any entry, so a stopped answer leaves no stale line behind. It lives in memory only, so a restarted server has none |
 | `PATCH /api/outline` | `{items}`, an array of `{no, title, type}` with a non-empty `no` and `title` and no repeated `no`. A `status` in an item is refused. With no outline this makes one, every item `pending`. With an outline this edits it and needs the current `version` (`409` otherwise): each `no` that was already there keeps its status, each new `no` starts `pending`, the list may not get shorter, and a `no` that is not `pending` may not disappear. The response carries the new `outlineVersion` |
 | `PATCH /api/outline/status` | `{items}`, an array of `{no, status}`, and optionally `version`. Each `no` must be in the outline, appear once, and have no sub-items. Each move is one step along `pending` - `active` - `done`. The whole request applies or none of it does |
 | `DELETE /api/outline` | No body. Refused with `403` unless it comes from the page (`X-Ineedbetterui-UI: 1`) on this computer |
 | `POST /api/pin` | `{target}`: an entry ID (not a question) or `null` |
 | `POST /api/pin/reply` | `{active: true \| false}`: Add reply for the pinned entry (a reply must be pinned to turn it on). The page calls this; agents send their edit to `POST /api/pin/edit`, and anything else sent here is refused with that pointer |
-| `POST /api/reset` | `{confirm:true}`. Accepted only from the page (`X-Ineedbetterui-UI: 1`) on this computer, and not while a turn is open (`409`). Agents are refused and told to point the user to the button |
+| `POST /api/reset` | `{confirm:true}`. Accepted only from the page (`X-Ineedbetterui-UI: 1`) on this computer, and not while an answer is open (`409`). Agents are refused and told to point the user to the button |
 
 ## 6. Rules
 
@@ -403,16 +402,16 @@ Several agents can share one thread. Each agent holds one hash, the last head it
 
 At most `messageBatchSize` (or `limit`) message entries are included, plus later non-message events; `truncated` and `unseenCount` report omitted and total events. The `messageBatch` cursor makes earlier messages available on demand. Other agents' entries (including new versions of the pinned document) and resets are events; pin, Add reply, settings, broadcast and outline changes are not (see [4.3](#43-ids-hashes-and-replay)).
 
-### 6.4 Turns and the pinned document
+### 6.4 Answers and the pinned document
 
-- **Turns**: recording a question opens a turn, which belongs to the agent that recorded it ([6.5](#65-who-wrote-it)) and carries its number ([6.6](#66-turn-numbers)), and the reply to it (an entry or a pin edit) closes it. One question takes one reply: a reply that does not fit `maxResponseChars` is written shorter, never split across entries, and a second reply in the same turn is refused with `409`.
-- **Several messages, one answer**: the agent holding the turn may record message after message before it answers, each one restarting the turn's clock. A user who interrupts an answer, or simply says another thing first, is never locked out of their own transcript, and what they said is recorded either way. Only **another** agent is refused with `409`, since that is what the lock is for: it records nothing, tells its user which agent is mid-turn, and records the original message again (same `clientRef`) only when the user asks it to retry; the retry request itself is not recorded. A turn nobody closes unlocks 10 minutes after its last sign of life: the user's last message of the turn, or the agent's last progress line. The lock is there to free a turn nobody is working on, so an agent that says what it is doing keeps its turn however long the work takes, and the turn opens up only after ten minutes of silence.
-- **A turn that gets no reply**: the user ends it with the Cancel turn button under the conversation (— `POST /api/turn/cancel`, the page on this computer only). It appends a `turn` event: the turn closes, the question is marked `cancelled` and keeps that mark for good, and a reply or progress line sent for it afterwards is refused with `409` saying the user cancelled it. The agent does not record that answer anywhere; it tells the user and waits for the next message. Nothing else is removed: the question, and everything recorded before it, stay.
-- **A turn nobody ends**: once the last entry is a question and the lock has expired, the page replaces the spinner with a line saying the agent has been quiet for more than ten minutes. It does not say the turn went unanswered, because the agent that holds it may still reply; the user ends it with Cancel turn.
-- While a turn is open the page shows a spinner, and the agent says what it is doing with `POST /api/progress`, which the page shows and the transcript never keeps. Each new message clears it: an agent still at work says so again.
+- **Answers**: recording a question opens an answer, which belongs to the agent that recorded it ([6.5](#65-who-wrote-it)), and the reply to it (an entry or a pin edit) closes it. One question takes one reply: a reply that does not fit `maxResponseChars` is written shorter, never split across entries, and a second reply to the same question is refused with `409`.
+- **Several messages, one answer**: the agent answering may record message after message before it replies, each one restarting the answer's clock. A user who interrupts an answer, or simply says another thing first, is never locked out of their own transcript, and what they said is recorded either way. Only **another** agent is refused with `409`, since that is what the lock is for: it records nothing, tells its user which agent is answering, and records the original message again only when the user asks it to retry; the retry request itself is not recorded. An answer nobody gives unlocks 10 minutes after its last sign of life: the user's last message, or the agent's last progress line. The lock is there to free an answer nobody is working on, so an agent that says what it is doing keeps its answer however long the work takes, and the answer opens up only after ten minutes of silence.
+- **A question that gets no reply**: the user ends the answer with the Cancel answer button under the conversation (— `POST /api/answer/cancel`, the page on this computer only). It appends a `cancel` event: the answer closes, the question is marked `cancelled` and keeps that mark for good, and a reply or progress line sent for it afterwards is refused with `409` saying the user cancelled it. The agent does not record that answer anywhere; it tells the user and waits for the next message. Nothing else is removed: the question, and everything recorded before it, stay. Older records hold the same event as `turn` with `open:false`, still read.
+- **An answer nobody ends**: once the last entry is a question and the lock has expired, the page replaces the spinner with a line saying the agent has been quiet for more than ten minutes. It does not say the question went unanswered, because the agent may still reply; the user ends it with Cancel answer.
+- While an answer is open the page shows a spinner, and the agent says what it is doing with `POST /api/progress`, which the page shows and the transcript never keeps. Each new message clears it: an agent still at work says so again.
 - **Recorded replies never change.** Notes and revisions are refused; records made by earlier versions still show theirs.
-- **Pinned document**: one pin at a time, on a non-question entry, shown in the fixed area at the top. With Add reply on, the turn's reply is an edit of that document through `POST /api/pin/edit` with `old`/`new`. The server applies it to the pinned text and records the whole result as a new reply (`revises` points to the previous version, `patch` holds the change), moves the pin to it and turns Add reply off. The conversation shows only the change; the pinned area shows the whole document. Other agents get `{revises, old, new}` in `sync.unseen`.
-- While a turn is open the page disables its pin and Add reply buttons, so the pinned document cannot change under the agent. If the user asks for a change while Add reply is off, the agent does not edit: it replies asking the user to pin the reply and turn on Add reply.
+- **Pinned document**: one pin at a time, on a non-question entry, shown in the fixed area at the top. With Add reply on, the reply is an edit of that document through `POST /api/pin/edit` with `old`/`new`. The server applies it to the pinned text and records the whole result as a new reply (`revises` points to the previous version, `patch` holds the change), moves the pin to it and turns Add reply off. The conversation shows only the change; the pinned area shows the whole document. Other agents get `{revises, old, new}` in `sync.unseen`.
+- While an answer is open the page disables its pin and Add reply buttons, so the pinned document cannot change under the agent. If the user asks for a change while Add reply is off, the agent does not edit: it replies asking the user to pin the reply and turn on Add reply.
 - `old` is looked up in the current document; a missing or repeated `old` is refused, so an edit never lands in the wrong place, and one based on a stale copy fails instead of overwriting.
 
 ### 6.5 Who wrote it
@@ -422,28 +421,19 @@ At most `messageBatchSize` (or `limit`) message entries are included, plus later
 - The token is what the agent sends; it never needs to remember the name, which comes back on every write in the entry it wrote. An agent that registers again is a new agent with a new name, including after a restart: names are never re-used while their agent is known.
 - Registrations live in `project.json`, not the transcript: they say who is connected, not what was said, and keeping them there lets a name outlive a restart. Each write stamps `lastSeenAt`. Once a day (on the day's first request, so a server that was off at midnight still does it) agents unheard from for 7 days are forgotten and their animals freed.
 - The names are not secrets and are not meant to be: everything happens over loopback, where the access token already stands between the transcript and anything outside ([8](#8-broadcast)).
-- **A turn belongs to whoever opened it.** Only that agent may reply to it, edit the pinned document in it, or report progress on it; anyone else is refused with `409` and told who is answering. The page shows each writer's name on its entries, in a colour of its own, bold where that name first appears.
+- **An answer belongs to the agent that recorded the question.** Only that agent may reply, edit the pinned document as its reply, or report progress; anyone else is refused with `409` and told who is answering. The page shows each writer's name on its entries, in a colour of its own, bold where that name first appears.
 
-### 6.6 Turn numbers
+### 6.6 Repeated questions
 
-The agent counts the user's messages in the conversation in front of it and sends that number as `turn` with every write of the turn: the question that opens it, the progress lines, and the reply that closes it.
+A question sent again while its answer is still open — a retry after a lost response — is the same message. When it carries no `clientRef`, the server compares it with the questions the same agent recorded since the last reply: one with the same `rawBody` and `cleanedBody` comes back with `deduplicated:true` and nothing is written. The same words after a reply are a new question.
 
-The server does not hand the number out, and that is the point. A turn the agent forgot to record leaves no request behind, so silence and "nothing happened" look the same; a number the agent assigns itself turns that silence into a gap.
-
-- The first write from an agent sets its baseline, whatever the number: an agent may join a conversation at any point, and the skill is often called partway through one.
-- A question must be the next number. A gap is refused with `409` naming the missing turns, which are still in the agent's context, so it records them and works forward. A number already recorded is refused with `409` saying which one is next.
-- A reply or a progress line must carry the open turn's number. A higher one is refused with `409`: the user's message for that turn was never recorded.
-- Numbers are per agent ([6.5](#65-who-wrote-it)), so agents sharing a transcript count their own conversations, and a reset starts every count over.
-
-- **A gap the agent cannot fill**: recording the missing turns needs the user's own words, and an agent whose context was compacted no longer has them. Writing them from memory would put words in the user's mouth, so it sends the next question with `recovered: true` (`--recovered`) instead: the question is recorded at its true number and carries `missedTurns`, the turns it jumped over. The page shows them as a gap above that question. It is refused when there is no gap, so it cannot become the ordinary way to number a turn.
-
-This catches a turn recorded by halves, and a turn skipped entirely as soon as the agent records anything again. It does not catch a conversation where the agent stops recording and never starts again — but that leaves an empty page, which the user sees.
+The server does not number the user's messages. An agent that never records a message leaves no request behind, so it cannot be detected; the instructions and the reminder in `next` are what keep it recording.
 
 ### 6.7 Outline
 
 - An outline `no` containing `-` marks a sub-item of the `no` before the `-`: `2-1` belongs to `2`.
 - **Only an item without sub-items carries a status of its own.** A parent's status is worked out from its sub-items and sent out with the outline: `active` while any of them is `active`, `done` once all are `done`, else `pending`. Sending a status for a parent is refused, so a parent can never disagree with what is under it.
-- Several items are `active` at once (a parent and the sub-item running inside it). Nothing records which one is "current": the `active` item with no sub-items is the step being worked on, and it is what `turn.outline` names.
+- Several items are `active` at once (a parent and the sub-item running inside it). Nothing records which one is "current": the `active` item with no sub-items is the step being worked on, and it is what `brief.outline` names.
 - The three jobs are separate: `PATCH /api/outline` shapes the outline, `PATCH /api/outline/status` moves statuses, and only the user clears it. An agent that has finished moves every item to `done` and leaves the outline standing.
 - The version counts outline changes and resets and never goes back, so a new outline never reuses a number. Every write response carries `outlineVersion` while there is an outline: an agent that sees a number other than the one it remembers reads `GET /api/outline`.
 - The page shows `active` rows in the accent colour, the deepest one in bold, and `done` rows greyed out with a line through them. The outline area hides when there are no items.
@@ -452,11 +442,11 @@ This catches a turn recorded by halves, and a turn skipped entirely as soon as t
 ## 7. Page
 
 - **Layout**: a sidebar (a pin button reading `Hide pinned`/`Show pinned`, lit while the pinned reply is showing and the icon alone once the sidebar is collapsed; kind legend; outline with a clear button, reduced to its numbers when the sidebar is collapsed, still carrying the colour, weight and line through that show where the work is; and at the bottom the theme and settings buttons) and the conversation, oldest at the top, questions on the right, replies on the left. The pinned reply sits at the top, across the full width rather than to one side, and carries the same pin button as its entry does, so it can be unpinned where it is read. It is as tall as it needs to be and scrolls inside that; its divider drags (or takes arrow keys) to any height between a glimpse and the smaller of the whole message and half the window, kept in this browser.
-- **Settings panel** (gear, hidden with the collapsed sidebar): opens as a dialog in the middle of the page, closed by the background, `Esc` or the gear. Applying settings or resetting waits for the server: the controls are disabled and say `Applying…` or `Resetting…` until it answers, and the QR code appears only once broadcast is on. Changes to its regular controls are staged: `Cancel` discards them and closes, `Apply` saves them and keeps the panel open, and `Save` saves them and closes. It holds: `Use AI-cleaned questions`, `Text size` (Small 13px, Medium 15px, Large 17px, Extra large 19px; conversation text only, kept in this browser), `Max response chars`, `Messages per batch`, `Broadcast access` with QR code, address and copy button, and `Reset conversation` (asks for confirmation; disabled during a turn and on other computers).
+- **Settings panel** (gear, hidden with the collapsed sidebar): opens as a dialog in the middle of the page, closed by the background, `Esc` or the gear. Applying settings or resetting waits for the server: the controls are disabled and say `Applying…` or `Resetting…` until it answers, and the QR code appears only once broadcast is on. Changes to its regular controls are staged: `Cancel` discards them and closes, `Apply` saves them and keeps the panel open, and `Save` saves them and closes. It holds: `Use AI-cleaned questions`, `Text size` (Small 13px, Medium 15px, Large 17px, Extra large 19px; conversation text only, kept in this browser), `Max response chars`, `Messages per batch`, `Broadcast access` with QR code, address and copy button, and `Reset conversation` (asks for confirmation; disabled while an answer is open and on other computers).
 - **Loading**: the first refresh fetches the state and the latest 50 entries (`last=50`). Scrolling near the top loads the 50 before the oldest loaded entry (`before=<id>`) and keeps the entry on screen in place; while the list is too short to scroll, older pages keep loading.
 - **Updates**: the page listens on `/api/events`; a pushed head different from the one it has applied triggers a refresh, and it also refreshes every 30 s as a safety net, never overlapping. A refresh reads `/api/state`, asks `/api/sync?knownHead=<applied head>&limit=0` what is new, appends new entries (`after=<last id>`), refetches only entries touched by a note or revision, and reloads the latest page after a reset or an unknown head. The page's own writes do not advance the applied head.
 - **Pinned reply**: loaded on its own (`/api/entries/:id`, and `?replyTo=` for threads in older records), since it may be outside the loaded window; reloaded when the pin changes or something touches it. A new version of the pinned document shows in the conversation as its change only (removed and added text).
-- **Turn**: while `state.turn.open`, a spinner under the conversation shows `state.turn.progress`, the line the agent last sent, or a general message when it has sent none.
+- **Answering**: while `state.answering.open`, a spinner under the conversation shows `state.answering.progress`, the line the agent last sent, or a general message when it has sent none.
 - **Drawing**: each card is kept by entry ID with a version (body, heading, question mode, note and revision counts, pinned or not); only cards whose ID or version differ are added, replaced, moved or removed.
 - **Scroll**: at the bottom it follows new entries; otherwise the entry on screen stays in place. The position before a reload is kept in `sessionStorage`.
 - **Markdown**: all text is HTML-escaped first. Entry headings use inline formatting. Bodies support: paragraphs, `#` headings (drawn as `h4`–`h6`), `>` quotes, bold, italics, `<br>`, inline code, links (`http`, `https`, `mailto`, `/`, `#` only), flat lists, tables, and fenced code blocks with light highlighting for `js`/`ts`, `json`, `py`, `bash`/`sh`, `ps1`, `html`/`xml`, `css`.
@@ -474,11 +464,11 @@ Broadcast lets other devices on the network open and use the page. It is off by 
 ## 9. Agent integration
 
 1. When the skill is called, start the server in the background from the project folder and give the user the address; run the same command again when you need it. Register with `ineedbetterui register --model <your model>` (or `POST /api/agents`) and keep the token; every write carries it, as `--token` or the `X-Ineedbetterui-Agent` header.
-2. Start every turn by recording the user's message with `knownHead` and `turn`, the position of that message in the conversation, and read the response before answering: this write is the sync. Send the same `turn` with the progress lines and the reply. On `409`, record nothing, tell the user, and record the original message again only when the user asks you to retry.
-3. Record the reply you give the user; that closes the turn. With Add reply on, the reply is an edit sent to `POST /api/pin/edit`. While you work, say what you are doing with `POST /api/progress`.
+2. Record every user message as a question with `knownHead`, and read the response before answering: this write is the sync. On `409`, record nothing, tell the user, and record the original message again only when the user asks you to retry.
+3. Record the reply you give the user; that closes the answer. With Add reply on, the reply is an edit sent to `POST /api/pin/edit`. While you work, say what you are doing with `POST /api/progress`.
 4. Keep the new `sync.head`. On `behind`, continue from `sync.unseen`; on `none` or `unknown`, `sync.unseen` holds the conversation since the last reset.
-5. Follow `next`; it names the turn number to send. A refused write saved nothing; rewrite over-long replies, and send the same `turn` when retrying.
-6. **If you no longer know where you are** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything. It gives back the token, the name, the open turn and the next turn number ([3.5](#35-finding-your-place-again)); do not register again, and do not guess a turn number.
+5. Follow `next`. A refused write saved nothing; rewrite over-long replies.
+6. **If you no longer know where you are** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything. It gives back the token, the name and who is answering ([3.5](#35-finding-your-place-again)); do not register again.
 
 | Need | Request |
 |---|---|
@@ -497,7 +487,7 @@ function Send-Entry($payload) {
   $script:knownHead = $result.sync.head
   $result
 }
-Send-Entry @{ kind = 'question'; turn = 14; rawBody = 'original question'; cleanedBody = 'cleaned question' }
+Send-Entry @{ kind = 'question'; rawBody = 'original question'; cleanedBody = 'cleaned question' }
 ~~~
 
 `Invoke-RestMethod` throws on `4xx`; the error body is in the exception's `ErrorDetails.Message`.
@@ -514,7 +504,7 @@ node tests/run-all.mjs
 |---|---|
 | `tests/sync-test.mjs` | Storage and git exclusion, session resume, hash sync, restart, moving the folder, broadcast switching and its access token, page elements, four simultaneous starts (fresh, with an older info file, and with the project port held by another program) ending with one server, a stale `start.lock` |
 | `tests/render-test.mjs` | Highlighting, Markdown escaping, notes refused, paging past 1000 entries |
-| `tests/core-test.mjs` | Question mode, deduplication, turns and progress, agent names and turn ownership, character limit, revisions refused, pin edits, outline, `next`, request checks, event stream, entry paging, the page without data, multi-agent sync, reset |
+| `tests/core-test.mjs` | Question mode, deduplication, answers and progress, agent names and who may answer, character limit, revisions refused, pin edits, outline, `next`, request checks, event stream, entry paging, the page without data, multi-agent sync, reset |
 | `tests/cli-test.mjs` | Package contents, global install into a temporary prefix, skill registration, `stop`, `uninstall` |
 | `tests/docs-test.mjs` | This document names every endpoint, query option, event type, command, flag and skill file in the code |
 
@@ -528,13 +518,12 @@ Tests use temporary folders and never touch the real home folder or global npm. 
 | Markdown | No nested lists or images; HTML tags other than `<br>` show as text |
 | Old entries | Loaded 50 at a time while scrolling up; no jump to an entry |
 | Reading position | After a reload, restored by entry only if it is among the latest 50 |
-| Turn lock | A turn whose agent never replies blocks **other** agents' questions for up to 10 minutes; the agent that holds it is not blocked |
+| Answer lock | An answer whose agent never replies blocks **other** agents' questions for up to 10 minutes; the agent answering is not blocked |
 | Pinned edits | An edit applies only while Add reply is on; the user turns it on again for each edit |
-| Turn numbers | The agent counts the user's messages itself, so a wrong count is not detected; only a gap is. An agent that records nothing at all leaves nothing to check |
+| Unrecorded messages | A user message the agent never records leaves nothing behind, so it is not detected. Gaps marked by older versions (`missedTurns`) are no longer shown |
 | Memory | The server keeps the whole transcript and its bytes in memory |
 | Progress | The line an agent is on is not recorded, so it is gone after a restart and cannot be looked back at |
-| Recovered turns | A gap says which turns were lost, never what was in them: those messages are gone for good |
-| Agent names | The command works the agent out from the open turn or from a single registration; with several agents, no open turn of its own and no `--agent`, it is refused, and an agent that registers again instead appears as a second name. Two sessions recording one project at the same turn number can have an unidentified reply recorded as the wrong one of them, and a recorded entry is never edited. A name freed after 7 days can be given out again, while old entries keep it |
+| Agent names | The command works the agent out from the open answer (replies and progress only) or from a single registration; otherwise, without `--agent`, it is refused, and an agent that registers again instead appears as a second name. Two sessions sharing one registration are recorded as one writer, and a recorded entry is never edited. A name freed after 7 days can be given out again, while old entries keep it |
 | Hand edits | A changed line shows only as `unknown` heads, without saying which line |
 | Old records | Records under older names or locations are not migrated |
 | Heads after upgrading | Versions before state switches left the chain hashed every line, so a head an agent kept from such a version is `unknown` once; the agent then gets the conversation since the last reset and continues normally |

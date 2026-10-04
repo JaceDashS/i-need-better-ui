@@ -78,7 +78,7 @@ try {
   // ---------- status before anything is recorded ----------
   const cold = JSON.parse(run(bin, ['status'], { cwd: dirs.project }).out);
   check('status with no server says so instead of failing', cold.server.running === false && /Start it with/.test(cold.next), cold);
-  const noAgent = run(bin, ['record', 'report', '--turn', '1', '--text', 'x'], { cwd: dirs.project });
+  const noAgent = run(bin, ['record', 'report', '--text', 'x'], { cwd: dirs.project });
   check('recording with no agent registered says to register first', noAgent.code !== 0 && /register --model/.test(noAgent.out), noAgent.out);
 
   // ---------- start and stop through the command ----------
@@ -105,40 +105,46 @@ try {
   // Text a shell would mangle goes in a file, which is why the flags take one.
   const questionFile = path.join(dirs.project, 'question.txt');
   fs.writeFileSync(questionFile, awkward, 'utf8');
-  const asked = JSON.parse(run(bin, ['record', 'question', '--turn', '1', '--rawFile', questionFile, '--cleaned', 'Asking about the path.'], withToken).out);
+  const asked = JSON.parse(run(bin, ['record', 'question', '--rawFile', questionFile, '--cleaned', 'Asking about the path.'], withToken).out);
   check('record question from a file keeps quotes, backslashes and non-ASCII exactly', asked.entry?.rawBody === awkward, asked.entry);
   const replyFile = path.join(dirs.project, 'reply.md');
   const replyText = '한 줄\n\n```js\nconst re = /a\\b//;\n```\n';
   fs.writeFileSync(replyFile, replyText, 'utf8');
-  check('progress is sent for the open turn and not recorded', JSON.parse(run(bin, ['progress', '--turn', '1', '읽는 중입니다'], withToken).out).written === false);
-  const replied = JSON.parse(run(bin, ['record', 'report', '--turn', '1', '--file', replyFile], withToken).out);
+  check('progress is sent for the open answer and not recorded', JSON.parse(run(bin, ['progress', '읽는 중입니다'], withToken).out).written === false);
+  const replied = JSON.parse(run(bin, ['record', 'report', '--file', replyFile], withToken).out);
   check('record report takes the body from a file, unchanged', replied.entry?.body === replyText, replied.entry);
   const olderMessages = JSON.parse(run(bin, ['messages', '--beforeHead', replied.sync.head], withToken).out);
   check('messages CLI fetches earlier text entries by head hash', olderMessages.batch?.count === 1 && olderMessages.batch.messages[0].id === asked.entry.id && olderMessages.batch.messages[0].kind === 'question', olderMessages.batch);
-  const gap = run(bin, ['record', 'question', '--turn', '3', '--raw', 'x', '--cleaned', 'x'], withToken);
-  check('a skipped turn is refused, by number, with a non-zero exit code', gap.code !== 0 && /Turn 2 .* never recorded/.test(gap.out), gap);
+  // Older instructions still pass --turn and --recovered; they are ignored.
+  const legacy = run(bin, ['record', 'question', '--turn', '7', '--recovered', '--raw', 'old style', '--cleaned', 'Old style.'], withToken);
+  check('--turn and --recovered from older instructions are accepted and ignored', legacy.code === 0 && JSON.parse(legacy.out).entry?.turn === undefined, legacy.out);
+  run(bin, ['record', 'report', '--text', 'old style answer'], withToken);
+  const refusedReply = run(bin, ['record', 'report', '--text', 'second'], withToken);
+  check('a reply with no question waiting is refused with a non-zero exit code', refusedReply.code !== 0 && /No question is waiting/.test(refusedReply.out), refusedReply.out);
   // A compacted context loses the token; the registration is on disk, so the
   // one agent of this project is reused instead of a second name appearing.
-  run(bin, ['record', 'question', '--turn', '2', '--raw', 'next', '--cleaned', 'Next question.'], withToken);
-  const noToken = run(bin, ['record', 'report', '--turn', '2', '--text', 'answer'], { cwd: dirs.project });
+  run(bin, ['record', 'question', '--raw', 'next', '--cleaned', 'Next question.'], withToken);
+  const noToken = run(bin, ['record', 'report', '--text', 'answer'], { cwd: dirs.project });
   check('without a token the only registered agent is reused, not registered again', noToken.code === 0 && JSON.parse(noToken.out).entry?.agent === registered.agent, noToken.out);
-  const wrongAgent = run(bin, ['record', 'report', '--turn', '2', '--text', 'x', '--agent', 'nobody-here'], { cwd: dirs.project });
+  const wrongAgent = run(bin, ['record', 'report', '--text', 'x', '--agent', 'nobody-here'], { cwd: dirs.project });
   check('an unknown --agent name is refused and points at status', wrongAgent.code !== 0 && /status/.test(wrongAgent.out), wrongAgent.out);
 
   const state = JSON.parse(run(bin, ['status'], { cwd: dirs.project }).out);
-  check('status gives back the token, the name and how far the agent got', state.agents[0]?.token === registered.token && state.agents[0].name === registered.agent && state.agents[0].lastTurn === 2, state.agents);
-  check('status says the server is running and which turn comes next', state.server.running === true && state.turn.open === false && /next message is turn 3/.test(state.next), { server: state.server, next: state.next });
-  check('status shows the last entries with their turns', state.recent.at(-1)?.turn === 2 && state.recent.length >= 3, state.recent);
+  check('status gives back the token, the name and how far the agent got', state.agents[0]?.token === registered.token && state.agents[0].name === registered.agent && state.agents[0].questions === 3 && state.agents[0].lastTurn === undefined, state.agents);
+  check('status says the server is running and that nobody is answering', state.server.running === true && state.answering.open === false && state.turn === undefined && /Record every user message/.test(state.next) && !/turn/i.test(state.next), { server: state.server, next: state.next });
+  check('status shows the last entries', state.recent.at(-1)?.kind === 'report' && state.recent.length >= 3, state.recent);
 
-  // With two agents registered there is nothing to guess from, but a turn is
-  // open for one agent at a time, so its holder is who the reply belongs to.
+  // With two agents registered there is nothing to guess from, but only the
+  // agent answering may reply, so an unidentified reply belongs to it.
   const second = JSON.parse(run(bin, ['register', '--model', 'gpt-5-codex'], { cwd: dirs.project }).out);
   check('a second agent of another model gets its own name', second.agent !== registered.agent && /^gpt-[a-z]+$/.test(second.agent), second);
-  const stuck = run(bin, ['record', 'report', '--turn', '3', '--text', 'x'], { cwd: dirs.project });
-  check('with several agents and no turn of yours open, the token is refused rather than guessed', stuck.code !== 0 && /--agent <name>/.test(stuck.out), stuck.out);
-  run(bin, ['record', 'question', '--turn', '3', '--raw', 'q3', '--cleaned', 'Q3.'], withToken);
-  const held = JSON.parse(run(bin, ['record', 'report', '--turn', '3', '--text', 'answer 3'], { cwd: dirs.project }).out);
-  check('an unidentified reply is recorded as the agent holding that turn', held.entry?.agent === registered.agent && held.identity?.token === registered.token, held.identity);
+  const stuck = run(bin, ['record', 'report', '--text', 'x'], { cwd: dirs.project });
+  check('with several agents and nobody answering, the token is refused rather than guessed', stuck.code !== 0 && /--agent <name>/.test(stuck.out), stuck.out);
+  run(bin, ['record', 'question', '--raw', 'q3', '--cleaned', 'Q3.'], withToken);
+  const unnamedQuestion = run(bin, ['record', 'question', '--raw', 'who?', '--cleaned', 'Who?'], { cwd: dirs.project });
+  check('an unidentified question is not given to the agent answering', unnamedQuestion.code !== 0 && /--agent <name>/.test(unnamedQuestion.out), unnamedQuestion.out);
+  const held = JSON.parse(run(bin, ['record', 'report', '--text', 'answer 3'], { cwd: dirs.project }).out);
+  check('an unidentified reply is recorded as the agent answering', held.entry?.agent === registered.agent && held.identity?.token === registered.token, held.identity);
   check('and the answer says who it is and sends it back to the instructions', /that is you/.test(held.next) && /read the skill instructions/.test(held.next), held.next);
 
   // Heads pile up one per token; the tokens of forgotten agents are cleared
@@ -146,7 +152,7 @@ try {
   const headsFile = path.join(projectRecords, 'cli-heads.json');
   const stale = Object.fromEntries(Array.from({ length: 120 }, (unused, index) => [`gone-token-${index}`, 'a'.repeat(16)]));
   fs.writeFileSync(headsFile, JSON.stringify({ ...JSON.parse(fs.readFileSync(headsFile, 'utf8')), ...stale }), 'utf8');
-  run(bin, ['record', 'question', '--turn', '4', '--raw', 'q4', '--cleaned', 'Q4.'], withToken);
+  run(bin, ['record', 'question', '--raw', 'q4', '--cleaned', 'Q4.'], withToken);
   const heads = JSON.parse(fs.readFileSync(headsFile, 'utf8'));
   check('heads of forgotten agents are cleared once the file has grown', Object.keys(heads).every(token => token === registered.token || token === second.token) && heads[registered.token], Object.keys(heads).length);
 

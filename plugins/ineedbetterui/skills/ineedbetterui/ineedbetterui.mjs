@@ -5,9 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_NAME, realProjectPath, recordsDirFor, sessionIdFor } from './lib/paths.mjs';
 import { ingestLine, loadRuntime, QUESTION_MODES } from './lib/transcript.mjs';
-import { nextHint, publicEntry, syncResult, turnBrief } from './lib/sync.mjs';
+import { answerBrief, nextHint, publicEntry, syncResult } from './lib/sync.mjs';
 import { activeOutlineItem, derivedOutline, mergeOutlineEdit, readOutlineInput, stepOutlineStatus } from './lib/outline.mjs';
-import { applyPatch, checkOpenTurn, checkQuestionTurn, enforceResponseLimit, readTurnNo, refuseFinal, requiredText, statusError } from './lib/turns.mjs';
+import { applyPatch, enforceResponseLimit, refuseFinal, requiredText, statusError } from './lib/checks.mjs';
 import { handleReadRoutes } from './lib/api/read.mjs';
 import { handleSettingsRoutes } from './lib/api/settings.mjs';
 import { handleOutlineRoutes } from './lib/api/outline.mjs';
@@ -106,8 +106,8 @@ function openWatch(req, res) {
 
 function writeResponse(res, status, payload, knownHead, ownHash = null, { brief = false } = {}) {
   const sync = syncResult(runtime, knownHead, { ownHash });
-  const turn = brief ? { turn: turnBrief(runtime, sync, activeReplyTarget(), activeOutlineItem(runtime.current.outline.items)) } : {};
-  return jsonResponse(res, status, { ok: true, ...payload, ...turn, ...outlineVersionField(), state: responseState(res), sync, next: nextHint(runtime, res.writer, sync, activeReplyTarget()) });
+  const briefField = brief ? { brief: answerBrief(runtime, sync, activeReplyTarget(), activeOutlineItem(runtime.current.outline.items)) } : {};
+  return jsonResponse(res, status, { ok: true, ...payload, ...briefField, ...outlineVersionField(), state: responseState(res), sync, next: nextHint(runtime, res.writer, sync, activeReplyTarget()) });
 }
 
 
@@ -128,7 +128,7 @@ function stateSummary() {
       revisionCount: pinTarget.revisions.length,
       replyActive
     } : null,
-    turn: { open: turnLocked(), since: current.turn.since, agent: turnLocked() ? current.turn.agent : null, no: turnLocked() ? current.turn.no : null, progress: turnLocked() ? runtime.progress : null, cancelled: current.turn.cancelled ?? null },
+    answering: answeringSummary(),
     questionMode: current.questionMode,
     broadcast: serverRuntime.state().broadcastInfo ? { ...serverRuntime.state().broadcastInfo } : null,
     maxResponseChars: current.maxResponseChars,
@@ -225,21 +225,34 @@ function activeReplyTarget() {
   return entry && entry.kind !== 'question' ? entry : null;
 }
 
-// A turn is locked from the moment a question is recorded until the reply to
-// it, so turns never interleave. One question takes one reply: a reply too long
-// for the limit is written shorter, never split in two. A turn nobody closes
-// unlocks after TURN_LOCK_MS, so a stopped agent cannot block it for good.
-const TURN_LOCK_MS = 10 * 60 * 1000;
+// An answer is locked from the moment a question is recorded until the reply
+// to it, so answers never interleave. One question takes one reply: a reply too
+// long for the limit is written shorter, never split in two. An answer nobody
+// gives unlocks after ANSWER_LOCK_MS, so a stopped agent cannot block it for good.
+const ANSWER_LOCK_MS = 10 * 60 * 1000;
 
-function turnLocked() {
-  const { turn } = runtime.current;
-  return turn.open && Date.now() - Date.parse(turn.since) < TURN_LOCK_MS;
+function answerLocked() {
+  const { answering } = runtime.current;
+  return answering.open && Date.now() - Date.parse(answering.since) < ANSWER_LOCK_MS;
 }
 
-function refuseOtherTurn(res) {
-  const { turn } = runtime.current;
-  if (!turnLocked() || !turn.agent || turn.agent === res.writer) return;
-  throw statusError(409, `${turn.agent} is answering this turn, so nothing was recorded. Wait for that reply and record the user's next message as a new question.`);
+function answeringSummary() {
+  const { answering } = runtime.current;
+  const locked = answerLocked();
+  return {
+    open: locked,
+    since: answering.since,
+    agent: locked ? answering.agent : null,
+    question: locked ? answering.question : null,
+    progress: locked ? runtime.progress : null,
+    cancelled: answering.cancelled ?? null
+  };
+}
+
+function refuseOtherAnswer(res) {
+  const { answering } = runtime.current;
+  if (!answerLocked() || !answering.agent || answering.agent === res.writer) return;
+  throw statusError(409, `${answering.agent} is answering this question, so nothing was recorded. Wait for that reply and record the user's next message as a new question.`);
 }
 
 // The outline step a reply belongs to, written down as it is recorded so the
@@ -309,15 +322,12 @@ const mutationApiContext = {
   kinds: KINDS,
   readJson,
   requiredText,
-  readTurnNo,
   publicEntry,
   writeResponse,
-  turnLocked,
+  answerLocked,
   statusError,
   refuseFinal,
-  checkQuestionTurn,
-  checkOpenTurn,
-  refuseOtherTurn,
+  refuseOtherAnswer,
   activeReplyTarget,
   enforceResponseLimit,
   currentOutlineNo,

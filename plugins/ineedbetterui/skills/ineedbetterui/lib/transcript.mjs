@@ -15,6 +15,12 @@ function normalizeQr(value) {
   return { size: value.size, modules: value.modules };
 }
 
+// Who is answering which question. A question opens it and the reply to it
+// closes it; cancelled names the question the user ended from the page.
+function closedAnswer(cancelled = null) {
+  return { open: false, since: null, agent: null, question: null, cancelled };
+}
+
 function emptyCurrentState() {
   return {
     entries: [],
@@ -26,7 +32,7 @@ function emptyCurrentState() {
     maxResponseChars: DEFAULT_MAX_RESPONSE_CHARS,
     messageBatchSize: DEFAULT_MESSAGE_BATCH_SIZE,
     broadcast: null,
-    turn: { open: false, since: null, agent: null, no: null, cancelled: null }
+    answering: closedAnswer()
   };
 }
 
@@ -48,9 +54,7 @@ function eventEntry(event) {
     qr: normalizeQr(event.qr) || undefined,
     outlineNo: typeof event.outlineNo === 'string' && event.outlineNo ? event.outlineNo : undefined,
     agent: typeof event.agent === 'string' && event.agent ? event.agent : undefined,
-    turn: Number.isInteger(event.turn) && event.turn > 0 ? event.turn : undefined,
     cancelled: event.cancelled === true ? true : undefined,
-    missedTurns: Array.isArray(event.missedTurns) && event.missedTurns.every(Number.isInteger) && event.missedTurns.length ? [...event.missedTurns] : undefined,
     revises: typeof event.revises === 'string' && event.revises ? event.revises : undefined,
     patch: event.patch && typeof event.patch.old === 'string' && typeof event.patch.new === 'string' ? { old: event.patch.old, new: event.patch.new } : undefined,
     notes: [],
@@ -74,16 +78,17 @@ function applyEvent(current, event) {
       };
     }
     if (event.kind !== 'question' && current.pinReply) current.pinReply = null;
-    if (event.kind === 'question') current.turn = { open: true, since: event.time, agent: event.agent || null, no: event.turn || null, cancelled: null };
-    else current.turn = { open: false, since: null, agent: null, no: null, cancelled: null };
+    if (event.kind === 'question') current.answering = { open: true, since: event.time, agent: event.agent || null, question: entry.id, cancelled: null };
+    else current.answering = closedAnswer();
     return;
   }
-  // The user ended a turn the agent never answered. The question stays, marked,
-  // so a conversation that stops mid-turn does not read as a finished one.
-  if (event.t === 'turn' && event.open === false) {
+  // The user ended an answer the agent never gave. The question stays, marked,
+  // so a conversation that stops mid-answer does not read as a finished one.
+  // turn is the older name of cancel and is still read.
+  if (event.t === 'cancel' || (event.t === 'turn' && event.open === false)) {
     const question = typeof event.target === 'string' ? current.byId.get(event.target) : null;
     if (question) question.cancelled = true;
-    current.turn = { open: false, since: null, agent: null, no: null, cancelled: Number.isInteger(event.no) ? event.no : null };
+    current.answering = closedAnswer(question ? question.id : null);
     return;
   }
   if (event.t === 'note' && current.byId.has(event.target)) {
@@ -152,7 +157,7 @@ function emptyRuntime() {
     outlineVersion: 0,
     stateVersion: 0,
     progress: null,
-    turnNo: new Map()
+    questionCount: new Map()
   };
 }
 
@@ -181,8 +186,8 @@ export function ingestLine(rt, line) {
     const entry = eventEntry(event);
     rt.allEntries.set(entry.id, entry);
     if (typeof entry.clientRef === 'string' && entry.clientRef) rt.clientRefs.set(entry.clientRef, entry);
-    if (event.kind === 'question' && Number.isInteger(event.turn) && event.agent) {
-      rt.turnNo.set(event.agent, Math.max(rt.turnNo.get(event.agent) || 0, event.turn));
+    if (event.kind === 'question' && event.agent) {
+      rt.questionCount.set(event.agent, (rt.questionCount.get(event.agent) || 0) + 1);
     }
   }
   if (event.t === 'reset') rt.outlineVersion += 1;
@@ -198,8 +203,8 @@ export function ingestLine(rt, line) {
     current.maxResponseChars = DEFAULT_MAX_RESPONSE_CHARS;
     current.messageBatchSize = DEFAULT_MESSAGE_BATCH_SIZE;
     current.broadcast = null;
-    current.turn = { open: false, since: null, agent: null, no: null, cancelled: null };
-    rt.turnNo = new Map();
+    current.answering = closedAnswer();
+    rt.questionCount = new Map();
     rt.clientRefs = new Map();
     return;
   }

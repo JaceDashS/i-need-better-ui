@@ -19,7 +19,6 @@ function eventSummary(runtime, { hash, event }) {
     if (event.replyTo) item.replyTo = event.replyTo;
     if (event.broadcastUrl) item.broadcastUrl = event.broadcastUrl;
     if (event.outlineNo) item.outlineNo = event.outlineNo;
-    if (Array.isArray(event.missedTurns) && event.missedTurns.length) item.missedTurns = [...event.missedTurns];
     if (event.agent) item.agent = event.agent;
     if (event.revises && event.patch) return Object.assign(item, { revises: event.revises, old: event.patch.old, new: event.patch.new });
     if (event.kind === 'question') return Object.assign(item, { body: event.body || '', questionMode: event.questionMode });
@@ -32,7 +31,7 @@ function eventSummary(runtime, { hash, event }) {
     Object.assign(item, { id: event.id, target: event.target });
     return Object.assign(item, runtime.allEntries.get(event.target)?.kind === 'question' ? { body: event.body || '' } : textPreview(event.body));
   }
-  if (event.t === 'turn') return Object.assign(item, { target: event.target || null, no: event.no ?? null, agent: event.agent || null, cancelledBy: event.source || 'user' });
+  if (event.t === 'cancel' || event.t === 'turn') return Object.assign(item, { t: 'cancel', target: event.target || null, agent: event.agent || null, cancelledBy: event.source || 'user' });
   if (event.t === 'broadcast') return Object.assign(item, { enabled: event.enabled === true, url: event.url || null, port: event.port || null });
   if (event.t === 'settings') {
     for (const key of ['questionMode', 'maxResponseChars']) if (key in event) item[key] = event[key];
@@ -116,39 +115,40 @@ export function nextHint(runtime, writer, sync, replyTarget = null) {
   }
   if (sync.messageBatch?.hasMore) hints.push(`If the current context is insufficient, request an older message batch with "ineedbetterui messages --beforeHead ${sync.messageBatch.beforeHead}". Use each batch's nextBeforeHead to continue until you have enough or hasMore is false.`);
   const last = runtime.current.entries.at(-1);
-  if (runtime.current.turn.cancelled) {
-    hints.push(`The user cancelled turn ${runtime.current.turn.cancelled} from the page: it takes no reply. Record their next message as a question, turn ${(runtime.turnNo.get(writer) || 0) + 1}.`);
+  const { answering } = runtime.current;
+  if (answering.cancelled) {
+    hints.push(`The user cancelled the answer to question ${answering.cancelled} from the page: it takes no reply. Record their next message as a question.`);
   } else if (last?.kind === 'question') {
-    if (replyTarget) hints.push(`Add reply is on: this turn's reply edits pinned entry ${replyTarget.id}. Read it with GET /api/entries/${replyTarget.id} and send the change to POST /api/pin/edit as old and new.`);
-    else hints.push(`Record your reply to the user when you give it, with turn ${runtime.current.turn.no}.`);
+    if (replyTarget) hints.push(`Add reply is on: your reply edits pinned entry ${replyTarget.id}. Read it with GET /api/entries/${replyTarget.id} and send the change to POST /api/pin/edit as old and new.`);
+    else hints.push('Record your reply to the user when you give it.');
     const limit = runtime.current.maxResponseChars;
     if (limit > 0) hints.push(`Keep what you write within ${limit} characters; if it does not fit, write it shorter rather than splitting it in two.`);
-    hints.push('Recording that reply closes the turn. While you work, say what you are doing with POST /api/progress {"text": "..."}; it is shown to the user and not recorded.');
-  } else if (runtime.current.turn.open) {
-    hints.push(`Record your reply to the user when you give it, with turn ${runtime.current.turn.no}; it closes the turn.`);
+    hints.push('Recording that reply closes the answer. While you work, say what you are doing with POST /api/progress {"text": "..."}; it is shown to the user and not recorded.');
+  } else if (answering.open) {
+    hints.push('Record your reply to the user when you give it; it closes the answer.');
   } else {
-    hints.push(`Record the user's next message as a question (rawBody + cleanedBody), turn ${(runtime.turnNo.get(writer) || 0) + 1}, before replying.`);
+    hints.push("Record the user's next message as a question (rawBody + cleanedBody) before replying.");
   }
-  // On the first write of an agent that knows nothing, and every tenth turn
+  // On the first write of an agent that knows nothing, and every tenth question
   // after that: often enough to outlast a compaction, rare enough to ignore.
-  const counted = runtime.turnNo.get(writer) || 0;
+  const counted = runtime.questionCount.get(writer) || 0;
   const lost = sync.status === 'none' || sync.status === 'unknown';
   if (writer && writer !== 'user' && (lost || (counted > 0 && counted % REMINDER_EVERY === 0))) hints.push(REMINDER);
   return hints.join(' ');
 }
 
-export function turnBrief(runtime, sync, replyTarget = null, outlineItem = null) {
-  const turn = {};
+export function answerBrief(runtime, sync, replyTarget = null, outlineItem = null) {
+  const brief = {};
   const limit = runtime.current.maxResponseChars;
-  if (limit > 0) turn.replyLimit = limit;
-  if (replyTarget) turn.replyTo = replyTarget.id;
-  if (outlineItem) turn.outline = { no: outlineItem.no, title: outlineItem.title };
+  if (limit > 0) brief.replyLimit = limit;
+  if (replyTarget) brief.replyTo = replyTarget.id;
+  if (outlineItem) brief.outline = { no: outlineItem.no, title: outlineItem.title };
   if (sync.unseen.length) {
     const kinds = {};
     for (const event of sync.unseen) kinds[event.t] = (kinds[event.t] || 0) + 1;
-    turn.unseen = { count: sync.unseenCount ?? sync.unseen.length, kinds, in: 'sync.unseen' };
+    brief.unseen = { count: sync.unseenCount ?? sync.unseen.length, kinds, in: 'sync.unseen' };
   }
-  return turn;
+  return brief;
 }
 
 export function publicEntry(entry, full = false) {
@@ -157,8 +157,6 @@ export function publicEntry(entry, full = false) {
   if (entry.revises) result.revises = entry.revises;
   if (entry.outlineNo) result.outlineNo = entry.outlineNo;
   if (entry.agent) result.agent = entry.agent;
-  if (entry.turn) result.turn = entry.turn;
-  if (entry.missedTurns) result.missedTurns = [...entry.missedTurns];
   if (entry.cancelled) result.cancelled = true;
   if (!full) return result;
   result.body = entry.body;

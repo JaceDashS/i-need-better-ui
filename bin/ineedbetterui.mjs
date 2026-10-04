@@ -299,20 +299,19 @@ function registeredAgents() {
 
 // ---------- finding your place again ----------
 // An agent whose context was compacted keeps nothing: not the token, not the
-// head, not the turn it was on. Everything it needs is on this computer
+// head, not whether it was answering. Everything it needs is on this computer
 // already, in project.json and in the running server, so one command gives it
 // back rather than leaving the agent to guess or register a second time.
 
-function statusHint(live, agents, turn) {
+function statusHint(live, agents, answering) {
   if (!live) return `The server for this folder is not running, so nothing can be recorded. Start it with "${APP_NAME}" from the project folder, tell the user the address, and record from the next message on.`;
-  if (!agents.length) return `No agent is registered for this project. Register with "${APP_NAME} register --model <your model>", keep the token, and record the user's next message as a question, turn 1.`;
+  if (!agents.length) return `No agent is registered for this project. Register with "${APP_NAME} register --model <your model>", keep the token, and record the user's next message as a question.`;
   const hints = [];
   const mine = agents.length === 1 ? agents[0] : null;
   if (mine) hints.push(`You are ${mine.name}; pass --token ${mine.token} (the only registered agent is used by default).`);
-  else hints.push(`Several agents are registered: ${agents.map(agent => `${agent.name} (${agent.model || 'unknown model'}, last turn ${agent.lastTurn ?? 0})`).join(', ')}. Say which one you are with --agent <name>; register again only if none of them is you.`);
-  if (turn?.open) hints.push(`Turn ${turn.no} is open, held by ${turn.agent}: if that is you, record its reply with --turn ${turn.no}; if it is not, wait rather than recording.`);
-  else if (mine) hints.push(`The user's next message is turn ${(mine.lastTurn || 0) + 1}.`);
-  hints.push('Record every user message as a question before you answer it, and every reply you give. Turns you never recorded stay missing: if you no longer have those messages, record the next question with --recovered and the gap is marked as one.');
+  else hints.push(`Several agents are registered: ${agents.map(agent => `${agent.name} (${agent.model || 'unknown model'}, ${agent.questions ?? 0} questions, last seen ${agent.lastSeenAt || 'never'})`).join(', ')}. Say which one you are with --agent <name>; register again only if none of them is you.`);
+  if (answering?.open) hints.push(`${answering.agent} is answering question ${answering.question}: if that is you, record its reply; if it is not, wait rather than recording.`);
+  hints.push('Record every user message as a question before you answer it, and every reply you give.');
   return hints.join(' ');
 }
 
@@ -350,10 +349,10 @@ async function status() {
   const seen = new Map((registry?.agents || []).map(agent => [agent.name, agent]));
   const agents = registeredAgents().map(agent => ({
     ...agent,
-    lastTurn: seen.get(agent.name)?.lastTurn ?? 0,
-    holdsTurn: seen.get(agent.name)?.holdsTurn === true
+    questions: seen.get(agent.name)?.questions ?? 0,
+    answering: seen.get(agent.name)?.answering === true
   }));
-  const turn = state?.turn || null;
+  const answering = state?.answering || null;
   console.log(JSON.stringify({
     ok: true,
     app: APP_NAME,
@@ -361,33 +360,33 @@ async function status() {
     records: recordsDir,
     server: live ? { running: true, url: base, pid: health.pid, broadcast: health.broadcast === true } : { running: false },
     agents,
-    turn,
+    answering,
     messageBatchSize,
     entryCount: state?.entryCount ?? null,
     outline: state?.outline ?? null,
     pin: state?.pin ?? null,
     recent,
-    next: statusHint(live, agents, turn)
+    next: statusHint(live, agents, answering)
   }, null, 2));
 }
 
-// Who is writing, when the agent no longer knows. An open turn names the
-// agent that opened it, and a turn is open for one agent at a time, so an
-// unidentified write of that turn's number can only come from its holder: the
-// lock already knows the answer, and it is looked up here rather than guessed.
+// Who is writing, when the agent no longer knows. An open answer names the
+// agent answering, and only that agent may reply or report progress, so an
+// unidentified reply or progress line can only come from it: the lock already
+// knows the answer, and it is looked up here rather than guessed. A question is
+// not worked out this way, since it may come from another agent entirely.
 // The real token is then sent, so the server still sees an identified write.
-async function openTurnHolder(turn) {
-  if (!Number.isInteger(turn)) return null;
+async function answeringAgent() {
   try {
     const { base } = await runningBase();
     const state = await (await fetch(base + '/api/state')).json();
-    return state?.turn?.open && state.turn.agent && state.turn.no === turn ? state.turn : null;
+    return state?.answering?.open && state.answering.agent ? state.answering : null;
   } catch {
     return null;
   }
 }
 
-async function agentIdentity(flags, turn = null) {
+async function agentIdentity(flags, { reply = false } = {}) {
   const token = typeof flags.token === 'string' ? flags.token : process.env.INEEDBETTERUI_TOKEN;
   if (token) return { token };
   const agents = registeredAgents();
@@ -396,20 +395,20 @@ async function agentIdentity(flags, turn = null) {
     if (!named) throw new Error(`No agent named ${flags.agent} is registered for this project. Run "${APP_NAME} status" to see the registered agents.`);
     return { token: named.token };
   }
-  const holder = await openTurnHolder(turn);
+  const holder = reply ? await answeringAgent() : null;
   const held = holder && agents.find(agent => agent.name === holder.agent);
-  if (held) return { token: held.token, agent: held.name, why: `turn ${holder.no} is open and was opened by ${held.name}` };
+  if (held) return { token: held.token, agent: held.name, why: `${held.name} is answering question ${holder.question}` };
   if (agents.length === 1) return { token: agents[0].token, agent: agents[0].name, why: 'it is the only agent registered for this project' };
   if (!agents.length) {
     throw new Error(`No agent token. Register once with "${APP_NAME} register --model <your model>", then pass --token or set INEEDBETTERUI_TOKEN.`);
   }
-  throw new Error(`Several agents are registered for this project (${agents.map(agent => agent.name).join(', ')}) and no turn of yours is open, so the token cannot be worked out. Pass --token, or --agent <name>; "${APP_NAME} status" shows both.`);
+  throw new Error(`Several agents are registered for this project (${agents.map(agent => agent.name).join(', ')}) and none of them can be told apart from this write, so the token cannot be worked out. Pass --token, or --agent <name>; "${APP_NAME} status" shows both.`);
 }
 
 // An agent that had to be recognised this way has forgotten more than its
 // token, so the answer says who it is and sends it back to the instructions.
 function identityNote(identity, written) {
-  return `You wrote with no token: ${identity.why}, so this ${written ? 'was' : 'would have been'} recorded as ${identity.agent} - that is you. Pass --token ${identity.token} from now on, and read the skill instructions again before your next turn.`;
+  return `You wrote with no token: ${identity.why}, so this ${written ? 'was' : 'would have been'} recorded as ${identity.agent} - that is you. Pass --token ${identity.token} from now on, and read the skill instructions again before you record anything else.`;
 }
 
 async function send(route, payload, identity) {
@@ -441,19 +440,13 @@ async function register(argv) {
   await send('/api/agents', { model }, null);
 }
 
-function turnFrom(flags) {
-  const turn = Number(flags.turn);
-  if (!Number.isInteger(turn) || turn < 1) {
-    throw new Error("record needs --turn <n>: the position of the user's message in the conversation, counted from 1.");
-  }
-  return turn;
-}
-
 async function record(argv) {
   const { flags, rest } = readFlags(argv);
   const kind = rest[0];
   if (!kind) throw new Error('record needs a kind: question, report, decision, error, done or other.');
-  const payload = { kind, turn: turnFrom(flags) };
+  // --turn and --recovered came from older instructions that numbered the
+  // user's messages; they are accepted and ignored.
+  const payload = { kind };
   if (typeof flags.heading === 'string') payload.heading = flags.heading;
   if (typeof flags.clientRef === 'string') payload.clientRef = flags.clientRef;
   if (kind === 'question') {
@@ -464,23 +457,19 @@ async function record(argv) {
     }
     payload.rawBody = raw;
     payload.cleanedBody = cleaned;
-    // The turns before this one are gone (a compacted context), so the gap is
-    // recorded as a gap rather than filled in from memory.
-    if (flags.recovered === true || flags.recovered === 'true') payload.recovered = true;
   } else {
     const body = readContent(flags, 'text', 'file') ?? (rest.length > 1 ? rest.slice(1).join(' ') : undefined);
     if (body === undefined) throw new Error('A reply needs --file <path> (- for standard input) or --text "...".');
     payload.body = body;
   }
-  await send('/api/entries', payload, await agentIdentity(flags, payload.turn));
+  await send('/api/entries', payload, await agentIdentity(flags, { reply: kind !== 'question' }));
 }
 
 async function progress(argv) {
   const { flags, rest } = readFlags(argv);
   const text = readContent(flags, 'text', 'file') ?? rest.join(' ');
-  if (!text.trim()) throw new Error('progress needs what you are doing: progress --turn <n> "reading the outline code".');
-  const turn = turnFrom(flags);
-  await send('/api/progress', { text, turn }, await agentIdentity(flags, turn));
+  if (!text.trim()) throw new Error('progress needs what you are doing: progress "reading the outline code".');
+  await send('/api/progress', { text }, await agentIdentity(flags, { reply: true }));
 }
 
 async function messages(argv) {
@@ -501,11 +490,10 @@ function help() {
 Usage:
   ${APP_NAME} [--no-broadcast]   Start (or reuse) the server for the project in this folder
   ${APP_NAME} stop               Stop the server for the project in this folder
-  ${APP_NAME} status             Server, registered agents, open turn and recent entries
+  ${APP_NAME} status             Server, registered agents, who is answering and recent entries
   ${APP_NAME} register --model M         Get an agent name and token for this session
-  ${APP_NAME} record <kind> --turn N ... Record a question or a reply
-  ${APP_NAME} record question --recovered Record a question whose earlier turns are lost
-  ${APP_NAME} progress --turn N "..."    Say what you are doing (not recorded)
+  ${APP_NAME} record <kind> ...         Record a question or a reply
+  ${APP_NAME} progress "..."            Say what you are doing (not recorded)
   ${APP_NAME} messages --beforeHead H [--limit N] Request an older message batch
   ${APP_NAME} install            Register the skill for Codex and Claude Code
   ${APP_NAME} uninstall          Remove the skill (transcripts stay in each project)

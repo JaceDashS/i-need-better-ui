@@ -5,9 +5,9 @@
 - Code: `transcript.jsonl`
 
 ## Message
-- Definition: One text bubble in the transcript, either user input or an agent response. A turn still means one user question and its reply.
+- Definition: One text bubble in the transcript, either user input or an agent response.
 - Code: `entry`
-- Notes: A message count is not a turn count.
+- Notes: A message count is not a count of questions or answers.
 
 ## Message batch size
 - Definition: The configured maximum number of messages included in one sync response, older-message batch, or CLI status summary. Zero means unlimited.
@@ -37,3 +37,13 @@
 - Definition: A registered writer name used to identify transcript entries, independently of how many models or agent processes were invoked.
 - Code: `register`, `agentIdentity`, `entry.agent`
 - Notes: Independent writers need separate tokens; a resumed writer recovers its existing identity with `status`.
+
+## Answering
+- Definition: The state from the moment an agent records a user's question until it records its one reply. Only that agent may reply or report progress meanwhile; other agents' questions are refused. It unlocks after ten minutes without a sign of life.
+- Code: `state.answering`, `answerLocked`, `refuseOtherAnswer`, `answerBrief`, `brief`
+- Avoid: "turn", "turn lock", "turn number" — the transcript no longer numbers the user's messages; `turn` remains only in older records and is ignored.
+
+## Cancel answer
+- Definition: The user ending an open answer from the page; the question stays, marked cancelled, and the agent must not reply to it.
+- Code: `POST /api/answer/cancel`, `cancel` event, `answering.cancelled`
+- Notes: Older records store the same event as `{"t":"turn","open":false}`; `/api/turn/cancel` answers with the new path.

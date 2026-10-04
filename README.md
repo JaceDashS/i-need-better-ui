@@ -106,13 +106,13 @@ Things worth asking for:
 
 ### While it works
 
-A turn is one message from you and the one answer to it. While a turn is open, the page shows a spinner and the line the agent last said it was on:
+From the moment your message is recorded until the agent's answer arrives, the page shows a spinner and the line the agent last said it was on:
 
-![A turn in progress: what the agent is doing, and the Cancel turn button](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/docs/images/working.png)
+![An answer in progress: what the agent is doing, and the Cancel answer button](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/docs/images/working.png)
 
 That line is shown, never recorded — it is gone the moment the answer arrives.
 
-If the agent stops without answering, **Cancel turn** ends the turn: the question stays in the transcript, marked as cancelled, and the agent is told the answer is no longer wanted. A turn whose agent has gone quiet for more than ten minutes says so in the same place.
+If the agent stops without answering, **Cancel answer** ends the wait: the question stays in the transcript, marked as cancelled, and the agent is told the answer is no longer wanted. An agent that has gone quiet for more than ten minutes is shown in the same place.
 
 ## Settings
 
@@ -193,9 +193,9 @@ npm uninstall -g ineedbetterui
 
 **The page is empty.** Nothing appears until the agent records it. Ask it to record the conversation; if it says it cannot, run `ineedbetterui status` in the project folder to see whether the server is running.
 
-**The agent stopped recording halfway.** Its context was probably compacted. Ask it to run `ineedbetterui status`: that gives back its name, its place in the conversation and the rules, and it can carry on. Turns that were never recorded stay missing, and the page marks the gap.
+**The agent stopped recording halfway.** Its context was probably compacted. Ask it to run `ineedbetterui status`: that gives back its name, whether it was answering and the rules, and it can carry on. Messages it never recorded stay missing.
 
-**A question has no answer under it.** The agent is still working, or it stopped. The page says which: a spinner while the turn is open, and a line about the agent having gone quiet once ten minutes pass without a word. **Cancel turn** ends it.
+**A question has no answer under it.** The agent is still working, or it stopped. The page says which: a spinner while it is answering, and a line about the agent having gone quiet once ten minutes pass without a word. **Cancel answer** ends it.
 
 **The transcript disappeared.** Something deleted `node_modules` — `npm ci` does. Transcripts live inside it, so they go with it.
 

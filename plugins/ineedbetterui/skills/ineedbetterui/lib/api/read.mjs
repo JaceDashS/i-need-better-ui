@@ -11,16 +11,16 @@ export function handleReadRoutes(req, res, url, context) {
     return true;
   }
   // Who is registered here and how far each one got. An agent whose context
-  // was compacted has lost its name, its head and its turn count; this, and
-  // the turn in the state, is how it finds its place again without guessing.
+  // was compacted has lost its name and its head; this, and who is answering,
+  // is how it finds its place again without guessing.
   if (req.method === 'GET' && url.pathname === '/api/agents') {
-    const turn = context.stateSummary().turn;
+    const answering = context.stateSummary().answering;
     const agents = context.listAgents().map(agent => ({
       ...agent,
-      lastTurn: runtime.turnNo.get(agent.name) || 0,
-      holdsTurn: Boolean(turn.open && turn.agent === agent.name)
+      questions: runtime.questionCount.get(agent.name) || 0,
+      answering: Boolean(answering.open && answering.agent === agent.name)
     }));
-    context.jsonResponse(res, 200, { ok: true, agents, turn });
+    context.jsonResponse(res, 200, { ok: true, agents, answering });
     return true;
   }
   if (req.method === 'GET' && url.pathname === '/api/state') {
