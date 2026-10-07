@@ -123,9 +123,10 @@ const ineedbetteruiMarkdown = (() => {
     const tildeFence = '~~~';
     let paragraph = [];
     let list = null;
+    let nextOrderedNumber = null;
     let code = null; let codeFence = null; let codeLanguage = '';
     const flushParagraph = () => { if (paragraph.length) { output.push('<p>' + paragraph.map(inlineMarkdown).join('<br>') + '</p>'); paragraph = []; } };
-    const flushList = () => { if (list) { output.push('<' + list.type + '>' + list.items.map(item => '<li>' + inlineMarkdown(item) + '</li>').join('') + '</' + list.type + '>'); list = null; } };
+    const flushList = () => { if (list) { const start = list.type === 'ol' && list.start !== 1 ? ' start="' + list.start + '"' : ''; output.push('<' + list.type + start + '>' + list.items.map(item => '<li>' + inlineMarkdown(item) + '</li>').join('') + '</' + list.type + '>'); list = null; } };
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
       if (code !== null) {
@@ -134,9 +135,10 @@ const ineedbetteruiMarkdown = (() => {
         continue;
       }
       const opening = line.trim();
-      if (opening.startsWith(fence) || opening.startsWith(tildeFence)) { flushParagraph(); flushList(); code = []; codeFence = opening.startsWith(tildeFence) ? tildeFence : fence; codeLanguage = opening.slice(3).trim().split(/\s+/)[0].toLowerCase(); continue; }
+      if (opening.startsWith(fence) || opening.startsWith(tildeFence)) { flushParagraph(); flushList(); nextOrderedNumber = null; code = []; codeFence = opening.startsWith(tildeFence) ? tildeFence : fence; codeLanguage = opening.slice(3).trim().split(/\s+/)[0].toLowerCase(); continue; }
       if (index + 1 < lines.length && line.includes('|') && tableSeparator(lines[index + 1])) {
         flushParagraph(); flushList();
+        nextOrderedNumber = null;
         const head = cells(line); index += 1; const rows = [];
         while (index + 1 < lines.length && lines[index + 1].includes('|') && lines[index + 1].trim()) { index += 1; rows.push(cells(lines[index])); }
         let table = '<div class="table-scroll"><table><thead><tr>' + head.map(cell => '<th>' + inlineMarkdown(cell) + '</th>').join('') + '</tr></thead><tbody>';
@@ -147,15 +149,17 @@ const ineedbetteruiMarkdown = (() => {
       const heading = /^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
       if (heading) {
         flushParagraph(); flushList();
+        nextOrderedNumber = null;
         const level = Math.min(6, heading[1].length + 3);
         output.push('<h' + level + ' class="md-heading">' + inlineMarkdown(heading[2]) + '</h' + level + '>');
         continue;
       }
       // Three or more -, * or _ alone on a line, checked before lists claim "- - -".
-      if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) { flushParagraph(); flushList(); output.push('<hr>'); continue; }
+      if (/^\s{0,3}([-*_])(?:\s*\1){2,}\s*$/.test(line)) { flushParagraph(); flushList(); nextOrderedNumber = null; output.push('<hr>'); continue; }
       const quote = /^\s{0,3}>\s?(.*)$/.exec(line);
       if (quote) {
         flushParagraph(); flushList();
+        nextOrderedNumber = null;
         const quoted = [quote[1]];
         while (index + 1 < lines.length) {
           const next = /^\s{0,3}>\s?(.*)$/.exec(lines[index + 1]);
@@ -167,11 +171,14 @@ const ineedbetteruiMarkdown = (() => {
         continue;
       }
       const unordered = /^\s*-\s+(.+)$/.exec(line);
-      const ordered = /^\s*\d+\.\s+(.+)$/.exec(line);
+      const ordered = /^\s*(\d+)\.\s+(.+)$/.exec(line);
       if (unordered || ordered) {
         flushParagraph(); const type = unordered ? 'ul' : 'ol';
-        if (!list || list.type !== type) { flushList(); list = { type, items: [] }; }
-        list.items.push((unordered || ordered)[1]); continue;
+        if (unordered) nextOrderedNumber = null;
+        if (!list || list.type !== type) { flushList(); list = { type, start: ordered ? nextOrderedNumber ?? Number(ordered[1]) : 1, items: [] }; }
+        list.items.push(unordered ? unordered[1] : ordered[2]);
+        if (ordered) nextOrderedNumber = list.start + list.items.length;
+        continue;
       }
       if (!line.trim()) { flushParagraph(); flushList(); continue; }
       flushList(); paragraph.push(line);

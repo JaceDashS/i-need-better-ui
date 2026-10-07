@@ -62,6 +62,14 @@ try {
   const rules = renderMarkdown('above\n---\n- - -\n***\nbelow\n\n- item');
   check('markdown: ---, - - - and *** become rules, and a list still renders', rules === '<p>above</p><hr><hr><hr><p>below</p><ul><li>item</li></ul>', rules);
   check('markdown: a table separator is not a rule', renderMarkdown('| a | b |\n|---|---|\n| c | d |').includes('<table>'));
+  const explainedSteps = renderMarkdown('1. **First**\n\nFirst explanation.\n\n1. **Second**\n\nSecond explanation.\n\n1. **Third**\n\nThird explanation.\n\n1. **Fourth**');
+  check('markdown: ordered steps continue across blank lines and explanation paragraphs', explainedSteps === '<ol><li><strong>First</strong></li></ol><p>First explanation.</p><ol start="2"><li><strong>Second</strong></li></ol><p>Second explanation.</p><ol start="3"><li><strong>Third</strong></li></ol><p>Third explanation.</p><ol start="4"><li><strong>Fourth</strong></li></ol>', explainedSteps);
+  check('markdown: ordered lists honor the first number and increment repeated markers', renderMarkdown('5. First\n1. Second\n\n1. Third') === '<ol start="5"><li>First</li><li>Second</li></ol><ol start="7"><li>Third</li></ol>');
+  for (const boundary of ['# New section', '---', '> Quote', '- Bullet', '| a | b |\n|---|---|\n| c | d |', '~~~\ncode\n~~~']) {
+    const separated = renderMarkdown('1. First\n\n' + boundary + '\n\n1. New list');
+    check('markdown: ordered numbering resets after ' + boundary.split('\n')[0], separated.endsWith('<ol><li>New list</li></ol>'), separated);
+  }
+  check('markdown: ordered numbering is local to each message', renderMarkdown('1. Independent') === '<ol><li>Independent</li></ol>');
   const fileLink = renderMarkdown('[report.pdf](/api/files/0123456789ab/report.pdf) and [docs](/guide)');
   check('markdown: an attached-file link downloads; other links open as before', fileLink.includes('<a class="file-link" href="/api/files/0123456789ab/report.pdf" download>report.pdf</a>') && fileLink.includes('<a href="/guide" target="_blank" rel="noreferrer">docs</a>'), fileLink);
   const localLink = renderMarkdown('[app.js:42](file:src/app.js#L42) and [readme](file:README.md)');

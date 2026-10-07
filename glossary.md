@@ -14,6 +14,11 @@
 - Code: `renderMarkdown`, `.code-block`, `.code-copy-button`, `codeCopyIcon`, `copyCodeText`
 - Notes: An optional language label enables highlighting. The transparent copy icon copies the code text, changes to a check on success, and an x on failure.
 
+## Ordered list continuation
+- Definition: Numbered steps continue across blank lines and ordinary explanation paragraphs within one message.
+- Code: `renderMarkdown`, `nextOrderedNumber`, `<ol start>`
+- Notes: The first marker sets the starting number. Headings, rules, quotes, tables, code blocks, and unordered lists begin a new sequence.
+
 ## Question display mode
 - Definition: Selects whether question messages display the stored AI-cleaned wording or the user's original wording.
 - Code: `questionMode`, `rawBody`, `cleanedBody`
