@@ -106,3 +106,8 @@
 - Definition: A reply that changes the pinned document while Add reply is on, sent as the smallest spans that change rather than the whole document.
 - Code: `POST /api/pin/edit`, `applyPatch`, `entryPatches`, `patch`, `patches`, `edits`
 - Notes: One change is `{old, new}`; several places are `{edits: [{old, new}, ...]}`, each matched once in the document as it was and never overlapping. The new version stores `patch` for one change and `patches` for several.
+
+## Table note row
+- Definition: A full-width row drawn when one to three non-blank lines sit between two rows of the same table, so the table continues instead of breaking into raw pipes.
+- Code: `tableNoteGap`, `tr.table-note`
+- Notes: A safety net only; agents put remarks in a cell, a note column, or under the table. A blank line, a code fence, a heading, a row of another width or a new table header still ends the table.

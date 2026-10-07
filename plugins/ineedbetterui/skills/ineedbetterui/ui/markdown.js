@@ -40,6 +40,27 @@ const ineedbetteruiMarkdown = (() => {
     return value.split('|').map(cell => cell.trim());
   }
   function tableSeparator(line) { return /^\s*\|?\s*:?-{3,}:?\s*(?:\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line); }
+  // A remark slipped between two rows of one table would end it in plain
+  // Markdown and leave the rest as raw pipes. When one to three non-blank
+  // lines sit between rows and the next row has the table's column count, the
+  // remark becomes a full-width note row and the table goes on. A blank line,
+  // a code fence, a heading or the start of a new table still ends it.
+  function tableNoteGap(lines, start, columns) {
+    const notes = [];
+    for (let at = start; at < lines.length && at < start + 4; at += 1) {
+      const line = lines[at];
+      if (line.includes('|') && line.trim()) {
+        if (!notes.length || cells(line).length !== columns || tableSeparator(line) || tableSeparator(lines[at + 1] || '')) return null;
+        return { notes, end: at - 1 };
+      }
+      const text = line.trim();
+      if (!text || /^(`{3}|~{3}|#{1,6}\s)/.test(text)) return null;
+      const comment = /^<!--\s*([\s\S]*?)\s*-->$/.exec(text);
+      const note = comment ? comment[1] : text.replace(/^>\s?/, '');
+      if (note) notes.push(note);
+    }
+    return null;
+  }
   const CODE_LANGUAGES = { js: 'js', javascript: 'js', mjs: 'js', cjs: 'js', jsx: 'js', ts: 'js', typescript: 'js', tsx: 'js', json: 'json', jsonl: 'json', py: 'py', python: 'py', sh: 'bash', bash: 'bash', zsh: 'bash', shell: 'bash', ps1: 'ps1', powershell: 'ps1', pwsh: 'ps1', html: 'html', xml: 'html', svg: 'html', css: 'css' };
   const CODE_KEYWORDS = {
     js: new Set('as async await break case catch class const continue debugger default delete do else export extends false finally for from function if import in instanceof let new null of return static super switch this throw true try typeof undefined var void while with yield'.split(' ')),
@@ -140,9 +161,17 @@ const ineedbetteruiMarkdown = (() => {
         flushParagraph(); flushList();
         nextOrderedNumber = null;
         const head = cells(line); index += 1; const rows = [];
-        while (index + 1 < lines.length && lines[index + 1].includes('|') && lines[index + 1].trim()) { index += 1; rows.push(cells(lines[index])); }
+        for (;;) {
+          if (index + 1 < lines.length && lines[index + 1].includes('|') && lines[index + 1].trim()) { index += 1; rows.push(cells(lines[index])); continue; }
+          const gap = tableNoteGap(lines, index + 1, head.length);
+          if (!gap) break;
+          gap.notes.forEach(note => rows.push({ note }));
+          index = gap.end;
+        }
         let table = '<div class="table-scroll"><table><thead><tr>' + head.map(cell => '<th>' + inlineMarkdown(cell) + '</th>').join('') + '</tr></thead><tbody>';
-        table += rows.map(row => '<tr>' + head.map((_, cellIndex) => '<td>' + inlineMarkdown(row[cellIndex] || '') + '</td>').join('') + '</tr>').join('');
+        table += rows.map(row => row.note !== undefined
+          ? '<tr class="table-note"><td colspan="' + head.length + '">' + inlineMarkdown(row.note) + '</td></tr>'
+          : '<tr>' + head.map((_, cellIndex) => '<td>' + inlineMarkdown(row[cellIndex] || '') + '</td>').join('') + '</tr>').join('');
         output.push(table + '</tbody></table></div>'); continue;
       }
       // Body headings start at h4: the entry's own heading is the h3 above them.

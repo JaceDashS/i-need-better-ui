@@ -62,6 +62,14 @@ try {
   const rules = renderMarkdown('above\n---\n- - -\n***\nbelow\n\n- item');
   check('markdown: ---, - - - and *** become rules, and a list still renders', rules === '<p>above</p><hr><hr><hr><p>below</p><ul><li>item</li></ul>', rules);
   check('markdown: a table separator is not a rule', renderMarkdown('| a | b |\n|---|---|\n| c | d |').includes('<table>'));
+  const remarked = renderMarkdown('| a | b |\n|---|---|\n| 1 | 2 |\n> note on 2\n<!-- hidden remark -->\n| 3 | 4 |');
+  check('markdown: remarks between table rows become full-width note rows and the table goes on', remarked.split('<table>').length === 2 && remarked.includes('<tr class="table-note"><td colspan="2">note on 2</td></tr>') && remarked.includes('<td colspan="2">hidden remark</td>') && remarked.includes('<td>3</td><td>4</td>') && !remarked.includes('| 3 |'), remarked);
+  const separate = renderMarkdown('| a | b |\n|---|---|\n| 1 | 2 |\ntext\n| c | d |\n|---|---|\n| 5 | 6 |');
+  check('markdown: a line before a new table header still starts a new table', separate.split('<table>').length === 3 && separate.includes('<p>text</p>'), separate);
+  const blankGap = renderMarkdown('| a | b |\n|---|---|\n| 1 | 2 |\n\n> after\n| 3 | 4 |');
+  check('markdown: a blank line still ends a table', blankGap.split('<table>').length === 2 && !blankGap.includes('table-note'), blankGap);
+  const otherWidth = renderMarkdown('| a | b |\n|---|---|\n| 1 | 2 |\nmemo\n| x | y | z |');
+  check('markdown: a row of another width after a remark is not pulled into the table', !otherWidth.includes('table-note') && otherWidth.includes('memo'), otherWidth);
   const explainedSteps = renderMarkdown('1. **First**\n\nFirst explanation.\n\n1. **Second**\n\nSecond explanation.\n\n1. **Third**\n\nThird explanation.\n\n1. **Fourth**');
   check('markdown: ordered steps continue across blank lines and explanation paragraphs', explainedSteps === '<ol><li><strong>First</strong></li></ol><p>First explanation.</p><ol start="2"><li><strong>Second</strong></li></ol><p>Second explanation.</p><ol start="3"><li><strong>Third</strong></li></ol><p>Third explanation.</p><ol start="4"><li><strong>Fourth</strong></li></ol>', explainedSteps);
   check('markdown: ordered lists honor the first number and increment repeated markers', renderMarkdown('5. First\n1. Second\n\n1. Third') === '<ol start="5"><li>First</li><li>Second</li></ol><ol start="7"><li>Third</li></ol>');

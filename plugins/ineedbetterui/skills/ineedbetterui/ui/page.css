@@ -266,6 +266,7 @@ time,.muted{color:var(--muted);font-size:12px}
 .entry table{border-collapse:collapse;min-width:100%;margin:8px 0 12px}
 .entry .table-scroll{overflow-x:auto}
 .entry td,.entry th{padding:6px 8px;border:1px solid var(--line);text-align:left}
+.entry tr.table-note td{background:var(--nested-bg);color:var(--muted);font-size:.93em}
 .broadcast-entry .qr-card{display:grid;justify-items:start;gap:8px;margin:14px 0 0;padding:12px;background:var(--bg);border:1px solid var(--line);border-radius:8px}
 .broadcast-entry .qr-card svg{display:block;width:min(280px,100%);height:auto;image-rendering:pixelated;border:8px solid #fff;background:#fff}
 .broadcast-entry .qr-card figcaption{color:var(--muted);font-size:.867em}
