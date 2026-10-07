@@ -7,6 +7,17 @@ description: Records the conversation between the user and the agent to a local 
 
 Calling this skill is the request to start recording. Apply it only in the session where the user called it.
 
+## Every user message
+
+This applies to every message for the rest of the conversation, not only the one that called the skill. The only exception is a call of the skill with no request, covered under [Start](#start).
+
+1. **Record it as `question` as your first action**, before you read a file, run a command or plan the answer. Short questions are no exception.
+2. Send `progress` saying what you will do first.
+3. Do the work.
+4. Record your reply.
+
+The user sees their message on the page only once you record it. Recorded after the work, it appears together with your reply, and until then the page shows no sign it was received. Record every reply you give too; never record internal reasoning or raw tool calls. How to register and record is under [Record](#record).
+
 ## Start
 
 From the **project folder** being recorded, run the server in the background. Point to this skill's script; never `cd` into the skill folder.
@@ -34,15 +45,6 @@ ineedbetterui record done --file reply.md
 ~~~
 
 Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the write is refused. If you lost your token, find it with `ineedbetterui status` rather than registering again. Put recorded text in files in a temporary directory, not the project folder; shell arguments can damage quotes, backslashes and encoding. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
-
-**Every user message, in this order:**
-
-1. **Record it as `question` as your first action**, before you read a file, run a command or plan the answer. Short questions are no exception.
-2. Send `progress` saying what you will do first.
-3. Do the work.
-4. Record your reply.
-
-The user sees their message on the page only once you record it. Recorded after the work, it appears together with your reply, and until then the page shows no sign it was received. Record every reply you give too; never record internal reasoning or raw tool calls.
 
 **A new conversation is a new agent**: register, even when `ineedbetterui status` lists agents already. **If this conversation recorded before and lost the thread** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything and take back your own token and name from it. Never register twice in one conversation, and never take a name your conversation did not register.
 

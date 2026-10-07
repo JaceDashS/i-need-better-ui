@@ -13,6 +13,17 @@ Use the product skill exactly as written, run from this checkout's source, and a
 2. Replace `ineedbetterui <arguments>` with `node bin/ineedbetterui.mjs <arguments>` everywhere. Never use the globally installed command or skill.
 3. Start `node bin/ineedbetterui.mjs` in the background from the repository root, sending its output to `server.private.log` and `server-error.private.log`. If a server is already running, keep it. Tell the user the URL.
 
+## Every user message
+
+For every message in this conversation, not only the one that called this skill:
+
+1. **Record it with `node bin/ineedbetterui.mjs record question` as your first action**, before you read a file, run a command or plan the answer. Short questions are no exception.
+2. Send `node bin/ineedbetterui.mjs progress` saying what you will do first.
+3. Do the work.
+4. Record your reply.
+
+The product skill gives the details; this order is the rule most often missed.
+
 Records belong to `node_modules/.ineedbetterui/` in the repository root; `tester/node_modules/.ineedbetterui/` belongs to a separate sample project.
 
 ## Apply changes
