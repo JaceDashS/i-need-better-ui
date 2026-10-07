@@ -22,11 +22,35 @@ export function refuseFinal(body) {
   if (body.final !== undefined) throw new Error('final is no longer used: recording your reply closes the answer. One question takes one reply.');
 }
 
+// One change is {old, new}; several are {edits: [{old, new}, ...]}, so changes
+// far apart need not be sent as one span covering everything between them.
+// Every old is matched against the document as it was, must occur once and
+// may not overlap another; the request applies whole or not at all.
 export function applyPatch(current, body, where, refetch) {
-  if (typeof body.old !== 'string' || !body.old) throw new Error(`old must be a non-empty string copied exactly from ${where}.`);
-  if (typeof body.new !== 'string') throw new Error('new must be a string (it may be empty to delete old).');
-  const count = current.split(body.old).length - 1;
-  if (count === 0) throw new Error(`old was not found in ${where}; copy it exactly, or ${refetch}.`);
-  if (count > 1) throw new Error(`old occurs ${count} times in ${where}; include more surrounding text so it occurs once.`);
-  return current.replace(body.old, () => body.new);
+  const single = body.old !== undefined || body.new !== undefined;
+  if (single && body.edits !== undefined) throw new Error('Send either old and new or edits, not both.');
+  if (!single && (!Array.isArray(body.edits) || !body.edits.length)) throw new Error('Send old and new, or edits as a non-empty array of {old, new}.');
+  const edits = single ? [{ old: body.old, new: body.new }] : body.edits;
+  const spans = edits.map((edit, index) => {
+    const label = single ? 'old' : `edits[${index}].old`;
+    if (!edit || typeof edit.old !== 'string' || !edit.old) throw new Error(`${label} must be a non-empty string copied exactly from ${where}.`);
+    if (typeof edit.new !== 'string') throw new Error(`${single ? 'new' : `edits[${index}].new`} must be a string (it may be empty to delete old).`);
+    const count = current.split(edit.old).length - 1;
+    if (count === 0) throw new Error(`${label} was not found in ${where}; copy it exactly, or ${refetch}.`);
+    if (count > 1) throw new Error(`${label} occurs ${count} times in ${where}; include only enough surrounding text that it occurs once.`);
+    const start = current.indexOf(edit.old);
+    return { start, end: start + edit.old.length, old: edit.old, new: edit.new, index };
+  }).sort((a, b) => a.start - b.start);
+  for (let i = 1; i < spans.length; i += 1) {
+    if (spans[i].start < spans[i - 1].end) throw new Error(`edits[${spans[i - 1].index}] and edits[${spans[i].index}] overlap in ${where}; make each old cover its own text.`);
+  }
+  let document = current;
+  for (const span of [...spans].reverse()) document = document.slice(0, span.start) + span.new + document.slice(span.end);
+  return { document, edits: edits.map(edit => ({ old: edit.old, new: edit.new })) };
+}
+
+// Older records hold one change as patch; newer ones with several hold patches.
+export function entryPatches(entry) {
+  if (Array.isArray(entry?.patches)) return entry.patches;
+  return entry?.patch ? [entry.patch] : [];
 }

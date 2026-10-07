@@ -174,10 +174,11 @@ const ineedbetteruiEntries = (() => {
 
     function makeChange(entry) {
       const change = document.createElement('div'); change.className = 'doc-change';
-      [['removed', entry.patch.old], ['added', entry.patch.new]].forEach(([kind, text]) => {
+      const changes = Array.isArray(entry.patches) ? entry.patches : [entry.patch];
+      changes.forEach(patch => [['removed', patch.old], ['added', patch.new]].forEach(([kind, text]) => {
         if (!text) return;
         const block = document.createElement('div'); block.className = 'doc-change-' + kind; block.innerHTML = renderMarkdown(text); change.append(block);
-      });
+      }));
       return change;
     }
 
@@ -221,7 +222,7 @@ const ineedbetteruiEntries = (() => {
         article.append(note);
       }
       if (entry.heading) { const heading = document.createElement('h3'); heading.innerHTML = inlineMarkdown(entry.heading); article.append(heading); }
-      if (entry.patch && !isPinned) article.append(makeChange(entry));
+      if ((entry.patch || entry.patches) && !isPinned) article.append(makeChange(entry));
       else { const body = document.createElement('div'); body.innerHTML = bodyHtml(entry); article.append(body); }
       const qrFigure = makeQrFigure(entry.qr, entry.broadcastUrl);
       if (qrFigure) { article.classList.add('broadcast-entry'); article.append(qrFigure); }

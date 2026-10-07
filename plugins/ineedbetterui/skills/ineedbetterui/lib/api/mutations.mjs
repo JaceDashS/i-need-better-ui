@@ -87,18 +87,18 @@ export async function handleMutationRoutes(req, res, url, context) {
       const body = await context.readJson(req);
       const pinned = context.activeReplyTarget();
       if (!pinned) throw new Error('Add reply is off, so the pinned document cannot be edited. Do not edit it another way: reply to the user asking them to pin the reply and turn on Add reply, then make the edit when they write next.');
-      if (body.body !== undefined) throw new Error('A pinned document is edited only with old and new; send the part that changes.');
+      if (body.body !== undefined) throw new Error('A pinned document is edited only with old and new, or edits for several places; send only the parts that change.');
       context.refuseFinal(body);
       if (!runtime().current.answering.open) throw context.statusError(409, "No question is waiting for a reply, so nothing was recorded. Record the user's next message as a question before editing again.");
       context.refuseOtherAnswer(res);
-      const document = context.applyPatch(pinned.body || '', body, 'the pinned document', `read it with GET /api/entries/${pinned.id}`);
+      const { document, edits } = context.applyPatch(pinned.body || '', body, 'the pinned document', `read it with GET /api/entries/${pinned.id}`);
       context.requiredText(document, 'The edited document');
-      context.enforceResponseLimit(body.new, runtime().current.maxResponseChars);
+      context.enforceResponseLimit(edits.map(change => change.new).join(''), runtime().current.maxResponseChars);
       const id = `a-${runtime().nextEntryNo + 1}`;
       const event = {
         t: 'entry', id, kind: pinned.kind, time: context.nowIso(),
         heading: typeof body.heading === 'string' ? body.heading : pinned.heading,
-        body: document, revises: pinned.id, patch: { old: body.old, new: body.new }
+        body: document, revises: pinned.id, ...(edits.length === 1 ? { patch: edits[0] } : { patches: edits })
       };
       if (res.writer) event.agent = res.writer;
       const step = context.currentOutlineNo();

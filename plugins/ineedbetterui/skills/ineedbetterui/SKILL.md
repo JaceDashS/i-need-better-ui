@@ -94,6 +94,9 @@ For outline payloads and version rules, read the Outline section of [references/
 
 When `brief.replyTo` is present, Add reply is on: your reply edits that pinned reply instead of adding an ordinary one. Read the entry named by `replyTo`, then send `old` copied exactly from its single occurrence and the replacement as `new` to `POST /api/pin/edit`; this edit is your one reply.
 
+- **Send the smallest span that changes.** Take the sentence or line you change as `old`, and widen it only until it occurs once in the document. Never include paragraphs that stay the same: every character of `old` and `new` is output you pay for, and the user reads the change, not the document.
+- To change several places, send them as `edits` in one request instead of one span covering everything between them: `{"edits":[{"old":"…","new":"…"},{"old":"…","new":"…"}]}`. Each `old` is matched in the document as it was, must occur once and may not overlap another.
+
 - If the user asks to edit while `replyTo` is absent, do not edit. Ask them to pin the reply and enable Add reply, then edit when they ask again.
 - Pin or unpin with `POST /api/pin` only when the user asks.
 - Never reset the conversation. If asked, direct the user to the Reset button in page settings.

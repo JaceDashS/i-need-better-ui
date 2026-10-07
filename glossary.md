@@ -101,3 +101,8 @@
 - Definition: The `<oai-mem-citation>` block Codex appends to a reply that drew on its saved memory, listing source files with line ranges and rollout IDs.
 - Code: `splitMemoryCitation`, `memoryCitationHtml`, `.memory-citation`
 - Notes: Shown folded as "Memory sources (N)" under a reply only when the complete block ends the body outside a code fence. Questions and any other form keep the text as written. The stored body is unchanged.
+
+## Pin edit
+- Definition: A reply that changes the pinned document while Add reply is on, sent as the smallest spans that change rather than the whole document.
+- Code: `POST /api/pin/edit`, `applyPatch`, `entryPatches`, `patch`, `patches`, `edits`
+- Notes: One change is `{old, new}`; several places are `{edits: [{old, new}, ...]}`, each matched once in the document as it was and never overlapping. The new version stores `patch` for one change and `patches` for several.

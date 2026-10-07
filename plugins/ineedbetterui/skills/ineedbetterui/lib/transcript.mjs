@@ -57,6 +57,7 @@ function eventEntry(event) {
     cancelled: event.cancelled === true ? true : undefined,
     revises: typeof event.revises === 'string' && event.revises ? event.revises : undefined,
     patch: event.patch && typeof event.patch.old === 'string' && typeof event.patch.new === 'string' ? { old: event.patch.old, new: event.patch.new } : undefined,
+    patches: Array.isArray(event.patches) && event.patches.length && event.patches.every(change => change && typeof change.old === 'string' && typeof change.new === 'string') ? event.patches.map(change => ({ old: change.old, new: change.new })) : undefined,
     notes: [],
     revisions: []
   };

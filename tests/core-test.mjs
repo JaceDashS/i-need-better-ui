@@ -124,6 +124,18 @@ try {
   const shared = (await call('GET', `/api/sync?knownHead=${briefed.data.sync.head}`)).data.unseen.at(-1);
   check('other agents get the change, not the whole document', shared?.revises === docId && shared.new === 'is 0.27, and noisy.' && shared.body === undefined && shared.preview === undefined, shared);
   check('a pin edit without Add reply is refused', (await edit({ old: 'noisy', new: 'loud' })).status === 400);
+  await call('POST', '/api/pin/reply', { active: true });
+  const multiQuestion = await call('POST', '/api/entries', { kind: 'question', rawBody: 'two fixes', cleanedBody: 'Two fixes.' });
+  check('a pin edit refuses old/new and edits together', (await edit({ old: '0.27', new: '0.3', edits: [{ old: 'rounded', new: 'exact' }] })).status === 400);
+  check('a pin edit refuses an empty edits list', (await edit({ edits: [] })).status === 400);
+  const overlap = await edit({ edits: [{ old: 'is 0.27, and', new: 'is 0.3, and' }, { old: 'and noisy', new: 'and loud' }] });
+  check('a pin edit refuses edits that overlap', overlap.status === 400 && /overlap/.test(overlap.data.error), overlap.data);
+  const missing = await edit({ edits: [{ old: 'noisy', new: 'loud' }, { old: 'absent', new: 'x' }] });
+  check('one bad edit refuses the whole request and names it', missing.status === 400 && /edits\[1\]\.old was not found/.test(missing.data.error) && (await call('GET', `/api/entries/${editedId}`)).data.entry.body.includes('noisy'), missing.data);
+  const multi = await edit({ edits: [{ old: 'rounded', new: 'exact' }, { old: 'noisy', new: 'loud' }] });
+  check('several edits apply to the places each old names, in one new version', multi.status === 201 && multi.data.entry.body === 'The estimate is 0.27, and loud.\nThe estimate is exact.' && multi.data.entry.patches?.length === 2 && multi.data.entry.patch === undefined && multi.data.state.answering.open === false, multi.data.entry);
+  const multiShared = (await call('GET', `/api/sync?knownHead=${multiQuestion.data.sync.head}`)).data.unseen.at(-1);
+  check('other agents get every change of a multi-place edit', multiShared?.revises === editedId && multiShared.edits?.length === 2 && multiShared.edits[1].new === 'loud' && multiShared.body === undefined, multiShared);
   check('question without cleanedBody is refused', (await call('POST', '/api/entries', { kind: 'question', rawBody: 'only raw' })).status === 400);
   check('question with only body is refused', (await call('POST', '/api/entries', { kind: 'question', body: 'plain' })).status === 400);
   const ui = asPage;
@@ -181,7 +193,8 @@ try {
   await server.ready;
   base = server.url();
   const afterRestart = (await call('GET', '/api/state')).data;
-  check('state survives restart', afterRestart.entryCount === countBeforeRestart && afterRestart.questionMode === 'raw' && afterRestart.maxResponseChars === 1200 && afterRestart.pin?.target === editedId && afterRestart.outline.length === 1, JSON.stringify(afterRestart));
+  check('state survives restart', afterRestart.entryCount === countBeforeRestart && afterRestart.questionMode === 'raw' && afterRestart.maxResponseChars === 1200 && afterRestart.pin?.target === multi.data.entry.id && afterRestart.outline.length === 1, JSON.stringify(afterRestart));
+  check('a multi-place edit keeps its changes across a restart', (await call('GET', `/api/entries/${multi.data.entry.id}`)).data.entry.patches?.length === 2);
 
   const stream = await fetch(base + '/api/events');
   const reader = stream.body.getReader();

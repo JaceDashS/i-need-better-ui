@@ -1,3 +1,4 @@
+import { entryPatches } from './checks.mjs';
 import { outlineStepHint } from './outline.mjs';
 
 const PREVIEW_CHARS = 200;
@@ -23,6 +24,7 @@ function eventSummary(runtime, { hash, event }) {
     if (event.outlineNo) item.outlineNo = event.outlineNo;
     if (event.agent) item.agent = event.agent;
     if (event.revises && event.patch) return Object.assign(item, { revises: event.revises, old: event.patch.old, new: event.patch.new });
+    if (event.revises && entryPatches(event).length) return Object.assign(item, { revises: event.revises, edits: entryPatches(event).map(change => ({ old: change.old, new: change.new })) });
     if (event.kind === 'question') return Object.assign(item, { body: event.body || '', questionMode: event.questionMode });
     return Object.assign(item, textPreview(event.body));
   }
@@ -165,6 +167,7 @@ export function publicEntry(entry, full = false) {
   if (!full) return result;
   result.body = entry.body;
   if (entry.patch) result.patch = { ...entry.patch };
+  if (entry.patches) result.patches = entry.patches.map(change => ({ ...change }));
   result.notes = entry.notes.map(note => ({ ...note }));
   result.revisions = entry.revisions.map(revision => ({ ...revision }));
   if (entry.kind === 'question') {
