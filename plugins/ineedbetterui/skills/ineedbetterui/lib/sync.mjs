@@ -1,3 +1,5 @@
+import { outlineStepHint } from './outline.mjs';
+
 const PREVIEW_CHARS = 200;
 // What an agent must keep doing for the whole conversation, said again now and
 // then. Instructions read once are the first thing a long conversation loses,
@@ -129,6 +131,8 @@ export function nextHint(runtime, writer, sync, replyTarget = null) {
   } else {
     hints.push("When the user's next message arrives, record it as a question (rawBody + cleanedBody) before any other step: before reading files, running commands or planning the answer.");
   }
+  const outlineHint = answering.cancelled ? null : outlineStepHint(runtime.current.outline.items, answering.open);
+  if (outlineHint) hints.push(outlineHint);
   // On the first write of an agent that knows nothing, and every tenth question
   // after that: often enough to outlast a compaction, rare enough to ignore.
   const counted = runtime.questionCount.get(writer) || 0;

@@ -150,11 +150,18 @@ try {
   const derived = (await call('GET', '/api/outline')).data.items;
   check('a parent is active because its sub-item is, and nothing stores current', stepped.status === 200 && derived[1].status === 'active' && derived[2].status === 'active' && derived.every(item => item.current === undefined), derived);
   await call('POST', '/api/entries', { kind: 'report', body: 'closing' });
-  check('the brief names the deepest active item', (await call('POST', '/api/entries', { kind: 'question', rawBody: 'and then?', cleanedBody: 'And then?' })).data.brief?.outline?.no === '2-1');
-  await call('POST', '/api/entries', { kind: 'report', body: 'ok' });
+  const onStep = await call('POST', '/api/entries', { kind: 'question', rawBody: 'and then?', cleanedBody: 'And then?' });
+  check('the brief names the deepest active item', onStep.data.brief?.outline?.no === '2-1');
+  check('while an answer is open the hint names the active step and asks to move it when finished', onStep.data.next.includes('You are on outline step 2-1 (Add noise)') && onStep.data.next.includes('PATCH /api/outline/status'), onStep.data.next);
+  const stepReply = await call('POST', '/api/entries', { kind: 'report', body: 'ok' });
+  check('after a reply the hint asks to mark the active step done before the next one', stepReply.data.next.includes('If outline step 2-1 (Add noise) is finished, mark it done'), stepReply.data.next);
   check('a parent is done once every sub-item is', (await call('PATCH', '/api/outline/status', { items: [{ no: '2-1', status: 'done' }] })).status === 200 && (await call('GET', '/api/outline')).data.items[1].status === 'done');
   const half = await call('PATCH', '/api/outline/status', { items: [{ no: '3', status: 'active' }, { no: '1', status: 'pending' }] });
   check('one bad move in a request rolls the whole request back', half.status === 400 && (await call('GET', '/api/outline')).data.items[3].status === 'pending', half.data.error);
+  const idle = await call('POST', '/api/entries', { kind: 'question', rawBody: 'go on', cleanedBody: 'Go on.' });
+  check('a question with steps left and none active asks to activate the next step', idle.data.next.includes('none is active'), idle.data.next);
+  const idleReply = await call('POST', '/api/entries', { kind: 'report', body: 'ok' });
+  check('with no active step a reply adds no outline hint', !/outline step|none is active/.test(idleReply.data.next), idleReply.data.next);
 
   const version = (await call('GET', '/api/outline')).data.version;
   check('an edit at the wrong version is refused', (await call('PATCH', '/api/outline', { version: version - 1, items })).status === 409);

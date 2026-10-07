@@ -45,8 +45,8 @@
 
 ## Outline
 - Definition: The numbered task steps shown in the sidebar, with pending, active, or done status.
-- Code: `handleOutlineRoutes`, `outline-clear`
-- Notes: Clearing the outline removes its steps while retaining conversation entries and the pinned reply.
+- Code: `handleOutlineRoutes`, `outline-clear`, `outlineStepHint`
+- Notes: Clearing the outline removes its steps while retaining conversation entries and the pinned reply. A step becomes active when work on it starts and done before the next one starts; while steps remain, `next` names the active step.
 
 ## Pinned reply panel
 - Definition: The resizable area that keeps a selected reply above the conversation.

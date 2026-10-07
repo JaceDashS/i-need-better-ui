@@ -28,6 +28,22 @@ export function activeOutlineItem(items) {
   return derivedOutline(items).find(item => item.status === 'active' && isLeaf(items, item.no)) || null;
 }
 
+// Agents move on without moving the outline and catch it up in bursts later,
+// so every write while steps remain says what the outline expects now.
+export function outlineStepHint(items, answerOpen) {
+  const leaves = items.filter(item => isLeaf(items, item.no));
+  if (!leaves.length || leaves.every(item => item.status === 'done')) return null;
+  const active = activeOutlineItem(items);
+  const send = 'PATCH /api/outline/status {"items":[{"no":"<no>","status":"<status>"}]}';
+  if (!active) return answerOpen
+    ? `The outline has steps left and none is active: before working on the next step, mark it active with ${send}.`
+    : null;
+  const step = `outline step ${active.no} (${active.title})`;
+  return answerOpen
+    ? `You are on ${step}. When it is finished, mark it done with ${send} before you start the next step, and mark that one active.`
+    : `If ${step} is finished, mark it done with ${send} now, before starting the next step, and mark that one active.`;
+}
+
 export function readOutlineInput(items) {
   if (!Array.isArray(items) || !items.length) throw new Error('items must be a non-empty array of {no, title, type}.');
   const seen = new Set();
