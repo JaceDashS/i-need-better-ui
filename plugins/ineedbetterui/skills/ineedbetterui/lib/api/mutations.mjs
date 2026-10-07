@@ -48,7 +48,7 @@ export async function handleMutationRoutes(req, res, url, context) {
       if (body.kind !== 'question' && !answering.open) {
         throw context.statusError(409, answering.cancelled
           ? `The user cancelled the answer to question ${answering.cancelled} from the page, so it takes no reply and nothing was recorded. Do not record this answer anywhere: tell the user it was cancelled, and record their next message as a question.`
-          : "No question is waiting for a reply, so nothing was recorded. One question takes one reply. Record the user's next message as a question before replying again.");
+          : "No question is waiting for a reply, so nothing was recorded. One question takes one reply. Record the user's next message as a question before any other step.");
       }
       context.refuseOtherAnswer(res);
       const pinned = body.kind === 'question' ? null : context.activeReplyTarget();

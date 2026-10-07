@@ -2,7 +2,7 @@ const PREVIEW_CHARS = 200;
 // What an agent must keep doing for the whole conversation, said again now and
 // then. Instructions read once are the first thing a long conversation loses,
 // and the server has no other way to reach an agent that has forgotten them.
-const REMINDER = 'Reminder: record every user message as a question before you answer it, and every reply you give, nothing else. If context is insufficient and sync.messageBatch.hasMore, request older messages with "ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>" and continue with nextBeforeHead while hasMore. If you have lost your place, run "ineedbetterui status".';
+const REMINDER = 'Reminder: record every user message as a question as your first action, before any other step, and every reply you give, nothing else. If context is insufficient and sync.messageBatch.hasMore, request older messages with "ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>" and continue with nextBeforeHead while hasMore. If you have lost your place, run "ineedbetterui status".';
 const REMINDER_EVERY = 10;
 
 function textPreview(text) {
@@ -127,7 +127,7 @@ export function nextHint(runtime, writer, sync, replyTarget = null) {
   } else if (answering.open) {
     hints.push('Record your reply to the user when you give it; it closes the answer.');
   } else {
-    hints.push("Record the user's next message as a question (rawBody + cleanedBody) before replying.");
+    hints.push("When the user's next message arrives, record it as a question (rawBody + cleanedBody) before any other step: before reading files, running commands or planning the answer.");
   }
   // On the first write of an agent that knows nothing, and every tenth question
   // after that: often enough to outlast a compaction, rare enough to ignore.

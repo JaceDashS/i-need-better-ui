@@ -57,7 +57,7 @@ try {
   check('progress is shown, not recorded, and keeps the answer open', working.status === 200 && working.data.written === false && working.data.state.answering.progress === 'reading the outline code' && working.data.state.entryCount === 3, working.data);
   check('progress must say something, and cannot be a reply in disguise', (await call('POST', '/api/progress', { text: '' })).status === 400 && (await call('POST', '/api/progress', { text: 'x'.repeat(201) })).status === 400);
   const closing = await call('POST', '/api/entries', { kind: 'report', body: 'done' });
-  check('the reply closes the answer and clears the progress line', closing.data.state.answering.open === false && closing.data.state.answering.progress === null && closing.data.next.includes("Record the user's next message"), closing.data);
+  check('the reply closes the answer and clears the progress line', closing.data.state.answering.open === false && closing.data.state.answering.progress === null && closing.data.next.includes("record it as a question") && closing.data.next.includes('before any other step'), closing.data);
   check('a second reply to the same question is refused', (await call('POST', '/api/entries', { kind: 'report', body: 'more' })).status === 409);
   check('progress without an open answer is refused', (await call('POST', '/api/progress', { text: 'still going' })).status === 409);
   check('final is refused and says why', (await call('POST', '/api/entries', { kind: 'question', rawBody: 'x', cleanedBody: 'x', final: true })).status === 400);
@@ -283,7 +283,7 @@ try {
   check('after a question the hint asks for the reply', asked.data.next.includes('Record your reply'), asked.data.next);
   check('the hint says how to pick the reply kind', /first kind that fits: error .* decision .* done .* report .* other/.test(asked.data.next), asked.data.next);
   const answered = await call('POST', '/api/entries', { kind: 'report', body: 'answer', knownHead: asked.data.sync.head });
-  check('after the reply the hint asks for the next question and offers an older message batch when needed', answered.data.next.includes("Record the user's next message") && answered.data.next.includes('ineedbetterui messages --beforeHead') && !answered.data.next.includes('knownHead'), answered.data.next);
+  check('after the reply the hint asks for the next question and offers an older message batch when needed', answered.data.next.includes("When the user's next message arrives") && answered.data.next.includes('ineedbetterui messages --beforeHead') && !answered.data.next.includes('knownHead'), answered.data.next);
   const linesBefore = fs.readFileSync(dataFile, 'utf8').trim().split('\n').length;
   // An answer the agent stops giving: the user ends it from the page, and the
   // question keeps the mark so the conversation does not read as finished.

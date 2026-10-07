@@ -35,7 +35,14 @@ ineedbetterui record done --file reply.md
 
 Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the write is refused. If you lost your token, find it with `ineedbetterui status` rather than registering again. Put recorded text in files in a temporary directory, not the project folder; shell arguments can damage quotes, backslashes and encoding. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
 
-**Record every user message as `question`, before answering, and every reply you give. Never record internal reasoning or raw tool calls.**
+**Every user message, in this order:**
+
+1. **Record it as `question` as your first action**, before you read a file, run a command or plan the answer. Short questions are no exception.
+2. Send `progress` saying what you will do first.
+3. Do the work.
+4. Record your reply.
+
+The user sees their message on the page only once you record it. Recorded after the work, it appears together with your reply, and until then the page shows no sign it was received. Record every reply you give too; never record internal reasoning or raw tool calls.
 
 **A new conversation is a new agent**: register, even when `ineedbetterui status` lists agents already. **If this conversation recorded before and lost the thread** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything and take back your own token and name from it. Never register twice in one conversation, and never take a name your conversation did not register.
 
@@ -50,13 +57,13 @@ Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the wr
 - Use a `mermaid` fenced block when a flow, sequence, state change or structure is clearer as a picture than as prose; the page draws it, in replies and pinned documents. Keep one small diagram per block, start it with its type (`flowchart LR`, `sequenceDiagram`, `stateDiagram-v2`, …), and put any label with spaces, punctuation or non-ASCII text in double quotes: `A["설정 저장 (Save)"] --> B["완료"]`. Do not use `end` as a node ID, HTML in labels, or `%%{init}%%` themes. A block that fails to parse is shown as source with the error, so write it as you would expect it to render on the first try.
 - To point at a file in the project, link it as `[app.js:42](file:src/app.js#L42)` (path relative to the project); the user opens it in their editor, or on the page when no editor is available. To give the user a file you made or changed, run `ineedbetterui attach <path>` and put the returned `file.markdown` link in your reply or pinned-document edit; the user downloads it from the page. Attach only what the user should have, at most 20 MB.
 - If a reply exceeds the active limit, shorten it; never split or truncate it. Recorded replies are immutable, so correct one with a new reply.
-- Send `progress` right after recording the question, saying what you will do first, and again each time you start a new step: a file to change, a test or build run, a restart, the next outline item. Chain it onto that step's command with `&&` so it costs no extra call. Writing the same thing in your chat does not reach the page. It is visible but not recorded, and the reply clears it.
+- Send `progress` again each time you start a new step: a file to change, a test or build run, a restart, the next outline item. Chain it onto that step's command with `&&` so it costs no extra call. Writing the same thing in your chat does not reach the page. It is visible but not recorded, and the reply clears it.
 
 ## Answering and sync
 
 Recording a question opens your answer; recording your reply closes it. **One question gets one reply; never write a second reply to it.**
 
-- Record the question first; that response is also your sync. Before answering, account for `sync.unseen` and the returned `brief` fields (`replyLimit`, `replyTo`, `outline`); fetch a full entry when its preview is insufficient. The CLI carries the sync head; always follow `next`.
+- The question's response is also your sync. Before answering, account for `sync.unseen` and the returned `brief` fields (`replyLimit`, `replyTo`, `outline`); fetch a full entry when its preview is insufficient. The CLI carries the sync head; always follow `next`.
 - A message is one text entry/bubble, whether it is user input or an agent reply.
 - If more history is needed and `sync.messageBatch.hasMore` is true, request one older message batch with `ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>`. Read `batch.messages` in order and use `batch.nextBeforeHead` for the next older batch. Stop once the context is sufficient or `hasMore` is false; do not fetch more history by default.
 - If the user sends more before your reply, including after interrupting you, record each message as its own question and give one reply when finished.

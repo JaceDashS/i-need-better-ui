@@ -507,7 +507,7 @@ Broadcast lets other devices on the network open and use the page. It is off by 
 ## 9. Agent integration
 
 1. When the skill is called, start the server in the background from the project folder and give the user the address; run the same command again when you need it. Register with `ineedbetterui register --model <your model>` (or `POST /api/agents`) and keep the token; every write carries it, as `--token` or the `X-Ineedbetterui-Agent` header.
-2. Record every user message as a question with `knownHead`, and read the response before answering: this write is the sync. On `409`, record nothing, tell the user, and record the original message again only when the user asks you to retry.
+2. Record every user message as a question with `knownHead` as your first action, before reading files, running commands or planning, and read the response: this write is the sync. The page shows the message only once it is recorded. On `409`, record nothing, tell the user, and record the original message again only when the user asks you to retry.
 3. Record the reply you give the user; that closes the answer. With Add reply on, the reply is an edit sent to `POST /api/pin/edit`. Say what you will do first with `POST /api/progress` right after recording the question, and again at the start of each step (a file change, a test or build run, a restart, the next outline item).
 4. Keep the new `sync.head`. On `behind`, continue from `sync.unseen`; on `none` or `unknown`, `sync.unseen` holds the conversation since the last reset.
 5. Follow `next`. A refused write saved nothing; rewrite over-long replies.
