@@ -312,6 +312,7 @@
   function scrollToBottom() {
     const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
     scrollTo(0, maxScroll);
+    updateScrollBottomButton();
   }
   function scrollToLatest() {
     const maxScroll = Math.max(0, document.documentElement.scrollHeight - innerHeight);
@@ -335,6 +336,7 @@
     const restorePinned = () => {
       if (!pinned.hidden && saved?.pinnedAtBottom) scrollElementToBottom(pinnedScroll);
       else if (!pinned.hidden && Number.isFinite(saved?.pinnedScrollTop)) pinnedScroll.scrollTop = saved.pinnedScrollTop;
+      updateScrollBottomButton();
     };
     if (!saved) { scrollToBottom(); scrollElementToBottom(pinnedScroll); return; }
     if (saved.atBottom) { scrollToBottom(); restorePinned(); return; }
@@ -410,6 +412,14 @@
   scrollBottomButton.addEventListener('click', scrollToLatest);
   addEventListener('scroll', updateScrollBottomButton, { passive: true });
   addEventListener('resize', updateScrollBottomButton);
+  const recheckScrollBottom = () => window.requestAnimationFrame(updateScrollBottomButton);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') recheckScrollBottom();
+  });
+  addEventListener('pageshow', recheckScrollBottom);
+  addEventListener('focus', recheckScrollBottom);
+  const scrollBoundsObserver = new ResizeObserver(updateScrollBottomButton);
+  scrollBoundsObserver.observe(document.body);
   document.getElementById('settings-button').addEventListener('click', () => { if (document.getElementById('settings-overlay').hidden) settings.setOpen(true); else settings.cancel(); });
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && !document.getElementById('viewer-overlay').hidden) { closeViewer(); return; }

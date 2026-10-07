@@ -19,6 +19,11 @@
 - Code: `questionMode`, `rawBody`, `cleanedBody`
 - Notes: Apply and Save switch between stored forms without another AI pass and keep the current reading position in place.
 
+## Scroll to bottom button
+- Definition: The floating arrow that returns the conversation to its latest message, shown when the page is more than 24 pixels from the bottom.
+- Code: `#scroll-bottom`, `isAtBottom`, `updateScrollBottomButton`
+- Notes: Visibility is checked after restoring the reading position, returning to the page, and changing the page height.
+
 ## Message batch size
 - Definition: The configured maximum number of messages included in one sync response, older-message batch, or CLI status summary. Zero means unlimited.
 - Code: `messageBatchSize`, `syncResult`, `messagesBeforeHead`
