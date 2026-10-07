@@ -188,5 +188,28 @@ const ineedbetteruiMarkdown = (() => {
     return output.join('');
   }
 
-  return { escapeHtml, highlightCode, inlineMarkdown, renderMarkdown };
+  // Codex ends a reply that drew on its memory with an <oai-mem-citation>
+  // block. Only a complete block at the very end, outside any code fence, is
+  // taken; anything else stays as text, so a block quoted mid-message or in a
+  // changed format is still shown as written.
+  function splitMemoryCitation(value) {
+    const text = String(value ?? '').replace(/\r\n?/g, '\n');
+    const match = /(?:^|\n)[ \t]*<oai-mem-citation>[ \t]*\n([\s\S]*?)\n[ \t]*<\/oai-mem-citation>\s*$/.exec(text);
+    if (!match) return null;
+    const before = text.slice(0, match.index);
+    if (before.split('\n').filter(line => /^\s*(`{3}|~{3})/.test(line)).length % 2) return null;
+    const section = name => {
+      const found = new RegExp('^[ \\t]*<' + name + '>[ \\t]*\\n([\\s\\S]*?)\\n[ \\t]*</' + name + '>[ \\t]*$', 'm').exec(match[1]);
+      return found ? found[1].split('\n').map(line => line.trim()).filter(Boolean) : null;
+    };
+    const lines = section('citation_entries');
+    if (!lines || !lines.length) return null;
+    const sources = lines.map(line => {
+      const entry = /^(.+?)(?:\|note=\[(.*)\])?$/.exec(line);
+      return { source: entry[1], note: entry[2] || '' };
+    });
+    return { body: before.replace(/\s+$/, ''), sources, rolloutIds: section('rollout_ids') || [] };
+  }
+
+  return { escapeHtml, highlightCode, inlineMarkdown, renderMarkdown, splitMemoryCitation };
 })();

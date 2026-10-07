@@ -6,7 +6,7 @@ const ineedbetteruiEntries = (() => {
 
   function create(options) {
     const { document, root, entriesList, markdown, labels, language, getState, getEntries, setPin, setPinReply, makeQrFigure } = options;
-    const { escapeHtml, inlineMarkdown, renderMarkdown } = markdown;
+    const { escapeHtml, inlineMarkdown, renderMarkdown, splitMemoryCitation } = markdown;
     const rendered = new Map();
     let agentView = { show: false };
 
@@ -25,8 +25,19 @@ const ineedbetteruiEntries = (() => {
       return (typeof wanted === 'string' && wanted) || entry.body || '';
     }
 
+    // A reply's trailing memory citation is shown folded under the body. A
+    // question keeps it as text: the user may be asking about the block itself.
+    function memoryCitationHtml(citation) {
+      const items = citation.sources.map(item => '<li><code>' + escapeHtml(item.source) + '</code>' + (item.note ? ' ' + escapeHtml(item.note) : '') + '</li>').join('');
+      const rollouts = citation.rolloutIds.length ? '<p class="memory-citation-rollouts">' + citation.rolloutIds.map(id => '<code>' + escapeHtml(id) + '</code>').join(' ') + '</p>' : '';
+      return '<details class="memory-citation"><summary>' + escapeHtml(labels().memorySources) + ' (' + citation.sources.length + ')</summary><ul>' + items + '</ul>' + rollouts + '</details>';
+    }
+
     function bodyHtml(entry) {
-      let html = renderMarkdown(questionText(entry));
+      const text = questionText(entry);
+      const citation = entry.kind === 'question' ? null : splitMemoryCitation(text);
+      let html = renderMarkdown(citation ? citation.body : text);
+      if (citation) html += memoryCitationHtml(citation);
       const notes = Array.isArray(entry.notes) ? entry.notes : [];
       if (!notes.length) return html;
       const pending = [];

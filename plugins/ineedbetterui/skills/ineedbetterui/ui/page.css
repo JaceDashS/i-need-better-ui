@@ -282,6 +282,11 @@ time,.muted{color:var(--muted);font-size:12px}
 .code-copy-button[data-state="failed"]{color:#d46b6b}
 .code-block code{white-space:pre}.tok-comment{color:var(--tok-comment);font-style:italic}.tok-string{color:var(--tok-string)}.tok-keyword{color:var(--tok-keyword)}.tok-number{color:var(--tok-number)}.tok-function{color:var(--tok-function)}
 .note strong{display:block;margin-bottom:2px}
+.memory-citation{margin:10px 0 0;font-size:.85em;color:var(--muted)}
+.memory-citation summary{cursor:pointer;width:max-content;max-width:100%}
+.memory-citation ul{margin:6px 0 0;padding-left:20px}
+.memory-citation code{overflow-wrap:anywhere}
+.memory-citation-rollouts{margin:4px 0 0}
 .pinned{position:sticky;top:0;z-index:12;margin:0 0 16px;padding:0 0 8px;background:var(--bg);border-bottom:1px solid var(--line);box-shadow:0 4px 12px var(--shadow-1);height:var(--pinned-h,auto);max-height:90vh;display:flex;flex-direction:column;min-height:0}
 /* The divider itself is the grip, so it sits on the line rather than above it:
    in the flow it ended up a padding's distance up, over the message. */

@@ -96,3 +96,8 @@
 ## Diagram
 - Definition: A fenced `mermaid` block in a reply or pinned document, drawn by the page with Mermaid loaded on demand; shown as source when it cannot be drawn.
 - Code: `.mermaid-block`, `ineedbetteruiDiagrams`, `ui/diagrams.js`
+
+## Memory citation
+- Definition: The `<oai-mem-citation>` block Codex appends to a reply that drew on its saved memory, listing source files with line ranges and rollout IDs.
+- Code: `splitMemoryCitation`, `memoryCitationHtml`, `.memory-citation`
+- Notes: Shown folded as "Memory sources (N)" under a reply only when the complete block ends the body outside a code fence. Questions and any other form keep the text as written. The stored body is unchanged.

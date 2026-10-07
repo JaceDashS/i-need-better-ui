@@ -35,7 +35,7 @@ try {
   const markdownSource = clientSource.slice(markdownStart, entriesStart);
   const transcriptSource = clientSource.slice(transcriptStart, pageStart);
   check('client controllers are assembled before the page', entriesStart > markdownStart && settingsStart > entriesStart && layoutStart > settingsStart && transcriptStart > layoutStart && pageStart > transcriptStart);
-  const { highlightCode, inlineMarkdown, renderMarkdown } = new Function(`${markdownSource}; return ineedbetteruiMarkdown;`)();
+  const { highlightCode, inlineMarkdown, renderMarkdown, splitMemoryCitation } = new Function(`${markdownSource}; return ineedbetteruiMarkdown;`)();
   const { fetchEntries } = new Function(`${transcriptSource}; return ineedbetteruiTranscript;`)();
   const tok = (kind, text) => `<span class="tok-${kind}">${text}</span>`;
   check('markdown: inline renderer is public for entry headings', inlineMarkdown('**Title**') === '<strong>Title</strong>');
@@ -88,6 +88,13 @@ try {
   check('markdown: italic with * and _', md.includes('<em>italic</em>') && md.includes('<em>also</em>'), md);
   const inertTags = renderMarkdown('<b>x</b> and <img src=x onerror=alert(1)>');
   check('markdown: other html stays escaped', !inertTags.includes('<b>') && !inertTags.includes('<img'), inertTags);
+  const citationBlock = '<oai-mem-citation>\n\n<citation_entries>\n\nMEMORY.md:154-156|note=[glossary and decision log]\nrollout_summaries/a.md:18-23\n\n</citation_entries>\n\n<rollout_ids>\n\n01a0f74e\n\n</rollout_ids>\n\n</oai-mem-citation>\n';
+  const citation = splitMemoryCitation('Done.\n\n' + citationBlock);
+  check('memory citation: a trailing block is split off with its sources and rollout ids', citation?.body === 'Done.' && citation.sources.length === 2 && citation.sources[0].source === 'MEMORY.md:154-156' && citation.sources[0].note === 'glossary and decision log' && citation.sources[1].note === '' && citation.rolloutIds.join() === '01a0f74e', citation);
+  check('memory citation: a block followed by more text stays as text', splitMemoryCitation('Done.\n\n' + citationBlock + '\nMore.') === null);
+  check('memory citation: a block inside an open code fence stays as text', splitMemoryCitation('~~~\n' + citationBlock) === null);
+  check('memory citation: a block without citation entries stays as text', splitMemoryCitation('Done.\n<oai-mem-citation>\n<rollout_ids>\nx\n</rollout_ids>\n</oai-mem-citation>') === null);
+  check('page folds a reply memory citation and leaves questions as written', html.includes("entry.kind === 'question' ? null : splitMemoryCitation(text)") && html.includes('.memory-citation{') && html.includes("memorySources: 'Memory sources'"));
 
   // A question opens an answer and the reply to it closes it.
   const exchange = async body => { await call('POST', '/api/entries', { kind: 'question', rawBody: body, cleanedBody: body }); return call('POST', '/api/entries', { kind: 'report', body }); };
