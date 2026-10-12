@@ -126,3 +126,8 @@
 - Definition: An independent practice session with its own temporary folder, server and transcript, limited to usage lessons. It advances only after the user confirms completion or asks to skip.
 - Code: `ineedbetterui-tutorial`, `scripts/install-ineedbetterui-dev.mjs`
 - Notes: Distributed with the recording skill; distinct from the repository-only development skill.
+
+## Tutorial opening
+- Definition: The first report in an empty independent tutorial transcript, recorded before user input in the preferred language inferred from the conversation.
+- Code: `tutorialOpening`, `startProjectServer({ tutorial: true })`
+- Notes: Does not fabricate a question; subsequent replies follow normal question/reply ordering.

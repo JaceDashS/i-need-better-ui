@@ -5,7 +5,7 @@ description: Teach I Need Better UI interactively, one exercise at a time. Use w
 
 # I Need Better UI Tutorial
 
-Teach in the user's language. Calling this skill starts the tutorial, not a request to explain every feature at once.
+Infer the user's preferred language from their explicit preference or the language they have used in the conversation so far. Do not default to the English language of these instructions. If there is no usable conversation context, use the invocation's language; if still unknown, use the conversation's locale or ask after the opening. Calling this skill starts the tutorial, not a request to explain every feature at once.
 
 ## Independent tutorial session
 
@@ -18,6 +18,10 @@ For repository-local copies, read the product skill at `plugins/ineedbetterui/sk
 A repository-local copied launcher needs its sibling product modules, so run the canonical launcher under `plugins/ineedbetterui/skills/ineedbetterui-tutorial/`, not the generated local copy. The globally installed launcher has its product sibling beside it.
 
 On a pause keep this tutorial session. On an explicit restart, stop only the tutorial server using `ineedbetterui stop` with the tutorial folder as cwd, then launch a fresh tutorial. At completion or exit, stop only the tutorial server after recording the final reply. Never reset or delete the ordinary transcript. Tutorial records remain in the temporary tutorial folder and may be cleaned by the operating system.
+
+## First message before user input
+
+After launching the independent server, register the tutorial identity and immediately record one `report` in the inferred language before waiting for any user message. Begin with the localized phrase "Tutorial start" (Korean: "튜토리얼 시작"), followed by step 1's short instruction to open the returned tutorial URL and reply when it is visible. Show the same opening to the user in chat. Do not create a fake question, copy the skill invocation as a question, or ask the user to send a start message first. The tutorial server permits this opening report only while its transcript is empty; ordinary servers still require a question before a reply. After this opening, follow the usual question/reply rules and wait for completion of step 1 before teaching step 2.
 
 ## Turn-by-turn teaching
 

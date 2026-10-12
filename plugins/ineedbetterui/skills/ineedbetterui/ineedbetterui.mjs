@@ -324,6 +324,7 @@ export async function startProjectServer(feature = {}) {
   };
 
   const mutationApiContext = {
+    tutorial: feature.tutorial === true,
     runtime: () => runtime,
     kinds: KINDS,
     readJson,

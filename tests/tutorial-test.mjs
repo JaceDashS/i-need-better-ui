@@ -20,8 +20,15 @@ try {
     assert.equal(state.entryCount, 0);
     assert.equal(state.pin, null);
     const registration = JSON.parse(execFileSync(process.execPath, [cli, 'register', '--model', 'test'], { cwd: session.folder, encoding: 'utf8' }));
+    const opening = JSON.parse(execFileSync(process.execPath, [cli, 'record', 'report', '--text', '튜토리얼 시작. 페이지를 열어 주세요.', '--token', registration.token], { cwd: session.folder, encoding: 'utf8' }));
+    assert.equal(opening.entry.kind, 'report');
+    assert.equal(opening.entry.body, '튜토리얼 시작. 페이지를 열어 주세요.');
+    const afterOpening = await (await fetch(`${session.url}api/state`)).json();
+    assert.equal(afterOpening.entryCount, 1);
+    assert.equal(afterOpening.answering.open, false);
+    assert.throws(() => execFileSync(process.execPath, [cli, 'record', 'report', '--text', 'Repeated opening', '--token', registration.token], { cwd: session.folder, stdio: 'pipe' }));
     execFileSync(process.execPath, [cli, 'record', 'question', '--raw', 'Practice', '--cleaned', 'Practice', '--token', registration.token], { cwd: session.folder });
-    assert.equal((await (await fetch(`${session.url}api/state`)).json()).entryCount, 1);
+    assert.equal((await (await fetch(`${session.url}api/state`)).json()).entryCount, 2);
   }
   const firstHealth = await (await fetch(`${sessions[0].url}api/health`)).json();
   const secondHealth = await (await fetch(`${sessions[1].url}api/health`)).json();

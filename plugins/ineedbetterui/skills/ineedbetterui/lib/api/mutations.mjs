@@ -41,11 +41,13 @@ export async function handleMutationRoutes(req, res, url, context) {
         return true;
       }
       const { answering } = runtime().current;
+      const tutorialOpening = context.tutorial && runtime().current.entries.length === 0
+        && body.kind === 'report' && res.writer && !res.fromPage;
       if (body.kind === 'question' && context.answerLocked() && answering.agent !== res.writer) {
         throw context.statusError(409, `${answering.agent} is answering right now, so this message was not recorded. Tell the user that it cannot be recorded while another agent is answering, and that they can ask you to try again once it has answered. Do not record a reply, and do not retry on your own; record the message again only when the user asks you to.`);
       }
       context.refuseFinal(body);
-      if (body.kind !== 'question' && !answering.open) {
+      if (body.kind !== 'question' && !answering.open && !tutorialOpening) {
         throw context.statusError(409, answering.cancelled
           ? `The user cancelled the answer to question ${answering.cancelled} from the page, so it takes no reply and nothing was recorded. Do not record this answer anywhere: tell the user it was cancelled, and record their next message as a question.`
           : "No question is waiting for a reply, so nothing was recorded. One question takes one reply. Record the user's next message as a question before any other step.");

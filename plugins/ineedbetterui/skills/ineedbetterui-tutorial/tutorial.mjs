@@ -8,7 +8,7 @@ import { startProjectServer } from '../ineedbetterui/ineedbetterui.mjs';
 
 const script = fileURLToPath(import.meta.url);
 if (process.argv[2] === '--serve') {
-  await startProjectServer();
+  await startProjectServer({ tutorial: true });
 } else {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'ineedbetterui-tutorial-'));
   fs.writeFileSync(path.join(folder, 'tutorial.private.json'), JSON.stringify({ purpose: 'tutorial', createdAt: new Date().toISOString() }));

@@ -580,3 +580,7 @@ Tests use temporary folders and never touch the real home folder or global npm. 
 | Broadcast | Only the access token, over plain HTTP; open connections drop when switching; the first IPv4 may be a VPN or virtual adapter; copying the address fails over plain `http` |
 | Moving folders | Protected only on Windows |
 | npm | Where install scripts do not run, run `ineedbetterui install`; pnpm and Bun unchecked; only Node 24 and Windows fully checked |
+
+### Tutorial opening
+
+The independent tutorial launcher enables one exception to question/reply ordering: a registered agent may record a `report` as the first entry of an empty tutorial transcript. It announces the tutorial in the user's preferred language and gives the first exercise. It does not create a user question. Later tutorial replies and all ordinary project replies still require an open question.
