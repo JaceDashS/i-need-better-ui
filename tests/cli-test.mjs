@@ -47,7 +47,7 @@ try {
   fs.rmSync(probe, { force: true });
   let packed = [];
   try { packed = JSON.parse(dryRun.out.slice(dryRun.out.indexOf('['))) [0].files.map(file => file.path.replace(/\\/g, '/')); } catch {}
-  const required = ['package.json', 'LICENSE', 'bin/ineedbetterui.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/SKILL.md', 'plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/references/reference.md', 'plugins/ineedbetterui/skills/ineedbetterui/references/broadcast.md', 'plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.html', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.css', 'plugins/ineedbetterui/skills/ineedbetterui/ui/markdown.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/entries.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/settings.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/layout.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/transcript.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.js'];
+  const required = ['plugins/ineedbetterui/skills/ineedbetterui-tutorial/SKILL.md', 'package.json', 'LICENSE', 'bin/ineedbetterui.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/SKILL.md', 'plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/references/reference.md', 'plugins/ineedbetterui/skills/ineedbetterui/references/broadcast.md', 'plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.html', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.css', 'plugins/ineedbetterui/skills/ineedbetterui/ui/markdown.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/entries.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/settings.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/layout.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/transcript.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.js'];
   check('package includes bin, skill, server and reference', required.every(file => packed.includes(file)), packed);
   check('package excludes tests, tester, broadcast source and private files', !packed.some(file => /^(tests|tester|packages|scripts|dist|\.github)\/|\.private\./.test(file)), packed);
   check('npm package has no QR encoder', !packed.some(file => file.endsWith('/qr.mjs')), packed);
@@ -61,6 +61,8 @@ try {
   check('global install succeeds and creates the command', install.code === 0 && fs.existsSync(bin), install.out);
   check('postinstall registers the skill for Codex', fs.existsSync(path.join(codexSkill(dirs.home), 'SKILL.md')) && fs.existsSync(path.join(codexSkill(dirs.home), 'ineedbetterui.mjs')) && fs.existsSync(path.join(codexSkill(dirs.home), '.ineedbetterui-install.json')), install.out);
   check('postinstall registers the skill for Claude Code', fs.existsSync(path.join(claudeSkill(dirs.home), 'SKILL.md')) && fs.existsSync(path.join(claudeSkill(dirs.home), 'references', 'reference.md')), install.out);
+  const tutorialDirs = ['.agents', '.claude'].map(tool => path.join(dirs.home, tool, 'skills', 'ineedbetterui-tutorial'));
+  check('global install registers the tutorial for both tools with a resolvable product reference', tutorialDirs.every(dir => fs.existsSync(path.join(dir, 'SKILL.md')) && fs.existsSync(path.resolve(dir, '../ineedbetterui/SKILL.md'))), install.out);
   check('postinstall does not touch the Codex config', !fs.existsSync(path.join(dirs.codex, 'config.toml')));
 
   const versionOut = run(bin, ['--version']);
@@ -182,6 +184,7 @@ try {
   // ---------- uninstall ----------
   const remove = run(bin, ['uninstall']);
   check('uninstall removes both skill folders', !fs.existsSync(codexSkill(dirs.home)) && !fs.existsSync(claudeSkill(dirs.home)), remove.out);
+  check('uninstall removes tutorial skills', tutorialDirs.every(dir => !fs.existsSync(dir)), remove.out);
   check('uninstall keeps the project records', fs.existsSync(path.join(projectRecords, 'project.json')), remove.out);
   const npmRemove = run('npm', ['uninstall', '-g', '--prefix', dirs.prefix, 'ineedbetterui']);
   check('npm uninstall -g removes the command', npmRemove.code === 0 && !fs.existsSync(bin), npmRemove.out);

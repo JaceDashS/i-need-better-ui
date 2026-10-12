@@ -35,18 +35,26 @@ I Need Better UI (`ineedbetterui`) is a skill for **Codex** and **Claude Code**.
 npm install -g ineedbetterui
 ```
 
-A global install registers the skill for both agents and prints a banner with the link to this manual:
+A global install registers the recording and tutorial skills for both agents and prints a banner with the link to this manual:
 
 | Agent | Skill folder |
 |---|---|
 | Codex | `~/.agents/skills/ineedbetterui/` |
 | Claude Code | `~/.claude/skills/ineedbetterui/` |
+| Codex tutorial | `~/.agents/skills/ineedbetterui-tutorial/` |
+| Claude Code tutorial | `~/.claude/skills/ineedbetterui-tutorial/` |
 
 If your package manager skips install scripts (for example `--ignore-scripts`, pnpm or Bun), run this once:
 
 ```bash
 ineedbetterui install
 ```
+
+### Learn with your AI
+
+After installing, open your project in your AI tool and send `$ineedbetterui-tutorial` in Codex or `/ineedbetterui-tutorial` in Claude Code. You can add "Teach me how to use this." The tutorial gives one exercise at a time and waits for your reply before continuing: open the page, see a recorded exchange, read the sidebar, follow an outline, pin and edit an answer, and try settings. Tell it what went wrong for help, or ask to skip or pause.
+
+Repository development: `node scripts/install-ineedbetterui-dev.mjs` refreshes the development skill and the tutorial copies from local source. Start a new session to load them.
 
 ## Start recording
 

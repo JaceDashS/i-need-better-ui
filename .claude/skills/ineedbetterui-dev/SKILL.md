@@ -43,3 +43,7 @@ Restarting keeps `node_modules/.ineedbetterui/`.
 ## Maintaining this skill
 
 The canonical source is `.agents/skills/ineedbetterui-dev/`, which Codex discovers and `package.json` excludes from the npm package. Claude Code reads a copy at `.claude/skills/ineedbetterui-dev/`. Edit only the canonical source, then run `node scripts/install-ineedbetterui-dev.mjs` to refresh the copy; edits made to the copy are overwritten.
+
+## Tutorial development
+
+The packaged tutorial lives in `plugins/ineedbetterui/skills/ineedbetterui-tutorial/`. After changing it, run `node scripts/install-ineedbetterui-dev.mjs` to refresh its repository-local copies for Codex and Claude Code, then reread the canonical tutorial. The same script refreshes the development skill. Invoke `$ineedbetterui-tutorial` or `/ineedbetterui-tutorial` in a new session to try the updated lesson. While this development workflow is active, tutorial commands use `node bin/ineedbetterui.mjs` from this checkout.

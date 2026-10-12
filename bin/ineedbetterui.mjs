@@ -20,10 +20,10 @@ const serverPath = path.join(skillSource, `${APP_NAME}.mjs`);
 
 function skillTargets() {
   const home = os.homedir();
-  return [
-    { tool: 'Codex', dir: path.join(home, '.agents', 'skills', APP_NAME), usage: `$${APP_NAME}` },
-    { tool: 'Claude Code', dir: path.join(home, '.claude', 'skills', APP_NAME), usage: `/${APP_NAME}` }
-  ];
+  return [APP_NAME, `${APP_NAME}-tutorial`].flatMap(name => [
+    { tool: 'Codex', dir: path.join(home, '.agents', 'skills', name), usage: `$${name}`, source: path.join(packageRoot, 'plugins', APP_NAME, 'skills', name) },
+    { tool: 'Claude Code', dir: path.join(home, '.claude', 'skills', name), usage: `/${name}`, source: path.join(packageRoot, 'plugins', APP_NAME, 'skills', name) }
+  ]);
 }
 
 function isOurInstall(dir) {
@@ -37,8 +37,8 @@ function installSkill(target) {
   fs.rmSync(target.dir, { recursive: true, force: true });
   fs.mkdirSync(path.dirname(target.dir), { recursive: true });
   // Private notes (*.private.*) stay in the repository and never reach agents.
-  fs.cpSync(skillSource, target.dir, { recursive: true, filter: source => !/\.private\./.test(path.basename(source)) });
-  const marker = { app: APP_NAME, version: packageJson.version, source: skillSource, installedAt: new Date().toISOString() };
+  fs.cpSync(target.source, target.dir, { recursive: true, filter: source => !/\.private\./.test(path.basename(source)) });
+  const marker = { app: APP_NAME, version: packageJson.version, source: target.source, installedAt: new Date().toISOString() };
   fs.writeFileSync(path.join(target.dir, INSTALL_MARKER), `${JSON.stringify(marker, null, 2)}\n`, 'utf8');
   return `installed ${target.dir} (use ${target.usage})`;
 }
@@ -113,7 +113,8 @@ function banner(useDevice = false) {
   const words = [
     `${APP_NAME} ${packageJson.version} is installed.`,
     `Manual  ->  ${packageJson.homepage}`,
-    `Skill   ->  Codex "$${APP_NAME}", Claude Code "/${APP_NAME}"`
+    `Skill   ->  Codex "$${APP_NAME}", Claude Code "/${APP_NAME}"`,
+    `Tutorial -> Ask your AI to teach you: "$${APP_NAME}-tutorial" or "/${APP_NAME}-tutorial"`
   ];
   // Colour only where the banner lands on a terminal.
   const out = terminalWriter(useDevice);

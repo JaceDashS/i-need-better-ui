@@ -121,3 +121,8 @@
 - Definition: A full-width row drawn when one to three non-blank lines sit between two rows of the same table, so the table continues instead of breaking into raw pipes.
 - Code: `tableNoteGap`, `tr.table-note`
 - Notes: A safety net only; agents put remarks in a cell, a note column, or under the table. A blank line, a code fence, a heading, a row of another width or a new table header still ends the table.
+
+## Tutorial
+- Definition: An interactive sequence of page exercises that advances only after the user confirms completion or asks to skip.
+- Code: `ineedbetterui-tutorial`, `scripts/install-ineedbetterui-dev.mjs`
+- Notes: Distributed with the recording skill; distinct from the repository-only development skill.

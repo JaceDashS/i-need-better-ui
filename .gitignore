@@ -5,3 +5,6 @@ tester/codex-project/
 tester/*.log
 node_modules/
 dist/
+
+.agents/skills/ineedbetterui-tutorial/
+.claude/skills/ineedbetterui-tutorial/
