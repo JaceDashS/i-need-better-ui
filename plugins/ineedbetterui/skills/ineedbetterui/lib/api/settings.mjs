@@ -1,8 +1,4 @@
 export async function handleSettingsRoutes(req, res, url, context) {
-  if (req.method === 'POST' && url.pathname === '/api/broadcast') {
-    context.errorResponse(res, 400, 'Broadcast is a setting now: PATCH /api/settings {"broadcast": true|false}, from the page on this computer.');
-    return true;
-  }
   if (req.method !== 'PATCH' || url.pathname !== '/api/settings') return false;
 
   try {
@@ -24,29 +20,16 @@ export async function handleSettingsRoutes(req, res, url, context) {
       if (!Number.isInteger(body[key]) || body[key] < 0) throw new Error(`${key} must be an integer of 0 or more.`);
       event.messageBatchSize = body[key];
     }
-    if (has('broadcast')) {
-      if (typeof body.broadcast !== 'boolean') throw new Error('broadcast must be true or false.');
-      if (!context.isLoopbackRequest(req)) throw new Error('Broadcast can only be switched from the page on this computer.');
+    const allowed = new Set(['questionMode', 'maxResponseChars', 'messageBatchSize', 'maxMessages', 'maxUnseenEvents', 'knownHead', ...(context.settingsFeature?.fields || [])]);
+    for (const key of Object.keys(body)) {
+      if (!allowed.has(key)) throw new Error(`Setting ${key} is unavailable in this server mode.`);
     }
-    const switchBroadcast = has('broadcast') && body.broadcast !== context.state().broadcastMode;
-    if (Object.keys(event).length === 2 && !has('broadcast')) throw new Error('No setting was given.');
+    const plan = context.settingsFeature?.validate(body, req, context);
+    if (Object.keys(event).length === 2 && !plan) throw new Error('No setting was given.');
     let ownHash = null;
     if (Object.keys(event).length > 2) ownHash = context.appendEvent(event);
-    if (switchBroadcast) {
-      context.setBroadcastMode(body.broadcast);
-      context.updateBroadcastInfo();
-      const { broadcastMode, broadcastInfo, serverPort } = context.state();
-      context.appendEvent({
-        t: 'broadcast',
-        time: context.nowIso(),
-        enabled: broadcastMode,
-        url: broadcastInfo ? broadcastInfo.url : null,
-        port: serverPort,
-        source: res.fromPage ? 'user' : 'agent'
-      });
-      res.on('finish', () => setTimeout(() => { void context.applyBroadcast(context.state().broadcastMode); }, 50));
-    }
-    context.writeResponse(res, 200, { written: Boolean(ownHash) || switchBroadcast }, body.knownHead, ownHash);
+    const changed = plan ? context.settingsFeature.commit(plan, res, context) : false;
+    context.writeResponse(res, 200, { written: Boolean(ownHash) || changed }, body.knownHead, ownHash);
   } catch (error) {
     context.errorResponse(res, 400, error.message);
   }

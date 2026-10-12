@@ -1,6 +1,6 @@
 {
   "name": "ineedbetterui",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Record conversations with AI coding agents (Codex, Claude Code) and read them in a browser UI with an outline, pins and notes.",
   "keywords": [
     "codex",
@@ -22,12 +22,18 @@
   "bin": {
     "ineedbetterui": "bin/ineedbetterui.mjs"
   },
+  "broadcastSource": {
+    "release": "https://github.com/JaceDashS/ineedbetterui/releases/tag/v0.4.0",
+    "manifest": "https://github.com/JaceDashS/ineedbetterui/releases/download/v0.4.0/broadcast-release.json",
+    "archive": "https://github.com/JaceDashS/ineedbetterui/releases/download/v0.4.0/ineedbetterui-broadcast-0.4.0.tar.gz"
+  },
   "files": [
     "bin/",
     "plugins/ineedbetterui/skills/",
     "!**/*.private.*"
   ],
   "scripts": {
+    "build:broadcast": "node scripts/build-broadcast.mjs",
     "postinstall": "node bin/ineedbetterui.mjs postinstall",
     "prepublishOnly": "node tests/run-all.mjs",
     "test": "node tests/run-all.mjs"

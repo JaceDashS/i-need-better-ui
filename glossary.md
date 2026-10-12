@@ -1,5 +1,15 @@
 # Glossary
 
+## Local mode
+- Definition: The npm-distributed server mode that binds only to loopback and includes no LAN transport, access-token implementation, QR encoder, or broadcast controls.
+- Code: `startProjectServer`, `createServerRuntime`
+- Notes: Retains legacy broadcast metadata when replaying an existing transcript.
+
+## Broadcast source package
+- Definition: Separately downloaded source from the same repository, used only after an explicit request to share the page on the LAN.
+- Code: `packages/broadcast`, `startBroadcastServer`, `createBroadcastFeature`
+- Notes: Excluded from npm distribution. Uses a matching installed core without overwriting it; both modes share project records.
+
 ## Transcript
 - Definition: The conversation entries stored for one project folder.
 - Code: `transcript.jsonl`

@@ -19,7 +19,7 @@ const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'inbu-c
 const dirs = Object.fromEntries(['home', 'home2', 'home3', 'codex', 'prefix', 'project', 'project2'].map(name => [name, path.join(tmp, name)]));
 for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true });
 
-const baseEnv = { ...process.env, USERPROFILE: dirs.home, HOME: dirs.home, CODEX_HOME: dirs.codex };
+const baseEnv = { ...process.env, USERPROFILE: dirs.home, HOME: dirs.home, CODEX_HOME: dirs.codex, npm_config_cache: path.join(tmp, 'npm-cache') };
 // A token from the shell running the tests would make every "no token" case pass as an agent.
 delete baseEnv.INEEDBETTERUI_TOKEN;
 const quote = value => (/[\s"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
@@ -47,9 +47,10 @@ try {
   fs.rmSync(probe, { force: true });
   let packed = [];
   try { packed = JSON.parse(dryRun.out.slice(dryRun.out.indexOf('['))) [0].files.map(file => file.path.replace(/\\/g, '/')); } catch {}
-  const required = ['package.json', 'LICENSE', 'bin/ineedbetterui.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/SKILL.md', 'plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/references/reference.md', 'plugins/ineedbetterui/skills/ineedbetterui/lib/qr.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.html', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.css', 'plugins/ineedbetterui/skills/ineedbetterui/ui/markdown.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/entries.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/settings.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/layout.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/transcript.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.js'];
+  const required = ['package.json', 'LICENSE', 'bin/ineedbetterui.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/SKILL.md', 'plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/references/reference.md', 'plugins/ineedbetterui/skills/ineedbetterui/references/broadcast.md', 'plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.html', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.css', 'plugins/ineedbetterui/skills/ineedbetterui/ui/markdown.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/entries.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/settings.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/layout.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/transcript.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.js'];
   check('package includes bin, skill, server and reference', required.every(file => packed.includes(file)), packed);
-  check('package excludes tests, tester and private files', !packed.some(file => /^(tests|tester)\/|\.private\./.test(file)), packed);
+  check('package excludes tests, tester, broadcast source and private files', !packed.some(file => /^(tests|tester|packages|scripts|dist|\.github)\/|\.private\./.test(file)), packed);
+  check('npm package has no QR encoder', !packed.some(file => file.endsWith('/qr.mjs')), packed);
 
   const pack = run('npm', ['pack', '--pack-destination', tmp, '--silent'], { cwd: repo });
   const tgz = path.join(tmp, pack.out.trim().split(/\r?\n/).pop());
@@ -64,6 +65,9 @@ try {
 
   const versionOut = run(bin, ['--version']);
   check('ineedbetterui --version prints the package version', versionOut.out.trim() === version, versionOut.out);
+
+  const unavailable = run(bin, ['--broadcast'], { cwd: dirs.project });
+  check('npm CLI refuses broadcast and points to its procedure', unavailable.code === 1 && unavailable.out.includes('references/broadcast.md'), unavailable.out);
 
   // ---------- a folder we did not create is never overwritten ----------
   const foreign = claudeSkill(dirs.home2);

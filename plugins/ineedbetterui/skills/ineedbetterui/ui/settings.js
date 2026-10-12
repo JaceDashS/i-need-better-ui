@@ -1,17 +1,14 @@
 const ineedbetteruiSettings = (() => {
   'use strict';
 
-  function create({ document, storage, fontSizeKey, fontSizes, labels, read, write, applyFontSize, fetchJson, getState, setState, render, captureView, restoreView, showError }) {
+  function create({ document, storage, fontSizeKey, fontSizes, labels, read, write, applyFontSize, fetchJson, getState, setState, render, captureView, restoreView, showError, feature = {} }) {
     let busy = false;
     const dirty = new Set();
 
     function updateDraftUi() {
       const questionMode = document.getElementById('question-mode');
       document.getElementById('question-mode-hint').textContent = questionMode.checked ? labels().questionHintCleaned : labels().questionHintRaw;
-      const broadcastToggle = document.getElementById('broadcast-toggle');
-      document.getElementById('broadcast-hint').textContent = busy
-        ? labels().applying
-        : (broadcastToggle.checked ? labels().broadcastHintOn : labels().broadcastHintOff);
+      feature.updateDraftUi?.(busy);
       document.getElementById('settings-apply').disabled = busy || dirty.size === 0;
       document.getElementById('settings-save').disabled = busy;
       document.getElementById('settings-cancel').disabled = busy;
@@ -28,7 +25,7 @@ const ineedbetteruiSettings = (() => {
       });
       set('maxResponseChars', () => { document.getElementById('max-response-chars').value = String(state.maxResponseChars ?? 3000); });
       set('messageBatchSize', () => { document.getElementById('message-count').value = String(state.messageBatchSize ?? state.maxMessages ?? 20); });
-      set('broadcast', () => { document.getElementById('broadcast-toggle').checked = Boolean(state.broadcast && state.broadcast.enabled); });
+      feature.syncForm?.(state, set);
       updateDraftUi();
     }
 
@@ -76,7 +73,7 @@ const ineedbetteruiSettings = (() => {
       if (dirty.has('questionMode')) patch.questionMode = document.getElementById('question-mode').checked ? 'cleaned' : 'raw';
       if (dirty.has('maxResponseChars')) patch.maxResponseChars = maxResponseChars;
       if (dirty.has('messageBatchSize')) patch.messageBatchSize = messageBatchSize;
-      if (dirty.has('broadcast')) patch.broadcast = document.getElementById('broadcast-toggle').checked;
+      feature.patch?.(dirty, patch);
       const viewPosition = dirty.has('questionMode') ? captureView() : null;
       busy = true; render();
       try {

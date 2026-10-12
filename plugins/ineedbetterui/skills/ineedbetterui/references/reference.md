@@ -51,16 +51,15 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `…/ineedbetterui.mjs` | Server: record storage, API, server lifecycle |
 | `…/lib/paths.mjs` | Session ID and records folder rules, shared by the server and `bin` |
 | `…/lib/names.mjs` | The animal list and the naming rule for agents |
-| `…/lib/qr.mjs` | QR encoder for the broadcast address |
 | `.../lib/transcript.mjs` | Transcript replay, current state and hash-chain reconstruction |
 | `.../lib/sync.mjs` | Agent synchronization results, next hints and public entry views |
 | `.../lib/outline.mjs` | Outline validation, editing and derived status calculation |
 | `.../lib/checks.mjs` | Reply limits and exact text-patch validation |
 | `.../lib/project-info.mjs` | Atomic project.json updates, open.html and legacy server files |
-| `.../lib/server-runtime.mjs` | Port selection, start locking, server reuse and broadcast rebinding |
+| `.../lib/server-runtime.mjs` | Port selection, start locking, server reuse and caller-supplied transport hooks |
 | `.../lib/agents.mjs` | Persistent agent registration, identity and expiry |
 | `.../lib/api/read.mjs` | Read-only API routes for health, state, sync, registered agents and entry lists |
-| `.../lib/api/settings.mjs` | Settings and broadcast-switch API routes |
+| `.../lib/api/settings.mjs` | Local settings with optional caller-supplied setting hooks |
 | `.../lib/api/outline.mjs` | Outline API routes |
 | `.../lib/api/mutations.mjs` | Entry, progress, pin and reset API routes |
 | `.../lib/api/files.mjs` | Attached files: the upload that copies one into the records folder, and its download |
@@ -68,6 +67,9 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `…/ui/page.html`, `page.css`, `markdown.js`, `diagrams.js`, `entries.js`, `settings.js`, `layout.js`, `transcript.js`, `page.js` | Page shell, styles, Markdown renderer, Mermaid diagrams, entry renderer, settings, layout and transcript-data controllers, and client script, joined into one HTML at server start |
 | `…/SKILL.md` | Instructions the agent follows |
 | `…/references/reference.md` | This document |
+| `…/references/broadcast.md` | Explicit-request procedure for downloading and running the matching GitHub broadcast source |
+| `packages/broadcast/` | Separate source package: LAN runtime, QR encoder and broadcast UI; excluded from npm |
+| `scripts/build-broadcast.mjs` | Builds the versioned GitHub source archive and checksum manifest; excluded from npm |
 | `README.md` | npm page |
 | `tests/` | Automated tests ([10](#10-tests)) |
 | `tester/restart-ineedbetterui.ps1`, `tester/start-codex-test.ps1` | Manual test helpers ([10](#10-tests)) |
@@ -96,24 +98,23 @@ Run from the project folder (the working directory is the project that gets reco
 
 ~~~bash
 node <skill folder>/ineedbetterui.mjs               # this computer only (default)
-node <skill folder>/ineedbetterui.mjs --broadcast   # also reachable on the LAN
-ineedbetterui [--broadcast]                         # the same, when installed with npm
+ineedbetterui                                    # the same local mode, when installed with npm
 ~~~
 
 ### 3.1 Options and output
 
-- `--broadcast` starts bound to `0.0.0.0`; otherwise the server binds to `127.0.0.1` and broadcast can be switched on in the page ([8](#8-broadcast)). `--no-broadcast` and unknown arguments are ignored. The port is automatic.
+- The npm and installed-skill entrypoints always bind to `127.0.0.1`. `--broadcast` is refused with the download-procedure reference. `--no-broadcast` remains an ignored legacy flag; the port is automatic. The separate source entrypoint accepts `--core <npm package directory>` and `--broadcast` ([8](#8-broadcast)).
 
 | Case | Output |
 |---|---|
 | New server | `ineedbetterui listening on http://127.0.0.1:PORT/`, then `records <transcript path>` |
-| Started with `--broadcast` | Also `broadcast access on http://LAN-IP:PORT/` |
+| Separate source started with `--broadcast` | Also `broadcast access on http://LAN-IP:PORT/?t=<token>` |
 | Already running | `ineedbetterui already running on http://127.0.0.1:PORT/` (exit code 0) |
 | Error | One line with the message (exit code 1) |
 
 ### 3.2 Resuming a session
 
-Running again in the same folder reuses that project's server.
+Running again in the same folder reuses that project's server in the same mode. A start in another mode is refused until the current server is stopped; records are kept.
 
 - **Session ID**: the first 12 hex digits of the SHA-256 of the project folder's real path (lower-cased on Windows).
 - **Startup**: a start takes `start.lock` (created only if absent, which is exclusive on every platform), so starts of one project go one at a time and each sees what the one before recorded. Holding it, the start asks `GET /api/health` (600 ms timeout) on the port in `project.json`'s `server` entry (and on the ports of older `server-<port>.html` files); if this project's server answers, it prints `already running` with that port. Otherwise it binds, in order, that recorded port, the project port (`40000 + session ID % 20000`) and any free port; a taken port is asked once whether it is this project's server. The winner writes `project.json`'s `server` entry and `open.html`, removes older info files, and lets go of the lock. A lock older than 10 seconds, left by a start that died, is ignored.
@@ -170,7 +171,7 @@ An agent that loses its context — compaction, a resumed session, a crash — k
 ineedbetterui status
 ```
 
-It prints one JSON object: `server` (running, address, PID, broadcast), `agents` (each registered agent with its **token**, model, `questions`, the number it has recorded since the last reset, and whether it is `answering`), `answering`, `outline`, `pin`, `entryCount`, the last `messageBatchSize` entries (all current entries when it is `0`), and `next`, which says what to do from here.
+It prints one JSON object: `server` (running, address, PID, mode, broadcast), `agents` (each registered agent with its **token**, model, `questions`, the number it has recorded since the last reset, and whether it is `answering`), `answering`, `outline`, `pin`, `entryCount`, the last `messageBatchSize` entries (all current entries when it is `0`), and `next`, which says what to do from here.
 
 - It needs no token and never writes. With no server running it says so and tells the agent to start one.
 - It is for an agent whose own conversation registered before. A new conversation is a new agent and registers, even when `status` lists others: taking a listed name would record two conversations as one writer.
@@ -242,7 +243,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 
 **Errors**: `{"ok":false,"error":"...","written":false}` with `400` (validation, bad JSON, too large, unknown target, over the character limit, an edit that cannot apply), `403` (a Host, token or cross-origin refusal), `404` (unknown path) or `409` (a question while another agent is answering, [6.4](#64-answers-and-the-pinned-document)).
 
-**Successful writes** return `ok`, `written` (whether a line or switch was stored), `state`, `outlineVersion` (only while there is an outline), `sync` ([5.3](#53-the-sync-object)), `next` (a one-line hint for the agent) and, for entry APIs, `entry`. Recording a question also returns `brief` ([5.7](#57-post-apientries)). For agents `state` is `GET /api/state` without `outline` and the broadcast QR code, since it comes back with every write; requests from the page (`X-Ineedbetterui-UI: 1`) get the full state. Error responses carry the same `state` and `outlineVersion`.
+**Successful writes** return `ok`, `written` (whether a line or switch was stored), `state`, `outlineVersion` (only while there is an outline), `sync` ([5.3](#53-the-sync-object)), `next` (a one-line hint for the agent) and, for entry APIs, `entry`. Recording a question also returns `brief` ([5.7](#57-post-apientries)). For agents `state` is `GET /api/state` without `outline` and the broadcast QR code, since it comes back with every write; requests from the page (`X-Ineedbetterui-UI: 1`) get the full state. Authenticated API error responses carry the same `state` and `outlineVersion`. Transport refusals (Host, Origin, content type or LAN token) return only `ok`, `error` and `written`, without transcript state or shared URLs.
 
 `next` says, as needed: read `sync.unseen` (the conversation so far for a new agent, or events missed); send `sync.head` as `knownHead`; `unseen` was truncated; after a question, where to send the reply (`POST /api/pin/edit` when Add reply is on), the character limit, and that `POST /api/progress` is there for saying what it is doing meanwhile; while an answer is open, that the reply closes it; otherwise, to record the user's next message first; while outline steps remain, which step is active and that it moves to `done` before the next one starts, or that the next step must be made `active` when none is.
 
@@ -252,7 +253,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 |---|---|---|---|
 | `GET` | `/` | The page (fixed file, no data) | `200` |
 | `GET` | `/api/events` | Server-Sent Events: `data: {"head":"...","state":N}` on connect and after every write (`state` counts state switches, which do not move the head), a keep-alive comment every 25 s, `retry: 2000` | `200`, stays open |
-| `GET` | `/api/health` | `{ok, app, sessionId, pid, port, broadcast}` | `200` |
+| `GET` | `/api/health` | `{ok, app, sessionId, pid, port, mode, broadcast}` | `200` |
 | `GET` | `/api/state` | Current state summary | `200` |
 | `GET` | `/api/sync` | Events after a head | `200` |
 | `GET` | `/api/entries` | Entry list | `200` |
@@ -260,7 +261,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `POST` | `/api/entries` | Add an entry | `201`; `200` for a duplicate `clientRef` |
 | `POST` | `/api/pin/edit` | Edit the pinned document with `old`/`new`; recorded as a new reply | `201` |
 | `POST` | `/api/entries/:id/notes`, `/api/entries/:id/revisions` | Always refused: recorded replies are not edited | `400` |
-| `PATCH` | `/api/settings` | Question mode, character limit, message count, broadcast | `200` |
+| `PATCH` | `/api/settings` | Question mode, character limit, message count; broadcast only in the separate source | `200` |
 | `GET` | `/api/messages` | An older message batch selected by a head-hash cursor | `200`, `400`, `409` |
 | `GET` | `/api/agents` | Who is registered, how far each one got, and who is answering | `200` |
 | `POST` | `/api/agents` | Register and get a name and a token | `201` |
@@ -276,7 +277,6 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `POST` | `/api/pin` | Set or clear the pin | `200` |
 | `POST` | `/api/pin/reply` | Turn Add reply on or off for the pinned entry (the page's switch) | `200` |
 | `POST` | `/api/reply-target` | Renamed: refused with a pointer to `/api/pin/reply` | `400` |
-| `POST` | `/api/broadcast` | Moved into settings: refused with a pointer to `PATCH /api/settings` | `400` |
 | `POST` | `/api/answer/cancel` | End the open answer without a reply. The page on this computer only. The older `/api/turn/cancel` answers `400` with the new path | `200`, `400`, `409` |
 | `POST` | `/api/reset` | Reset, from the page's Reset button only (`{"confirm":true}`) | `200` |
 
@@ -364,7 +364,7 @@ Everything else stays in `state`. `next` repeats the essentials in words (Add re
 |---|---|
 | `POST /api/pin/edit` | `{old, new, heading?}`, or `{edits: [{old, new}, ...], heading?}` for several places, while Add reply is on, and while answering: this edit is the reply, so it closes the answer. Each `old` (non-empty) must occur exactly once in the pinned document as it was before the request and is replaced by its `new` (may be empty to delete); two `old`s may not overlap, and sending `old`/`new` together with `edits` is refused. One bad edit refuses the whole request. A `body` is refused: send only what changes. The `new` texts together are checked against the character limit. The whole resulting document is recorded as a new reply with `revises` and `patch` (one change) or `patches` (several); the pin moves to it and Add reply turns off; the earlier version is unchanged |
 | `POST /api/entries/:id/notes`, `POST /api/entries/:id/revisions` | Refused with a message: to correct a reply, say so in a new reply; to work on it as a document, pin it and use Add reply |
-| `PATCH /api/settings` | Any of `questionMode` (`cleaned`/`raw`), `maxResponseChars`, `messageBatchSize` (integer ≥ 0), and `broadcast` (boolean, this computer only, [8](#8-broadcast)). `maxMessages` and `maxUnseenEvents` are accepted as legacy aliases and normalized to `messageBatchSize`. The state response also includes `maxMessages` as a legacy alias. Every field is checked first, so a request applies whole or not at all. The first three are kept across restarts; `broadcast` is not |
+| `PATCH /api/settings` | Any of `questionMode` (`cleaned`/`raw`), `maxResponseChars`, `messageBatchSize` (integer ≥ 0), and, only in the separate source, `broadcast` (boolean, this computer only, [8](#8-broadcast)). `maxMessages` and `maxUnseenEvents` are accepted as legacy aliases and normalized to `messageBatchSize`. The state response also includes `maxMessages` as a legacy alias. Every field is checked first, so a request applies whole or not at all. Unknown settings and broadcast settings in local mode are refused. The first three are kept across restarts; `broadcast` is not |
 | `POST /api/agents` | `{model}`, the model the agent runs as, or nothing. Returns `{agent, token}`. Needs no identity of its own |
 | `POST /api/answer/cancel` | Nothing. Refused unless the page on this computer sends it, and with `409` when no question is waiting. It appends a `cancel` event that closes the answer, marks the question `cancelled` and leaves the transcript otherwise untouched |
 | `POST /api/progress` | `{text}`, 1 to 200 characters, in the language of the conversation. It starts the answer's ten minutes again ([6.4](#64-answers-and-the-pinned-document)). Refused with `409` when no question is waiting. It writes nothing (`written` is `false`), replaces whatever was there, and is cleared by any entry, so a stopped answer leaves no stale line behind. It lives in memory only, so a restarted server has none |
@@ -477,7 +477,7 @@ An agent points the user at a file in the project — the line it changed, the c
 ## 7. Page
 
 - **Layout**: a sidebar (a pin button reading `Hide pinned`/`Show pinned`, lit while the pinned reply is showing and the icon alone once the sidebar is collapsed; kind legend; outline with a clear button, reduced to its numbers when the sidebar is collapsed, still carrying the colour, weight and line through that show where the work is; and at the bottom the theme and settings buttons) and the conversation, oldest at the top, questions on the right, replies on the left. The pinned reply sits at the top, across the full width rather than to one side, and carries the same pin button as its entry does, so it can be unpinned where it is read. It is as tall as it needs to be and scrolls inside that; its divider drags (or takes arrow keys) to any height between a glimpse and the smaller of the whole message and 90% of the window, kept in this browser.
-- **Settings panel** (gear, hidden with the collapsed sidebar): opens as a dialog in the middle of the page, closed by the background, `Esc` or the gear. Applying settings or resetting waits for the server: the controls are disabled and say `Applying…` or `Resetting…` until it answers, and the QR code appears only once broadcast is on. Changes to its regular controls are staged: `Cancel` discards them and closes, `Apply` saves them and keeps the panel open, and `Save` saves them and closes. It holds: `Use AI-cleaned questions`, `Text size` (Small 13px, Medium 15px, Large 17px, Extra large 19px; conversation text only, kept in this browser), `Max response chars`, `Messages per batch`, `Broadcast access` with QR code, address and copy button, and `Reset conversation` (asks for confirmation; disabled while an answer is open and on other computers).
+- **Settings panel** (gear, hidden with the collapsed sidebar): opens as a dialog in the middle of the page, closed by the background, `Esc` or the gear. Applying settings or resetting waits for the server: the controls are disabled and say `Applying…` or `Resetting…` until it answers, and the separate source adds its own broadcast controls and QR code. Changes to its regular controls are staged: `Cancel` discards them and closes, `Apply` saves them and keeps the panel open, and `Save` saves them and closes. It holds: `Use AI-cleaned questions`, `Text size` (Small 13px, Medium 15px, Large 17px, Extra large 19px; conversation text only, kept in this browser), `Max response chars`, `Messages per batch`, `Reset conversation` (asks for confirmation; disabled while an answer is open and on other computers).
 - **Loading**: the first refresh fetches the state and the latest 50 entries (`last=50`). Scrolling near the top loads the 50 before the oldest loaded entry (`before=<id>`) and keeps the entry on screen in place; while the list is too short to scroll, older pages keep loading.
 - **Updates**: the page listens on `/api/events`; a pushed head different from the one it has applied triggers a refresh, and it also refreshes every 30 s as a safety net, never overlapping. A refresh reads `/api/state`, asks `/api/sync?knownHead=<applied head>&limit=0` what is new, appends new entries (`after=<last id>`), refetches only entries touched by a note or revision, and reloads the latest page after a reset or an unknown head. The page's own writes do not advance the applied head.
 - **Pinned reply**: loaded on its own (`/api/entries/:id`, and `?replyTo=` for threads in older records), since it may be outside the loaded window; reloaded when the pin changes or something touches it. A new version of the pinned document shows in the conversation as its change only (removed and added text).
@@ -498,11 +498,11 @@ A fenced block tagged `mermaid` is drawn as a diagram, in replies and in the pin
 
 ## 8. Broadcast
 
-Broadcast lets other devices on the network open and use the page. It is off by default and switched in the settings panel, or on from the start with `--broadcast`.
+The npm package provides local mode only and contains no broadcast transport or controls. Only after an explicit request, follow [references/broadcast.md](broadcast.md) to fetch the version-matched GitHub source and run its entrypoint. No download happens during npm installation or ordinary startup. The following behavior belongs to `packages/broadcast/`, not the npm implementation.
 
 - It is the `broadcast` field of `PATCH /api/settings`, accepted only from this computer. Unlike the other settings it is not kept: a restarted server is local again unless started with `--broadcast`, so a transcript is never exposed by a restart the user did not notice. The server rebinds (`127.0.0.1` ↔ `0.0.0.0`) on the same port without restarting, after sending the response; open connections drop and reconnect. The switch is stored as a `broadcast` state switch (not a chain event); a failed rebind restores the previous state and records `error`.
 - The address uses the first non-internal IPv4 that does not start with `169.254.`, else `127.0.0.1`, and carries the access token: `http://IP:PORT/?t=<token>`. The settings panel shows it, while broadcast is on, as a QR code (version 4-L, URL up to 78 bytes), the address, and a copy button.
-- **Access token**: 16 characters, made when the server starts and never stored. This computer never needs it; any other device does, and gets it by opening the QR code or the shared address. The page keeps it in that browser (`agent-token:`) and removes it from the address bar, so a later visit to the plain address still works. Restarting the server makes a new token, which ends every link already shared.
+- **Access token**: 16 characters from 12 cryptographically random bytes, made when the server starts and never stored. This computer never needs it; any other device does, and gets it by opening the QR code or the shared address. The page keeps it in that browser (`agent-token:`) and removes it from the address bar, so a later visit to the plain address still works. Restarting the server makes a new token, which ends every link already shared.
 - The access token is the only check, and there is no encryption (plain HTTP): anyone on the network who gets the address or the QR code can read and change the transcript until the server restarts. The Windows firewall may ask about `node.exe`.
 
 ## 9. Agent integration
@@ -546,9 +546,10 @@ node tests/run-all.mjs
 
 | File | Covers |
 |---|---|
-| `tests/sync-test.mjs` | Storage and git exclusion, session resume, hash sync, restart, moving the folder, broadcast switching and its access token, page elements, four simultaneous starts (fresh, with an older info file, and with the project port held by another program) ending with one server, a stale `start.lock` |
+| `tests/sync-test.mjs` | Storage and git exclusion, session resume, hash sync, restart, moving the folder, local-only settings and page elements, four simultaneous starts (fresh, with an older info file, and with the project port held by another program) ending with one server, a stale `start.lock` |
 | `tests/render-test.mjs` | Highlighting, Markdown escaping, notes refused, paging past 1000 entries |
 | `tests/core-test.mjs` | Question mode, deduplication, answers and progress, agent names and who may answer, character limit, revisions refused, pin edits, outline, `next`, request checks, event stream, entry paging, the page without data, multi-agent sync, reset |
+| `tests/broadcast-test.mjs` | Source archive contents and checksum, externally extracted source against a packed core, version refusal, mode switching, access tokens, QR and broadcast UI |
 | `tests/cli-test.mjs` | Package contents, global install into a temporary prefix, skill registration, `stop`, `uninstall` |
 | `tests/docs-test.mjs` | This document names every endpoint, query option, event type, command, flag and skill file in the code |
 

@@ -1,9 +1,6 @@
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
-import os from 'node:os';
 import path from 'node:path';
-import { makeQrCode } from './qr.mjs';
 
 const HEALTH_TIMEOUT_MS = 600;
 const START_LOCK_STALE_MS = 10_000;
@@ -12,34 +9,13 @@ const START_LOCK_TRIES = 150;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export function createServerRuntime({
-  appName, sessionId, sessionDir, dataPath, initialBroadcastMode,
-  requestHandler, ensureSessionDir, nowIso, appendEvent, projectInfoStore
+  appName, sessionId, sessionDir, dataPath, network = {}, mode = 'local',
+  requestHandler, ensureSessionDir, nowIso, projectInfoStore
 }) {
   const { legacyInfoFiles, openPageHtml, openPagePath, readProjectInfo, removeFile, writeProjectInfo } = projectInfoStore;
-  let broadcastMode = initialBroadcastMode;
-  const accessToken = createHash('sha256').update(`${sessionId}:${process.pid}:${Date.now()}:${Math.random()}`).digest('base64url').slice(0, 16);
   let serverPort = null;
   let httpServer = null;
-  let broadcastInfo = null;
-
-  const state = () => ({ accessToken, broadcastInfo, broadcastMode, serverPort });
-  const setBroadcastMode = value => { broadcastMode = value; };
-
-  function broadcastHostAddress() {
-    const interfaces = os.networkInterfaces();
-    const addresses = Object.values(interfaces).flatMap(list => Array.isArray(list) ? list : []);
-    const address = addresses.find(info => {
-      const family = info && (info.family === 4 || info.family === 'IPv4');
-      return family && !info.internal && !String(info.address).startsWith('169.254.');
-    });
-    return address ? address.address : '127.0.0.1';
-  }
-
-  function accessUrl(port) {
-    return broadcastMode
-      ? `http://${broadcastHostAddress()}:${port}/?t=${accessToken}`
-      : `http://127.0.0.1:${port}/`;
-  }
+  const state = () => ({ serverPort });
 
   function checkHealth(port) {
     return new Promise(resolve => {
@@ -66,17 +42,7 @@ export function createServerRuntime({
     return address === '127.0.0.1' || address === '::1' || address === '::ffff:127.0.0.1';
   }
 
-  function updateBroadcastInfo() {
-    if (!broadcastMode || !serverPort) {
-      broadcastInfo = null;
-      return null;
-    }
-    const url = accessUrl(serverPort);
-    broadcastInfo = { enabled: true, url, port: serverPort, qr: makeQrCode(url) };
-    return broadcastInfo;
-  }
-
-  function rebindServer(on) {
+  function rebindServer(host) {
     return new Promise((resolve, reject) => {
       if (!httpServer || !serverPort) {
         reject(new Error('The server has not started yet.'));
@@ -91,26 +57,11 @@ export function createServerRuntime({
         const onListening = () => { httpServer.removeListener('error', onError); resolve(); };
         httpServer.once('error', onError);
         httpServer.once('listening', onListening);
-        httpServer.listen(serverPort, on ? '0.0.0.0' : '127.0.0.1');
+        httpServer.listen(serverPort, host);
       });
       httpServer.closeIdleConnections?.();
       httpServer.closeAllConnections?.();
     });
-  }
-
-  async function applyBroadcast(on) {
-    try {
-      await rebindServer(on);
-    } catch (error) {
-      broadcastMode = !on;
-      updateBroadcastInfo();
-      appendEvent({
-        t: 'broadcast', time: nowIso(), enabled: broadcastMode,
-        url: broadcastInfo ? broadcastInfo.url : null,
-        port: serverPort, error: error.message
-      });
-      try { await rebindServer(broadcastMode); } catch {}
-    }
   }
 
   function bindServer(candidate) {
@@ -120,7 +71,7 @@ export function createServerRuntime({
       const onError = error => { server.removeListener('listening', onListening); resolve({ server, error }); };
       server.once('listening', onListening);
       server.once('error', onError);
-      server.listen(candidate, broadcastMode ? '0.0.0.0' : '127.0.0.1');
+      server.listen(candidate, network.bindHost?.() || '127.0.0.1');
     });
   }
 
@@ -145,7 +96,10 @@ export function createServerRuntime({
 
   async function ourServerOn(port) {
     const health = await checkHealth(port);
-    return health?.sessionId === sessionId ? health : null;
+    if (health?.sessionId !== sessionId) return null;
+    const runningMode = health.mode || (health.broadcast ? 'broadcast' : 'local');
+    if (runningMode !== mode) throw new Error(`This project already has a ${runningMode} server. Stop it with "${appName} stop" before starting ${mode} mode; records are kept.`);
+    return health;
   }
 
   async function chooseServer() {
@@ -206,11 +160,8 @@ export function createServerRuntime({
     }
     console.log(`${appName} listening on http://127.0.0.1:${serverPort}/`);
     console.log(`records ${dataPath}`);
-    if (broadcastMode) {
-      updateBroadcastInfo();
-      console.log(`broadcast access on ${broadcastInfo.url}`);
-    }
+    network.onStarted?.(serverPort);
   }
 
-  return { applyBroadcast, broadcastHostAddress, isLoopbackRequest, setBroadcastMode, start, state, updateBroadcastInfo };
+  return { isLoopbackRequest, rebindServer, start, state };
 }

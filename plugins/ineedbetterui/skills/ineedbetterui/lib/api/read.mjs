@@ -7,7 +7,7 @@ export function handleReadRoutes(req, res, url, context) {
     return true;
   }
   if (req.method === 'GET' && url.pathname === '/api/health') {
-    context.jsonResponse(res, 200, { ok: true, app: context.appName, sessionId: context.sessionId, pid: process.pid, port: serverPort, broadcast: broadcastMode });
+    context.jsonResponse(res, 200, { ok: true, app: context.appName, sessionId: context.sessionId, pid: process.pid, port: serverPort, mode: context.mode, broadcast: broadcastMode === true });
     return true;
   }
   // Who is registered here and how far each one got. An agent whose context

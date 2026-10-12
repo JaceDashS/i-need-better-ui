@@ -5,7 +5,7 @@ const ineedbetteruiEntries = (() => {
   const agentDarkColors = ['#94b7ff', '#5fc79d', '#e0a06a', '#c9a6f5', '#77c6e8', '#f093b2', '#b2cc6a', '#9fb3f2'];
 
   function create(options) {
-    const { document, root, entriesList, markdown, labels, language, getState, getEntries, setPin, setPinReply, makeQrFigure } = options;
+    const { document, root, entriesList, markdown, labels, language, getState, getEntries, setPin, setPinReply, decorateEntry } = options;
     const { escapeHtml, inlineMarkdown, renderMarkdown, splitMemoryCitation } = markdown;
     const rendered = new Map();
     let agentView = { show: false };
@@ -224,8 +224,7 @@ const ineedbetteruiEntries = (() => {
       if (entry.heading) { const heading = document.createElement('h3'); heading.innerHTML = inlineMarkdown(entry.heading); article.append(heading); }
       if ((entry.patch || entry.patches) && !isPinned) article.append(makeChange(entry));
       else { const body = document.createElement('div'); body.innerHTML = bodyHtml(entry); article.append(body); }
-      const qrFigure = makeQrFigure(entry.qr, entry.broadcastUrl);
-      if (qrFigure) { article.classList.add('broadcast-entry'); article.append(qrFigure); }
+      decorateEntry?.(article, entry);
       addCodeCopyButtons(article);
       return article;
     }

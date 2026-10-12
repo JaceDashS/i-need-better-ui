@@ -1,0 +1,28 @@
+name: Broadcast source release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify release tag
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p "JSON.parse(require('fs').readFileSync('package.json')).version")"
+      - run: npm test
+      - run: npm run build:broadcast
+      - name: Publish source assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/ineedbetterui-broadcast-*.tar.gz dist/broadcast-release.json --verify-tag --title "$GITHUB_REF_NAME" --generate-notes

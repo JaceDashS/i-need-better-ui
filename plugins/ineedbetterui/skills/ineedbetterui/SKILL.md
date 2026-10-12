@@ -24,11 +24,10 @@ From the **project folder** being recorded, run the server in the background. Po
 
 ~~~bash
 node <skill folder>/ineedbetterui.mjs              # this computer only
-node <skill folder>/ineedbetterui.mjs --broadcast  # also reachable on the LAN
 ~~~
 
 - Tell the user the printed address. If called alone, start it, give the address, and do not record that message. If called with a request, start first and record from that request on.
-- Never enable broadcast or install Node without the user's approval. The user stops the server with `ineedbetterui stop`.
+- The npm package provides local mode only. **Only when the user explicitly requests broadcast/LAN sharing**, follow [references/broadcast.md](references/broadcast.md) to fetch the matching GitHub source package, place it separately and run it. A question about broadcast is not a request to enable it. Never fetch or enable it preemptively, and never install Node without the user's approval. The user stops the server with `ineedbetterui stop`.
 - Records are in `<project>/node_modules/.ineedbetterui/`. Warn before any command, such as `npm ci`, that deletes `node_modules`. If that folder cannot be created, show the error; never record elsewhere.
 
 ## Record

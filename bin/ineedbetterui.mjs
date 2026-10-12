@@ -358,7 +358,7 @@ async function status() {
     app: APP_NAME,
     project: process.cwd(),
     records: recordsDir,
-    server: live ? { running: true, url: base, pid: health.pid, broadcast: health.broadcast === true } : { running: false },
+    server: live ? { running: true, url: base, pid: health.pid, mode: health.mode || (health.broadcast ? 'broadcast' : 'local'), broadcast: health.broadcast === true } : { running: false },
     agents,
     answering,
     messageBatchSize,
@@ -470,7 +470,7 @@ function help() {
   console.log(`${APP_NAME} ${packageJson.version}
 
 Usage:
-  ${APP_NAME} [--no-broadcast]   Start (or reuse) the server for the project in this folder
+  ${APP_NAME}                    Start (or reuse) the local server for this project
   ${APP_NAME} stop               Stop the server for the project in this folder
   ${APP_NAME} status             Server, registered agents, who is answering and recent entries
   ${APP_NAME} register --model M         Get an agent name and token for this session
@@ -524,7 +524,9 @@ try {
       banner(true);
     }
   } else if (command === undefined || command === 'start' || command.startsWith('--')) {
-    await import(pathToFileURL(serverPath).href);
+    if (process.argv.includes('--broadcast')) throw new Error('The npm package provides local mode only. For an explicit broadcast request, follow references/broadcast.md in the installed skill.');
+    const { startProjectServer } = await import(pathToFileURL(serverPath).href);
+    await startProjectServer();
   } else {
     help();
     process.exitCode = 1;

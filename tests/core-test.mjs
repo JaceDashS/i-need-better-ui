@@ -75,7 +75,7 @@ try {
   const revisionRefused = await call('POST', `/api/entries/${ok10.data.entry.id}/revisions`, { body: 'x' });
   check('recorded replies cannot be revised', revisionRefused.status === 400 && /cannot be edited/.test(revisionRefused.data.error), revisionRefused.data);
   check('notes cannot be added any more', (await call('POST', `/api/entries/${ok10.data.entry.id}/notes`, { text: 'x' })).status === 400);
-  check('broadcast must be a boolean setting', (await call('PATCH', '/api/settings', { broadcast: 'yes' })).status === 400);
+  check('local mode refuses broadcast settings', (await call('PATCH', '/api/settings', { broadcast: true })).status === 400);
   const mixed = await call('PATCH', '/api/settings', { broadcast: true, maxResponseChars: -1 });
   check('a settings request with one bad field applies nothing, broadcast included', mixed.status === 400 && (await call('GET', '/api/state')).data.broadcast === null && (await call('GET', '/api/health')).data.broadcast === false, mixed.data);
   check('negative message count rejected', (await call('PATCH', '/api/settings', { maxMessages: -1 })).status === 400);

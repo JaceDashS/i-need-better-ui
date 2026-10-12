@@ -33,24 +33,12 @@
   const defaults = { pin: true };
   const read = (storage, key) => { try { return storage.getItem(key); } catch { return null; } };
   const write = (storage, key, value) => { try { storage.setItem(key, value); } catch {} };
-  // A page opened from the QR code carries ?t=<token>. It is kept for this
-  // browser and sent with every request; the address bar is cleaned so the
-  // token is not shown or copied by accident.
-  const tokenKey = 'agent-token:' + pageKey;
-  let accessToken = read(localStorage, tokenKey) || '';
-  try {
-    const fromUrl = new URL(location.href).searchParams.get('t');
-    if (fromUrl) {
-      accessToken = fromUrl;
-      write(localStorage, tokenKey, fromUrl);
-      history.replaceState(null, '', location.pathname);
-    }
-  } catch {}
-  const withToken = url => accessToken ? url + (url.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(accessToken) : url;
+  const feature = globalThis.ineedbetteruiFeature?.create({ document, read, write, storage: localStorage, pageKey, labels: L }) || {};
+  const withToken = feature.withToken || (url => url);
   const systemTheme = matchMedia('(prefers-color-scheme: dark)');
   // The page UI is English only; recorded content keeps the conversation's language.
   const language = 'en';
-  const strings = { en: { title: 'I Need Better UI', themeLight: 'Switch to light theme', themeDark: 'Switch to dark theme', lightMode: 'Light Mode', darkMode: 'Dark Mode', collapse: 'Collapse sidebar', expand: 'Expand sidebar', outline: 'Outline', showPinned: 'Show pinned', hidePinned: 'Hide pinned', pin: 'Pin', unpin: 'Unpin', addReply: 'Add reply', addReplyActive: 'Add reply (on)', replies: 'Replies', note: 'Note', memorySources: 'Memory sources', empty: 'No entries yet.', questionMode: 'Use AI-cleaned questions', questionHintCleaned: 'Checked records the concise AI-cleaned wording.', questionHintRaw: "Unchecked records the user's original wording.", resizeColumns: 'Resize outline columns', stepColumn: 'Step', settings: 'Settings', cancel: 'Cancel', apply: 'Apply', save: 'Save', applying: 'Applying…', maxResponseChars: 'Max response chars', maxResponseHint: '0 = unlimited · applies from the next response', messagesPerBatch: 'Messages per batch', messagesPerBatchHint: 'Messages included per batch · request older batches when more context is needed · 0 = unlimited', broadcastToggle: 'Broadcast access', broadcastHintOff: 'Off: only this computer can open this page.', broadcastHintOn: 'On: anyone on your network can read and change this transcript. Turns off when the server restarts.', copyUrl: 'Copy address', copied: 'Copied.', copyFailed: 'Copy failed. Select the address and copy it.', copyCode: 'Copy code', codeCopied: 'Copied', codeCopyFailed: 'Copy failed', broadcast: 'Broadcast access', scanBroadcast: 'Scan this QR code to open the broadcast', legend: 'Entry colors', resizeSidebar: 'Resize sidebar', resizeOutline: 'Resize outline', resizePinned: 'Resize pinned response', clearOutline: 'Clear outline', clearOutlineConfirm: 'Clear the outline? The agent cannot make it again by itself.', requestFailed: 'Request failed.', resetting: 'Resetting…', needToken: 'Open this page from the QR code in the settings on the computer that runs the server.', textSize: 'Text size', textSizeHint: 'Conversation text on this browser only', resetButton: 'Reset conversation', resetHint: 'Starts an empty conversation. The transcript file keeps every line.', resetLocalOnly: 'Only the page on this computer can reset.', resetConfirm: 'Reset the conversation? The page starts empty; the transcript file keeps every line.', working: 'The agent is still working on this answer…', cancelAnswer: 'Cancel answer', cancelAnswerConfirm: 'Cancel this answer? The question stays in the transcript, marked as cancelled, and the agent is told not to answer it.', cancelAnswerLocalOnly: 'Only the page on this computer can cancel an answer.', answerQuiet: 'The agent has said nothing for more than 10 minutes.', answerCancelled: 'The user stopped this answer before it was completed.', outlineStep: 'Outline step', goToStep: 'Go to this step', writtenBy: 'Written by', lockedWhileAnswering: 'Unavailable while the agent is answering', kind: { question: 'Question', report: 'Progress or explanation', decision: 'Awaiting your choice', error: 'Failure or blocked step', done: 'Completed work', other: 'Other' }, kindHint: { question: 'User message', report: 'Progress or explanation', decision: 'Awaiting your choice', error: 'Failure or blocked step', done: 'Completed work', other: 'Other response' } } };
+  const strings = { en: { title: 'I Need Better UI', themeLight: 'Switch to light theme', themeDark: 'Switch to dark theme', lightMode: 'Light Mode', darkMode: 'Dark Mode', collapse: 'Collapse sidebar', expand: 'Expand sidebar', outline: 'Outline', showPinned: 'Show pinned', hidePinned: 'Hide pinned', pin: 'Pin', unpin: 'Unpin', addReply: 'Add reply', addReplyActive: 'Add reply (on)', replies: 'Replies', note: 'Note', memorySources: 'Memory sources', empty: 'No entries yet.', questionMode: 'Use AI-cleaned questions', questionHintCleaned: 'Checked records the concise AI-cleaned wording.', questionHintRaw: "Unchecked records the user's original wording.", resizeColumns: 'Resize outline columns', stepColumn: 'Step', settings: 'Settings', cancel: 'Cancel', apply: 'Apply', save: 'Save', applying: 'Applying…', maxResponseChars: 'Max response chars', maxResponseHint: '0 = unlimited · applies from the next response', messagesPerBatch: 'Messages per batch', messagesPerBatchHint: 'Messages included per batch · request older batches when more context is needed · 0 = unlimited', copyCode: 'Copy code', codeCopied: 'Copied', codeCopyFailed: 'Copy failed', legend: 'Entry colors', resizeSidebar: 'Resize sidebar', resizeOutline: 'Resize outline', resizePinned: 'Resize pinned response', clearOutline: 'Clear outline', clearOutlineConfirm: 'Clear the outline? The agent cannot make it again by itself.', requestFailed: 'Request failed.', resetting: 'Resetting…', textSize: 'Text size', textSizeHint: 'Conversation text on this browser only', resetButton: 'Reset conversation', resetHint: 'Starts an empty conversation. The transcript file keeps every line.', resetLocalOnly: 'Only the page on this computer can reset.', resetConfirm: 'Reset the conversation? The page starts empty; the transcript file keeps every line.', working: 'The agent is still working on this answer…', cancelAnswer: 'Cancel answer', cancelAnswerConfirm: 'Cancel this answer? The question stays in the transcript, marked as cancelled, and the agent is told not to answer it.', cancelAnswerLocalOnly: 'Only the page on this computer can cancel an answer.', answerQuiet: 'The agent has said nothing for more than 10 minutes.', answerCancelled: 'The user stopped this answer before it was completed.', outlineStep: 'Outline step', goToStep: 'Go to this step', writtenBy: 'Written by', lockedWhileAnswering: 'Unavailable while the agent is answering', kind: { question: 'Question', report: 'Progress or explanation', decision: 'Awaiting your choice', error: 'Failure or blocked step', done: 'Completed work', other: 'Other' }, kindHint: { question: 'User message', report: 'Progress or explanation', decision: 'Awaiting your choice', error: 'Failure or blocked step', done: 'Completed work', other: 'Other response' } } };
   let view = { ...defaults };
   try {
     const savedView = JSON.parse(read(localStorage, visKey) || 'null');
@@ -70,7 +58,7 @@
     getEntries: () => transcript.entries,
     setPin,
     setPinReply,
-    makeQrFigure
+    decorateEntry: feature.decorateEntry
   });
   transcript = ineedbetteruiTranscript.create({
     window,
@@ -81,12 +69,12 @@
     captureView,
     restoreView,
     clearRendered: entryRenderer.clear,
-    hasAccessToken: () => Boolean(accessToken),
+    hasAccessToken: () => feature.hasAccessToken?.() || false,
     isThisComputer,
     initialState: { head: null, outline: [], pin: null, questionMode: 'cleaned', broadcast: null, maxResponseChars: 3000, messageBatchSize: 20, entryCount: 0 }
   });
 
-  function L() { return strings[language]; }
+  function L() { return { ...strings[language], ...(feature?.labels || {}) }; }
   // The sidebar pin lights up like the one on a pinned entry when it is showing.
   function updatePinVisButton() {
     const button = document.getElementById('vis-pin');
@@ -99,34 +87,6 @@
   }
   function updateThemeButton() { const button = document.getElementById('theme'); const dark = root.dataset.theme === 'dark'; const label = dark ? L().themeLight : L().themeDark; button.setAttribute('aria-label', label); button.setAttribute('title', label); document.getElementById('theme-label').textContent = dark ? L().lightMode : L().darkMode; }
   function statusLabel(status) { return { pending: 'Pending', active: 'Active', done: 'Done' }[status] || status || ''; }
-  function makeQrFigure(qr, address) {
-    const size = Number(qr?.size);
-    const modules = typeof qr?.modules === 'string' ? qr.modules : '';
-    if (!Number.isInteger(size) || size < 21 || size > 177 || modules.length !== size * size || /[^01]/.test(modules)) return null;
-    let url;
-    try {
-      url = new URL(address);
-      if (!['http:', 'https:'].includes(url.protocol)) return null;
-    } catch { return null; }
-    const quiet = 4;
-    const figure = document.createElement('figure'); figure.className = 'qr-card';
-    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-    svg.setAttribute('viewBox', '0 0 ' + (size + quiet * 2) + ' ' + (size + quiet * 2));
-    svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', L().scanBroadcast); svg.setAttribute('focusable', 'false');
-    const background = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-    background.setAttribute('width', String(size + quiet * 2)); background.setAttribute('height', String(size + quiet * 2)); background.setAttribute('fill', '#fff'); svg.append(background);
-    for (let row = 0; row < size; row += 1) {
-      for (let column = 0; column < size; column += 1) {
-        if (modules[row * size + column] !== '1') continue;
-        const module = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
-        module.setAttribute('x', String(column + quiet)); module.setAttribute('y', String(row + quiet)); module.setAttribute('width', '1'); module.setAttribute('height', '1'); module.setAttribute('fill', '#000'); svg.append(module);
-      }
-    }
-    const caption = document.createElement('figcaption'); caption.textContent = L().scanBroadcast;
-    const link = document.createElement('a'); link.href = url.href; link.target = '_blank'; link.rel = 'noreferrer'; link.textContent = url.href;
-    figure.append(svg, caption, link);
-    return figure;
-  }
   // Cell text folds away like a legend word does; a table cell's own width
   // cannot be animated, so the text inside it carries the transition.
   function cellText(value) {
@@ -214,7 +174,7 @@
     render,
     captureView,
     restoreView,
-    showError: message => window.alert(message)
+    showError: message => window.alert(message), feature
   });
   function render() {
     document.title = L().title; document.documentElement.lang = language;
@@ -238,8 +198,6 @@
     document.getElementById('max-response-hint').textContent = L().maxResponseHint;
     document.getElementById('message-count-title').textContent = L().messagesPerBatch;
     document.getElementById('message-count-hint').textContent = L().messagesPerBatchHint;
-    document.getElementById('broadcast-toggle-label').textContent = L().broadcastToggle;
-    document.getElementById('copy-url').textContent = L().copyUrl;
     document.getElementById('font-size-title').textContent = L().textSize;
     document.getElementById('font-size-hint').textContent = L().textSizeHint;
     // Reset is the user's: only the page on this computer offers it, and not
@@ -249,11 +207,7 @@
     resetButton.disabled = settings.busy || resetBusy || !isThisComputer() || answerOpen();
     resetButton.title = answerOpen() ? L().lockedWhileAnswering : '';
     document.getElementById('reset-hint').textContent = isThisComputer() ? L().resetHint : L().resetLocalOnly;
-    const broadcastOn = Boolean(transcript.state.broadcast && transcript.state.broadcast.enabled);
-    document.getElementById('broadcast-row').classList.toggle('is-busy', settings.busy);
-    const broadcastBox = document.getElementById('broadcast-box'); broadcastBox.hidden = !broadcastOn || settings.busy;
-    const qrHolder = document.getElementById('broadcast-qr'); qrHolder.replaceChildren();
-    if (broadcastOn) { const figure = makeQrFigure(transcript.state.broadcast.qr, transcript.state.broadcast.url); if (figure) qrHolder.append(figure); }
+    feature.render?.(transcript.state, settings.busy);
     // The gear is hidden while the sidebar is collapsed, so close the panel with it.
     if (!sidebar.classList.contains('open')) settings.setOpen(false);
     updatePinVisButton();
@@ -404,7 +358,6 @@
   document.getElementById('font-size').addEventListener('change', () => settings.markDirty('fontSize'));
   document.getElementById('max-response-chars').addEventListener('input', event => { event.target.setCustomValidity(''); settings.markDirty('maxResponseChars'); });
   document.getElementById('message-count').addEventListener('input', event => { event.target.setCustomValidity(''); settings.markDirty('messageBatchSize'); });
-  document.getElementById('broadcast-toggle').addEventListener('change', () => settings.markDirty('broadcast'));
   document.getElementById('settings-cancel').addEventListener('click', settings.cancel);
   document.getElementById('settings-apply').addEventListener('click', () => { void settings.apply(false); });
   document.getElementById('settings-panel').addEventListener('submit', event => { event.preventDefault(); void settings.apply(true); });
@@ -477,15 +430,7 @@
     if (document.getElementById('settings-panel').contains(event.target) || document.getElementById('settings-button').contains(event.target)) return;
     settings.cancel();
   });
-  document.getElementById('copy-url').addEventListener('click', async () => {
-    const address = transcript.state.broadcast && transcript.state.broadcast.url ? transcript.state.broadcast.url : '';
-    if (!address) return;
-    const status = document.getElementById('copy-status');
-    let copied = false;
-    // navigator.clipboard is unavailable over plain http on other devices.
-    try { if (isSecureContext && navigator.clipboard) { await navigator.clipboard.writeText(address); copied = true; } } catch {}
-    status.hidden = false; status.textContent = copied ? L().copied : L().copyFailed;
-  });
+  feature.bind?.({ getState: () => transcript.state, settings });
   // Clearing the outline is the user's call; the agent only moves items to done.
   document.getElementById('outline-clear').addEventListener('click', async () => {
     if (!window.confirm(L().clearOutlineConfirm)) return;

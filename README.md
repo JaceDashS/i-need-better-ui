@@ -128,7 +128,6 @@ The gear at the foot of the open sidebar.
 | **Text size** | Scales the conversation text, in this browser only. |
 | **Max response chars** | Length limit for a recorded answer; `0` removes it. An answer that does not fit is written shorter, never cut off. |
 | **Messages per batch** | How many messages an agent gets in one batch; if older context is needed, the agent can request another batch. `0` sends everything. |
-| **Broadcast access** | Lets other devices on your network open the page ([below](#network-access)). |
 | **Reset conversation** | Starts an empty conversation. The transcript file keeps every line. |
 
 Changes are held until you act on them: **Cancel** discards them, **Apply** keeps the panel open, **Save** applies them and closes it.
@@ -147,9 +146,13 @@ The button at the foot of the sidebar switches the theme, and until you touch it
 
 ## Network access
 
-By default the page is reachable only from this computer. To open it on your phone or another device, open **Settings** and turn on **Broadcast access**. The panel then shows a QR code, the address and a copy button. The address carries an access token: other devices need it, this computer does not, and it changes whenever the server restarts.
+The npm package provides **local mode only**. It contains no LAN transport, access-token implementation, QR encoder, or broadcast controls.
 
-Switching it rebinds the running server, so the port, the transcript and any open page stay as they are. **The access token is the only thing standing in the way**: anyone on the same network who gets the address or the QR code can read and change the transcript. Only this computer can turn it on or off. It turns off when the server restarts; `ineedbetterui --broadcast` starts with it already on.
+To share the page on your phone or another device, explicitly ask the skill to run in broadcast mode. The skill downloads the matching version of the separate broadcast source from this repository's GitHub release, verifies the archive, places it separately in the project's records folder, and restarts the server with it. It preserves the transcript and registrations; it does not overwrite your npm installation. Nothing is downloaded for ordinary local use or a question about broadcast.
+
+The broadcast page adds **Broadcast access** to Settings, with a QR code, address and copy button. The shared address contains a token; anyone on the network who has it can read and change the transcript over plain HTTP. Only this computer may turn sharing on or off. To return to local mode, stop the server and run `ineedbetterui` normally. Downloaded source alone never enables sharing.
+
+The npm command `ineedbetterui --broadcast` is refused. The skill follows [the broadcast procedure](plugins/ineedbetterui/skills/ineedbetterui/references/broadcast.md) to run the separate source entrypoint. A missing release leaves the current server intact.
 
 ## Where transcripts are stored
 
@@ -224,3 +227,9 @@ node bin/ineedbetterui.mjs
 ## License
 
 [MIT](LICENSE)
+
+## Source packages and releases
+
+The repository keeps the npm core in `bin/` and `plugins/ineedbetterui/skills/ineedbetterui/`, and the separately distributed broadcast source in `packages/broadcast/`. The npm `files` allowlist excludes `packages/`, development skills, tests, and release scripts. Shared recording and lifecycle code has one implementation in the core.
+
+`npm run build:broadcast` creates a versioned source archive and SHA-256 manifest in `dist/`. Publish the matching GitHub release before publishing the npm core; its `broadcastSource` metadata points to those versioned assets. See [broadcast release notes](packages/broadcast/README.md#release). Local development neither publishes nor fetches releases.

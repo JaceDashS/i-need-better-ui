@@ -81,7 +81,7 @@ try {
   const second = run(dirAShort, ['--no-broadcast', '--port', '5', '--data', 'x.jsonl']);
   check('second start (short path) reuses the server', (await second.exited) === 0 && second.output().includes(`ineedbetterui already running on http://127.0.0.1:${P}/`), second.output());
   const other = run(dirA, ['--broadcast']);
-  check('a start with --broadcast reuses the running server', (await other.exited) === 0 && other.output().includes(`already running on http://127.0.0.1:${P}/`), other.output());
+  check('local entrypoint refuses --broadcast even with a running server', (await other.exited) === 1 && other.output().includes('local mode only'), other.output());
 
   // ---------- hash sync ----------
   const s0 = await api(P, 'GET', '/api/sync');
@@ -201,46 +201,24 @@ try {
   check('renamed folder: new session id, records moved with the folder', idMoved !== idA && movedHealth.data.sessionId === idMoved && fs.existsSync(movedTranscript) && fs.readFileSync(movedTranscript, 'utf8').includes('after tamper') && serverAt(recordsDir(dirAMoved), moved.port()), movedHealth.data);
   await stop(moved);
 
-  // ---------- broadcast is off by default and switches without a restart ----------
+  // ---------- npm core contains only local mode ----------
   const localOnly = run(dirC, []);
   await localOnly.ready;
   const localPort = localOnly.port();
   const beforeState = await api(localPort, 'GET', '/api/state');
-  check('default start stays local and records no QR entry', !/broadcast access on/.test(localOnly.output()) && beforeState.data.broadcast === null && beforeState.data.entryCount === 0, { out: localOnly.output(), state: beforeState.data });
-  // Broadcast is switched from the page, which gets the full state (with the QR code).
-  check('the old broadcast endpoint points to the setting', /PATCH \/api\/settings/.test((await api(localPort, 'POST', '/api/broadcast', { on: true })).data.error));
-  const turnedOn = await api(localPort, 'PATCH', '/api/settings', { broadcast: true }, { 'X-Ineedbetterui-Agent': 'user' });
-  check('turning broadcast on returns the url with an access token and a QR code', turnedOn.data.state.broadcast?.enabled === true && /^http:\/\/[\d.]+:\d+\/\?t=[\w-]{16}$/.test(turnedOn.data.state.broadcast.url || '') && typeof turnedOn.data.state.broadcast.qr?.modules === 'string', turnedOn.data.state.broadcast);
-  const afterOn = await apiRetry(localPort, 'GET', '/api/state');
-  check('the same port keeps serving after the switch', afterOn.data.broadcast?.enabled === true && afterOn.data.entryCount === 0, afterOn.data.broadcast);
-  const syncAfter = await apiRetry(localPort, 'GET', `/api/sync?knownHead=${beforeState.data.head}`);
-  check('the switch is state: agents see it in state, not as an unseen event', syncAfter.data.unseen.every(event => event.t !== 'broadcast') && syncAfter.data.head === beforeState.data.head && afterOn.data.broadcast?.enabled === true, syncAfter.data);
-  // Another device may only in with the token from the QR code; this computer needs none.
-  const shared = new URL(turnedOn.data.state.broadcast.url);
-  const token = shared.searchParams.get('t');
-  const fromLan = async (route, extra = {}) => {
-    for (let attempt = 0; attempt < 6; attempt += 1) {
-      try { return await fetch(`http://${shared.hostname}:${shared.port}${route}`, extra); } catch { await sleep(300); }
-    }
-    return { status: 0 };
-  };
-  check('another device without the token is refused', (await fromLan('/api/state')).status === 403);
-  check('another device with the token in the address is let in', (await fromLan(`/api/state?t=${token}`)).status === 200);
-  check('another device with the token as a header is let in', (await fromLan('/api/state', { headers: { 'X-Ineedbetterui-Token': token } })).status === 200);
-  check('another device with a wrong token is refused', (await fromLan('/api/state?t=' + 'x'.repeat(16))).status === 403);
-  check('the page itself is served without a token (it holds no data)', (await fromLan('/')).status === 200);
-  check('this computer still needs no token', (await apiRetry(localPort, 'GET', '/api/state')).status === 200);
-  const turnedOff = await apiRetry(localPort, 'PATCH', '/api/settings', { broadcast: false });
-  check('turning broadcast off clears the state', turnedOff.data.state.broadcast === null, turnedOff.data.state);
-  const rejected = await apiRetry(localPort, 'POST', '/api/entries', { kind: 'report', body: 'x'.repeat(20) , clientRef: null });
-  check('a write response still carries the settings', rejected.data.state.maxResponseChars === 3000 && rejected.data.state.maxMessages === 20, rejected.data.state);
+  check('default start stays local and records no QR entry', !/broadcast access on/.test(localOnly.output()) && beforeState.data.broadcast === null && beforeState.data.entryCount === 0, beforeState.data);
+  const rejectedSetting = await api(localPort, 'PATCH', '/api/settings', { broadcast: true, questionMode: 'raw' });
+  const afterSetting = await api(localPort, 'GET', '/api/state');
+  check('local mode rejects broadcast atomically without applying other settings', rejectedSetting.status === 400 && afterSetting.data.broadcast === null && afterSetting.data.questionMode === 'cleaned', rejectedSetting.data);
+  check('local mode has no broadcast route', (await api(localPort, 'POST', '/api/broadcast', { on: true })).status === 404);
   const page = await pageText(localPort);
   const clientSource = page.slice(page.lastIndexOf('<script>') + '<script>'.length, page.lastIndexOf('</script>'));
   let compiled = true;
   try { new Function(clientSource); } catch (error) { compiled = error.message; }
   check('page client script compiles', compiled === true, String(compiled));
-  check('page has the settings panel, controls and action buttons', page.includes('id="settings-panel"') && page.includes('id="message-count"') && page.includes('id="max-response-chars"') && page.includes('id="broadcast-toggle"') && page.includes('id="settings-cancel"') && page.includes('id="settings-apply"') && page.includes('id="settings-save"'), 'settings panel missing');
-  check('page uses the new name', page.includes('<title>I Need Better UI</title>') && !/agent[- ]transcript/i.test(page), 'old name');
+  check('local page has settings actions without broadcast controls', page.includes('id="settings-panel"') && page.includes('id="message-count"') && page.includes('id="max-response-chars"') && !page.includes('id="broadcast-toggle"') && page.includes('id="settings-cancel"') && page.includes('id="settings-apply"') && page.includes('id="settings-save"'));
+  check('local page has no LAN token or QR implementation', !page.includes('agent-token:') && !page.includes('function makeQrFigure') && !page.includes('broadcast-box'));
+  check('page uses the new name', page.includes('<title>I Need Better UI</title>') && !/agent[- ]transcript/i.test(page));
   await stop(localOnly);
 
   // ---------- legacy message-count setting ----------

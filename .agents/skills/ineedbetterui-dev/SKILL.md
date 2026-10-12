@@ -12,6 +12,7 @@ Use the product skill exactly as written, run from this checkout's source, and a
 1. Read `plugins/ineedbetterui/skills/ineedbetterui/SKILL.md` and follow all of its rules. Resolve the documents it links under `plugins/ineedbetterui/skills/ineedbetterui/`.
 2. Replace `ineedbetterui <arguments>` with `node bin/ineedbetterui.mjs <arguments>` everywhere. Never use the globally installed command or skill.
 3. Start `node bin/ineedbetterui.mjs` in the background from the repository root, sending its output to `server.private.log` and `server-error.private.log`. If a server is already running, keep it. Tell the user the URL.
+4. The normal development server is local only. For an explicit broadcast request, follow the product's `references/broadcast.md` development section: stop the local server and run `node packages/broadcast/ineedbetterui.mjs --core <repository root> --broadcast` in the background from the project folder. Use the checkout's existing source, not a release download or a globally installed package. Normal recording commands still use `node bin/ineedbetterui.mjs`.
 
 ## Every user message
 
