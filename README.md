@@ -52,7 +52,7 @@ ineedbetterui install
 
 ### Learn with your AI
 
-After installing, open your project in your AI tool and send `$ineedbetterui-tutorial` in Codex or `/ineedbetterui-tutorial` in Claude Code. You can add "Teach me how to use this." The tutorial starts its own local server and temporary practice transcript, independently of any project server. It handles tutorial exercises and usage questions only; exit it before requesting ordinary project work. It gives one exercise at a time and waits for your reply before continuing: open the page, see a recorded exchange, read the sidebar, follow an outline, pin and edit an answer, and try settings. Tell it what went wrong for help, or ask to skip or pause.
+After installing, open your project in your AI tool and send `$ineedbetterui-tutorial` in Codex or `/ineedbetterui-tutorial` in Claude Code. You can add "Teach me how to use this." The tutorial starts its own local server and temporary practice transcript, independently of any project server. It handles tutorial exercises and usage questions only; exit it before requesting ordinary project work. It gives one exercise at a time and waits for your reply before continuing: open the page, see a recorded exchange, read the sidebar and its colours, follow an outline, pin and edit an answer, try settings, and learn where LAN sharing comes from. Every step on the page says what to do next. Tell it what went wrong for help, or ask to skip or pause.
 
 Repository development: `node scripts/install-ineedbetterui-dev.mjs` refreshes the development skill and the tutorial copies from local source. Start a new session to load them.
 
