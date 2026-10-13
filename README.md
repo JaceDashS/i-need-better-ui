@@ -218,6 +218,8 @@ npm uninstall -g ineedbetterui
 
 ## Development
 
+See [docs/architecture.md](docs/architecture.md) for how the server, CLI and page work internally, and how to run the tests.
+
 Open this repository root in Codex or Claude Code to use the repository-local development skill with the current source:
 
 - Codex: invoke `$ineedbetterui-dev`.
