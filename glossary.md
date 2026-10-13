@@ -145,4 +145,4 @@
 ## Persistent Add reply
 - Definition: Add reply mode enabled by double-click, retained across edits of the pinned document until turned off or the pin changes.
 - Code: `pinReplyPersistent`, `state.pin.replyPersistent`, `pin-reply.persistent`
-- Notes: A filled pin icon in the Add reply button indicates persistent mode. Single-click enables one edit; single-click on an active mode turns it off.
+- Notes: A closed padlock in the Add reply button indicates persistent mode; an open padlock indicates one-shot mode. The padlock closes with an animation once when persistent mode starts. Single-click enables one edit; single-click on an active mode turns it off.

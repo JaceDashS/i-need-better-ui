@@ -8,6 +8,10 @@ const ineedbetteruiEntries = (() => {
     const { document, root, entriesList, markdown, labels, language, getState, getEntries, setPin, setPinReply, decorateEntry } = options;
     const { escapeHtml, inlineMarkdown, renderMarkdown, splitMemoryCitation } = markdown;
     const rendered = new Map();
+    // When each pinned entry's Add reply locked (0 while unlocked), so the lock
+    // animation plays once: a redraw during it resumes it, later ones skip it.
+    const replyLocked = new Map();
+    const LOCK_ANIMATION_MS = 320;
     let agentView = { show: false };
 
     function agentColor(name) {
@@ -163,22 +167,59 @@ const ineedbetteruiEntries = (() => {
       return button;
     }
 
+    // A padlock drawn open (one-shot Add reply: a double-click locks it) or
+    // closed (locked). The shackle is its own path so it can drop into place.
+    function lockIcon(closed) {
+      const ns = 'http://www.w3.org/2000/svg';
+      const svg = document.createElementNS(ns, 'svg');
+      svg.setAttribute('viewBox', '0 0 24 24');
+      svg.setAttribute('aria-hidden', 'true');
+      svg.setAttribute('fill', 'none');
+      svg.setAttribute('stroke', 'currentColor');
+      svg.setAttribute('stroke-width', '2');
+      svg.setAttribute('stroke-linecap', 'round');
+      svg.setAttribute('stroke-linejoin', 'round');
+      svg.classList.add('reply-lock-icon', closed ? 'is-closed' : 'is-open');
+      const shackle = document.createElementNS(ns, 'path');
+      shackle.setAttribute('class', 'lock-shackle');
+      shackle.setAttribute('d', closed ? 'M8 11V8a4 4 0 0 1 8 0v3' : 'M8 11V7a4 4 0 0 1 7.6-1.7');
+      const body = document.createElementNS(ns, 'rect');
+      body.setAttribute('class', 'lock-body');
+      body.setAttribute('x', '5'); body.setAttribute('y', '11'); body.setAttribute('width', '14'); body.setAttribute('height', '10'); body.setAttribute('rx', '2');
+      if (closed) body.setAttribute('fill', 'currentColor');
+      svg.append(shackle, body);
+      return svg;
+    }
+
     function addReplyButton(targetId) {
       const state = getState();
       const active = Boolean(state.pin && state.pin.target === targetId && state.pin.replyActive);
       const persistent = active && state.pin.replyPersistent === true;
       const button = document.createElement('button');
-      const label = persistent ? labels().addReplyPersistent : active ? labels().addReplyActive : labels().addReply;
-      button.type = 'button'; button.className = 'reply-toggle'; button.dataset.active = String(active); button.dataset.persistent = String(persistent);
-      button.textContent = labels().addReply;
-      if (persistent) {
-        const icon = pinButtonIcon(true);
-        icon.classList.add('reply-lock-icon');
-        button.append(icon);
+      button.type = 'button'; button.className = 'reply-toggle';
+      // Draws a state on this button. A click draws its result at once, before the
+      // server confirms it, so the button answers the hand without waiting.
+      function paint(active, persistent) {
+        const label = persistent ? labels().addReplyPersistent : active ? labels().addReplyActive : labels().addReply;
+        button.dataset.active = String(active); button.dataset.persistent = String(persistent);
+        button.replaceChildren(labels().addReply, ...(active ? [lockIcon(persistent)] : []));
+        button.setAttribute('aria-label', label);
+        button.setAttribute('title', label + '. ' + (active ? labels().addReplyUnlock + ' ' : '') + labels().addReplyHint);
+        button.setAttribute('aria-pressed', String(active));
       }
-      button.setAttribute('aria-label', label);
-      button.setAttribute('title', label + '. ' + (active ? labels().addReplyUnlock + ' ' : '') + labels().addReplyHint);
-      button.setAttribute('aria-pressed', String(active));
+      function playLock(elapsed) {
+        button.classList.remove('is-locking');
+        void button.offsetWidth;
+        button.style?.setProperty('--lock-elapsed', `-${elapsed}ms`);
+        button.classList.add('is-locking');
+      }
+      paint(active, persistent);
+      const lockedAt = replyLocked.get(targetId);
+      if (!persistent) replyLocked.set(targetId, 0);
+      else if (lockedAt === 0) replyLocked.set(targetId, Date.now());
+      else if (lockedAt === undefined) replyLocked.set(targetId, -Infinity);
+      const elapsed = persistent ? Date.now() - replyLocked.get(targetId) : Infinity;
+      if (elapsed < LOCK_ANIMATION_MS) playLock(elapsed);
       let clickTimer = null;
       function update(active, persistent = false) {
         if (!button.isConnected || getState().pin?.target !== targetId) return;
@@ -186,13 +227,18 @@ const ineedbetteruiEntries = (() => {
       }
       button.addEventListener('click', event => {
         clearTimeout(clickTimer);
-        if (event.detail === 0) { update(!active); return; }
         if (event.detail > 1) return;
+        paint(!active, false);
+        if (event.detail === 0) { update(!active); return; }
+        // The request waits for a possible second click, so the redraw it causes
+        // cannot replace the button before dblclick reaches it.
         clickTimer = setTimeout(() => update(!active), 400);
       });
       button.addEventListener('dblclick', event => {
         event.preventDefault();
         clearTimeout(clickTimer);
+        paint(true, true);
+        if (!persistent) { replyLocked.set(targetId, Date.now()); playLock(0); }
         update(true, true);
       });
       return button;

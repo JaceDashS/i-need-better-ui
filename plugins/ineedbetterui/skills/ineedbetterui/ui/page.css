@@ -291,9 +291,13 @@ time,.muted{color:var(--muted);font-size:12px}
    entry's edges, so nothing passes beside it. */
 .pinned-scroll > .entry > .entry-meta{position:sticky;top:0;z-index:1;margin:-14px -16px 2px;padding:14px 16px 6px;background:var(--card);border-radius:10px 10px 0 0}
 .pinned-scroll::-webkit-scrollbar{width:0;height:0}
-.reply-toggle{display:inline-flex;align-items:center;justify-content:center;height:36px;padding:0 9px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:7px;white-space:nowrap}
-.reply-toggle:hover,.reply-toggle:focus-visible{color:var(--accent);border-color:var(--accent)}
-.reply-toggle[data-active="true"]{color:var(--card);background:var(--accent);border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.reply-toggle{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 10px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:7px;white-space:nowrap;transition:color 90ms,background-color 90ms,border-color 90ms,transform 70ms ease-out}
+.reply-toggle:hover{color:var(--accent);border-color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--card))}
+.reply-toggle:focus-visible{color:var(--accent);border-color:var(--accent);outline:2px solid var(--accent);outline-offset:2px}
+.reply-toggle:active{transform:scale(.97);transition-duration:0s;background:color-mix(in srgb,var(--accent) 16%,var(--card))}
+.reply-toggle[data-active="true"]{color:var(--card);background:var(--accent);border-color:var(--accent)}
+.reply-toggle[data-active="true"]:hover{background:color-mix(in srgb,var(--accent) 86%,var(--fg));border-color:color-mix(in srgb,var(--accent) 86%,var(--fg))}
+.reply-toggle[data-active="true"]:active{background:color-mix(in srgb,var(--accent) 74%,var(--fg))}
 .reply-list{display:grid;gap:10px;margin:14px 0 0 18px;padding:12px 0 0 14px;border-left:2px solid var(--line)}
 .pinned .reply-list .entry{max-width:100%;margin:0;padding:14px 18px;border-radius:8px}
 .empty{color:var(--muted);text-align:center;padding:48px 20px}
@@ -340,4 +344,13 @@ time,.muted{color:var(--muted);font-size:12px}
 .settings-contact{margin:14px 0 0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .settings-contact a{color:var(--accent)}
 
-.reply-toggle .reply-lock-icon{width:14px;height:14px;margin-left:6px;flex:none}
+.reply-toggle .reply-lock-icon{width:15px;height:15px;flex:none;overflow:visible}
+.reply-lock-icon.is-open{opacity:.75}
+.reply-lock-icon .lock-shackle,.reply-lock-icon .lock-body{transform-box:fill-box;transform-origin:50% 100%}
+.reply-toggle.is-locking{animation:reply-lock-ring .32s ease-out var(--lock-elapsed,0ms)}
+.reply-toggle.is-locking .lock-shackle{animation:reply-lock-shackle .18s cubic-bezier(.3,1.4,.6,1) var(--lock-elapsed,0ms) both}
+.reply-toggle.is-locking .lock-body{animation:reply-lock-body .2s ease-out var(--lock-elapsed,0ms) both}
+@keyframes reply-lock-shackle{0%{transform:translateY(-30%)}70%{transform:translateY(5%)}100%{transform:none}}
+@keyframes reply-lock-body{0%,50%{transform:none}75%{transform:scale(1.08,.92)}100%{transform:none}}
+@keyframes reply-lock-ring{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}to{box-shadow:0 0 0 5px transparent}}
+@media (prefers-reduced-motion:reduce){.reply-toggle{transition:none}.reply-toggle:active{transform:none}.reply-toggle.is-locking,.reply-toggle.is-locking .lock-shackle,.reply-toggle.is-locking .lock-body{animation:none}}
