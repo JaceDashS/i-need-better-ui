@@ -65,7 +65,7 @@ Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the wr
 
 Recording a question opens your answer; recording your reply closes it. **One question gets one reply; never write a second reply to it.**
 
-- The question's response is also your sync. Before answering, account for `sync.unseen` and the returned `brief` fields (`replyLimit`, `replyTo`, `outline`); fetch a full entry when its preview is insufficient. The CLI carries the sync head; always follow `next`.
+- The question's response is also your sync. Before answering, account for `sync.unseen`, which carries missed messages in full, and the returned `brief` fields (`replyLimit`, `replyTo`, `outline`). The CLI carries the sync head; always follow `next`.
 - A message is one text entry/bubble, whether it is user input or an agent reply.
 - If more history is needed and `sync.messageBatch.hasMore` is true, request one older message batch with `ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>`. Read `batch.messages` in order and use `batch.nextBeforeHead` for the next older batch. Stop once the context is sufficient or `hasMore` is false; do not fetch more history by default.
 - If the user sends more before your reply, including after interrupting you, record each message as its own question and give one reply when finished.

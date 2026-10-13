@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP_NAME, realProjectPath, recordsDirFor, sessionIdFor } from './lib/paths.mjs';
 import { ingestLine, loadRuntime, QUESTION_MODES } from './lib/transcript.mjs';
-import { answerBrief, nextHint, publicEntry, syncResult } from './lib/sync.mjs';
+import { answerBrief, nextHint, publicEntry, SHORT_REMINDER, syncResult } from './lib/sync.mjs';
 import { activeOutlineItem, derivedOutline, mergeOutlineEdit, readOutlineInput, stepOutlineStatus } from './lib/outline.mjs';
 import { applyPatch, enforceResponseLimit, refuseFinal, requiredText, statusError } from './lib/checks.mjs';
 import { handleReadRoutes } from './lib/api/read.mjs';
@@ -145,8 +145,11 @@ export async function startProjectServer(feature = {}) {
     };
   }
 
+  // Every answer to an agent ends with the core rule, since the response is the
+  // only way the server reaches an agent that has forgotten its instructions.
+  // The page needs no reminder: it marks all its requests as the user's.
   function jsonResponse(res, status, payload) {
-    const body = JSON.stringify(payload);
+    const body = JSON.stringify(res.agentFacing ? { ...payload, reminder: SHORT_REMINDER } : payload);
     res.writeHead(status, {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store',
@@ -423,6 +426,7 @@ export async function startProjectServer(feature = {}) {
         const refusal = requestRefusal(req, url);
         // A rejected transport request must not receive transcript state or a shared URL.
         if (refusal) return jsonResponse(res, 403, { ok: false, error: refusal, written: false });
+        res.agentFacing = !res.fromPage;
         if (url.pathname.startsWith('/api/')) return await handleApi(req, res, url);
         if (req.method === 'GET' && url.pathname === '/') {
           return htmlResponse(res, pageHtml);

@@ -106,7 +106,10 @@ try {
   const s1 = await api(P, 'GET', `/api/sync?knownHead=${headA}`);
   const u = s1.data.unseen;
   check('sync: four unseen events in file order, pin switches left out', s1.data.status === 'behind' && s1.data.unseenCount === 4 && u.map(e => e.t).join(',') === 'entry,entry,entry,entry', u.map(e => e.t));
-  check('sync: long response is a 200-char preview', u[1].preview?.length === 200 && u[1].length === 500 && u[1].truncated === true && u[1].body === undefined, u[1]);
+  check('sync: a long response arrives in full', u[1].body?.length === 500 && u[1].preview === undefined && u[1].truncated === undefined, u[1]);
+  check('agent responses carry the one-line reminder', /question first/.test(s1.data.reminder || ''), s1.data.reminder);
+  const fromPage = await api(P, 'GET', `/api/sync?knownHead=${headA}`, undefined, { 'X-Ineedbetterui-Agent': 'user' });
+  check('page requests carry no reminder', fromPage.data.reminder === undefined, fromPage.data.reminder);
   check('sync: long question is sent in full', u[2].kind === 'question' && u[2].body?.length === 400, u[2]);
   check('sync: a pin edit is sent as its change', u[3].revises === rId && u[3].old === 'r'.repeat(500) && u[3].new === 'v'.repeat(300) && u[3].body === undefined, u[3]);
   check('sync: events carry 16-hex hashes and the last equals head', u.every(e => /^[0-9a-f]{16}$/.test(e.hash)) && u.at(-1).hash === s1.data.head);

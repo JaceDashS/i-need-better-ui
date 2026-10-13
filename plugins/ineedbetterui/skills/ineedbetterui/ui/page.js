@@ -300,7 +300,7 @@
     else scrollTo(0, saved.y || 0);
     restorePinned();
   }
-  async function fetchJson(url, options) { const response = await fetch(withToken(url), options); const data = await response.json(); if (!response.ok || data.ok === false) throw new Error(L().requestFailed + (data.error ? ' ' + data.error : '')); return data; }
+  async function fetchJson(url, options = {}) { const response = await fetch(withToken(url), { ...options, headers: { 'X-Ineedbetterui-Agent': 'user', ...options.headers } }); const data = await response.json(); if (!response.ok || data.ok === false) throw new Error(L().requestFailed + (data.error ? ' ' + data.error : '')); return data; }
   // While the agent is answering, the pinned document and Add reply must not
   // change under it, so the pin controls are locked until the reply.
   function answerOpen() { return Boolean(transcript.state.answering && transcript.state.answering.open); }

@@ -171,7 +171,7 @@ An agent that loses its context — compaction, a resumed session, a crash — k
 ineedbetterui status
 ```
 
-It prints one JSON object: `server` (running, address, PID, mode, broadcast), `agents` (each registered agent with its **token**, model, `questions`, the number it has recorded since the last reset, and whether it is `answering`), `answering`, `outline`, `pin`, `entryCount`, the last `messageBatchSize` entries (all current entries when it is `0`), and `next`, which says what to do from here.
+It prints one JSON object: `server` (running, address, PID, mode, broadcast), `agents` (each registered agent with its **token**, model, `questions`, the number it has recorded since the last reset, and whether it is `answering`), `answering`, `outline`, `pin`, `entryCount`, the last `messageBatchSize` entries with their bodies (all current entries when it is `0`), and `next`, which says what to do from here.
 
 - It needs no token and never writes. With no server running it says so and tells the agent to start one.
 - It is for an agent whose own conversation registered before. A new conversation is a new agent and registers, even when `status` lists others: taking a listed name would record two conversations as one writer.
@@ -212,7 +212,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `broadcast` | Records a broadcast switch ([8](#8-broadcast)) |
 | `reset` | Clears entries, outline, pin, Add reply and broadcast, and restores default settings |
 
-`source` is `user` when the request had the `X-Ineedbetterui-UI: 1` header (the page), otherwise `agent`.
+`source` is `user` when the request had the `X-Ineedbetterui-Agent: user` header (the page marks all its requests this way), otherwise `agent`.
 
 ### 4.3 IDs, hashes and replay
 
@@ -243,7 +243,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 
 **Errors**: `{"ok":false,"error":"...","written":false}` with `400` (validation, bad JSON, too large, unknown target, over the character limit, an edit that cannot apply), `403` (a Host, token or cross-origin refusal), `404` (unknown path) or `409` (a question while another agent is answering, [6.4](#64-answers-and-the-pinned-document)).
 
-**Successful writes** return `ok`, `written` (whether a line or switch was stored), `state`, `outlineVersion` (only while there is an outline), `sync` ([5.3](#53-the-sync-object)), `next` (a one-line hint for the agent) and, for entry APIs, `entry`. Recording a question also returns `brief` ([5.7](#57-post-apientries)). For agents `state` is `GET /api/state` without `outline` and the broadcast QR code, since it comes back with every write; requests from the page (`X-Ineedbetterui-UI: 1`) get the full state. Authenticated API error responses carry the same `state` and `outlineVersion`. Transport refusals (Host, Origin, content type or LAN token) return only `ok`, `error` and `written`, without transcript state or shared URLs.
+**Successful writes** return `ok`, `written` (whether a line or switch was stored), `state`, `outlineVersion` (only while there is an outline), `sync` ([5.3](#53-the-sync-object)), `next` (a one-line hint for the agent) and, for entry APIs, `entry`. Recording a question also returns `brief` ([5.7](#57-post-apientries)). For agents `state` is `GET /api/state` without `outline` and the broadcast QR code, since it comes back with every write; requests from the page (`X-Ineedbetterui-Agent: user`) get the full state. Authenticated API error responses carry the same `state` and `outlineVersion`. Every JSON response that is not for the page, reads included, also carries `reminder`, one line with the core recording rule; the page's responses never do. Transport refusals (Host, Origin, content type or LAN token) return only `ok`, `error` and `written`, without transcript state, shared URLs or `reminder`.
 
 `next` says, as needed: read `sync.unseen` (the conversation so far for a new agent, or events missed); send `sync.head` as `knownHead`; `unseen` was truncated; after a question, where to send the reply (`POST /api/pin/edit` when Add reply is on), the character limit, and that `POST /api/progress` is there for saying what it is doing meanwhile; while an answer is open, that the reply closes it; otherwise, to record the user's next message first; while outline steps remain, which step is active and that it moves to `done` before the next one starts, or that the next step must be made `active` when none is.
 
@@ -286,12 +286,12 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 {"head":"9c1f0b7a2e4d3c58","eventCount":42,"status":"behind","unseenCount":2,"truncated":false,
  "messageBatch":{"count":20,"hasMore":true,"beforeHead":"5d2e..."},
  "unseen":[{"hash":"5d2e...","t":"settings","time":"...","questionMode":"raw"},
-           {"hash":"9c1f...","t":"entry","time":"...","id":"a-31","kind":"report","heading":"","preview":"first 200 chars","length":1280,"truncated":true}]}
+           {"hash":"9c1f...","t":"entry","time":"...","id":"a-31","kind":"report","heading":"","body":"the whole reply"}]}
 ~~~
 
 - `next` tells the agent what to do from here: the reply limit, unseen events, the pinned document. On an agent's first write, and on every tenth question after it, it also repeats what recording is and how to find the place again; the server has no other way to reach an agent whose instructions have fallen out of its context.
 - `status`: `current`, `behind`, `none` or `unknown` ([6.3](#63-sync)). `unseenCount` counts all unseen events; `truncated` says earlier events were omitted to keep the message count. `messageBatch` reports how many messages were included and, when older messages remain, the `beforeHead` cursor to request them.
-- Every summary has `hash`, `t`, `time`. Entries add `id`, `kind`, `heading`, `replyTo`, `outlineNo`, `agent`; a `cancel` event (or a legacy `turn` event, summarised as `cancel`) adds `target`, `agent` and `cancelledBy`; a new version of the pinned document carries `revises`, `old` and `new` instead of its body (`revises` and `edits`, a list of `{old, new}`, when it changed several places); questions carry the full `body` and `questionMode`; other bodies and non-question revisions are `{"body"}` up to 200 code points, else `{"preview","length","truncated":true}`. Notes carry their full text. A non-JSON line is `{"t":"invalid"}`. State switches never appear here.
+- Every summary has `hash`, `t`, `time`. Entries add `id`, `kind`, `heading`, `replyTo`, `outlineNo`, `agent`; a `cancel` event (or a legacy `turn` event, summarised as `cancel`) adds `target`, `agent` and `cancelledBy`; a new version of the pinned document carries `revises`, `old` and `new` instead of its body (`revises` and `edits`, a list of `{old, new}`, when it changed several places); questions carry the full `body` and `questionMode`; replies and revisions carry their full `body` too, so a missed message never needs a second read. Notes carry their full text. A non-JSON line is `{"t":"invalid"}`. State switches never appear here.
 
 ### 5.4 GET /api/state
 
@@ -370,10 +370,10 @@ Everything else stays in `state`. `next` repeats the essentials in words (Add re
 | `POST /api/progress` | `{text}`, 1 to 200 characters, in the language of the conversation. It starts the answer's ten minutes again ([6.4](#64-answers-and-the-pinned-document)). Refused with `409` when no question is waiting. It writes nothing (`written` is `false`), replaces whatever was there, and is cleared by any entry, so a stopped answer leaves no stale line behind. It lives in memory only, so a restarted server has none |
 | `PATCH /api/outline` | `{items}`, an array of `{no, title, type}` with a non-empty `no` and `title` and no repeated `no`. A `status` in an item is refused. With no outline this makes one, every item `pending`. With an outline this edits it and needs the current `version` (`409` otherwise): each `no` that was already there keeps its status, each new `no` starts `pending`, the list may not get shorter, and a `no` that is not `pending` may not disappear. The response carries the new `outlineVersion` |
 | `PATCH /api/outline/status` | `{items}`, an array of `{no, status}`, and optionally `version`. Each `no` must be in the outline, appear once, and have no sub-items. Each move is one step along `pending` - `active` - `done`. The whole request applies or none of it does |
-| `DELETE /api/outline` | No body. Refused with `403` unless it comes from the page (`X-Ineedbetterui-UI: 1`) on this computer |
+| `DELETE /api/outline` | No body. Refused with `403` unless it comes from the page (`X-Ineedbetterui-Agent: user`) on this computer |
 | `POST /api/pin` | `{target}`: an entry ID (not a question) or `null` |
 | `POST /api/pin/reply` | `{active: true \| false, persistent?: true \| false}`: Add reply for the pinned entry (a reply must be pinned to turn it on). The page calls this; agents send their edit to `POST /api/pin/edit`, and anything else sent here is refused with that pointer |
-| `POST /api/reset` | `{confirm:true}`. Accepted only from the page (`X-Ineedbetterui-UI: 1`) on this computer, and not while an answer is open (`409`). Agents are refused and told to point the user to the button |
+| `POST /api/reset` | `{confirm:true}`. Accepted only from the page (`X-Ineedbetterui-Agent: user`) on this computer, and not while an answer is open (`409`). Agents are refused and told to point the user to the button |
 
 ## 6. Rules
 
@@ -436,7 +436,7 @@ At most `messageBatchSize` (or `limit`) message entries are included, plus later
 
 A question sent again while its answer is still open — a retry after a lost response — is the same message. When it carries no `clientRef`, the server compares it with the questions the same agent recorded since the last reply: one with the same `rawBody` and `cleanedBody` comes back with `deduplicated:true` and nothing is written. The same words after a reply are a new question.
 
-The server does not number the user's messages. An agent that never records a message leaves no request behind, so it cannot be detected; the instructions and the reminder in `next` are what keep it recording.
+The server does not number the user's messages. An agent that never records a message leaves no request behind, so it cannot be detected; the instructions, the `reminder` line on every response and the fuller reminder in `next` are what keep it recording.
 
 ### 6.7 Outline
 
@@ -518,7 +518,7 @@ The npm package provides local mode only and contains no broadcast transport or 
 | Need | Request |
 |---|---|
 | Where the recording stands after losing context | `ineedbetterui status`, or `GET /api/agents` and `GET /api/state` |
-| Full text of a previewed reply | `GET /api/entries/<id>` |
+| One entry with its notes and revisions | `GET /api/entries/<id>` |
 | Recent entries | `GET /api/entries?last=N&full=1` |
 | Events after a head | `GET /api/sync?knownHead=<head>&limit=N` |
 | Older messages | `ineedbetterui messages --beforeHead <hash> [--limit N]` |

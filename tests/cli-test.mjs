@@ -147,7 +147,7 @@ try {
   const state = JSON.parse(run(bin, ['status'], { cwd: dirs.project }).out);
   check('status gives back the token, the name and how far the agent got', state.agents[0]?.token === registered.token && state.agents[0].name === registered.agent && state.agents[0].questions === 3 && state.agents[0].lastTurn === undefined, state.agents);
   check('status says the server is running and that nobody is answering', state.server.running === true && state.answering.open === false && state.turn === undefined && /Record every user message/.test(state.next) && !/turn/i.test(state.next), { server: state.server, next: state.next });
-  check('status shows the last entries', state.recent.at(-1)?.kind === 'report' && state.recent.length >= 3, state.recent);
+  check('status shows the last entries with their bodies', state.recent.at(-1)?.kind === 'report' && state.recent.length >= 3 && state.recent.every(entry => typeof entry.body === 'string'), state.recent);
 
   const second = JSON.parse(run(bin, ['register', '--model', 'gpt-5-codex'], { cwd: dirs.project }).out);
   check('a second agent of another model gets its own name', second.agent !== registered.agent && /^gpt-[a-z]+$/.test(second.agent), second);

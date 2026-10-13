@@ -1,18 +1,14 @@
 import { entryPatches } from './checks.mjs';
 import { outlineStepHint } from './outline.mjs';
 
-const PREVIEW_CHARS = 200;
 // What an agent must keep doing for the whole conversation, said again now and
 // then. Instructions read once are the first thing a long conversation loses,
 // and the server has no other way to reach an agent that has forgotten them.
 const REMINDER = 'Reminder: record every user message as a question as your first action, before any other step, and every reply you give, nothing else. If context is insufficient and sync.messageBatch.hasMore, request older messages with "ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>" and continue with nextBeforeHead while hasMore. If you have lost your place, run "ineedbetterui status".';
 const REMINDER_EVERY = 10;
-
-function textPreview(text) {
-  const chars = Array.from(text || '');
-  if (chars.length <= PREVIEW_CHARS) return { body: text || '' };
-  return { preview: chars.slice(0, PREVIEW_CHARS).join(''), length: chars.length, truncated: true };
-}
+// The one line every response to an agent carries; the full REMINDER above
+// stays occasional so the repeated part costs little.
+export const SHORT_REMINDER = 'Record each user message as a question first and each reply you give.';
 
 function eventSummary(runtime, { hash, event }) {
   if (!event) return { hash, t: 'invalid' };
@@ -26,14 +22,14 @@ function eventSummary(runtime, { hash, event }) {
     if (event.revises && event.patch) return Object.assign(item, { revises: event.revises, old: event.patch.old, new: event.patch.new });
     if (event.revises && entryPatches(event).length) return Object.assign(item, { revises: event.revises, edits: entryPatches(event).map(change => ({ old: change.old, new: change.new })) });
     if (event.kind === 'question') return Object.assign(item, { body: event.body || '', questionMode: event.questionMode });
-    return Object.assign(item, textPreview(event.body));
+    return Object.assign(item, { body: event.body || '' });
   }
   if (event.t === 'note') {
     return Object.assign(item, { id: event.id, target: event.target, anchor: event.anchor || '', title: event.title || '', text: event.text || '' });
   }
   if (event.t === 'revision') {
     Object.assign(item, { id: event.id, target: event.target });
-    return Object.assign(item, runtime.allEntries.get(event.target)?.kind === 'question' ? { body: event.body || '' } : textPreview(event.body));
+    return Object.assign(item, { body: event.body || '' });
   }
   if (event.t === 'cancel' || event.t === 'turn') return Object.assign(item, { t: 'cancel', target: event.target || null, agent: event.agent || null, cancelledBy: event.source || 'user' });
   if (event.t === 'broadcast') return Object.assign(item, { enabled: event.enabled === true, url: event.url || null, port: event.port || null });

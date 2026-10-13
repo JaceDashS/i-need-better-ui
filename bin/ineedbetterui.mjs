@@ -318,11 +318,11 @@ function statusHint(live, agents, answering) {
 
 async function recentEntries(get, messageBatchSize) {
   const firstLimit = messageBatchSize === 0 ? 1_000 : Math.min(messageBatchSize, 1_000);
-  let page = await get(`/api/entries?last=${firstLimit}`);
+  let page = await get(`/api/entries?last=${firstLimit}&full=1`);
   let entries = page?.entries || [];
   while (page?.hasBefore && entries.length && (messageBatchSize === 0 || entries.length < messageBatchSize)) {
     const remaining = messageBatchSize === 0 ? 1_000 : Math.min(1_000, messageBatchSize - entries.length);
-    page = await get(`/api/entries?before=${encodeURIComponent(entries[0].id)}&limit=${remaining}`);
+    page = await get(`/api/entries?before=${encodeURIComponent(entries[0].id)}&limit=${remaining}&full=1`);
     const older = page?.entries || [];
     if (!older.length) break;
     entries = [...older, ...entries];

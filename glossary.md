@@ -49,6 +49,11 @@
 - Code: `sync.messageBatch`, `GET /api/messages`, `beforeHead`, `nextBeforeHead`
 - Notes: Use “message batch” in UI and docs; `batch` is the API object's name.
 
+## Reminder
+- Definition: The one-line recording rule added to every JSON response sent to an agent; responses to the page never carry it. A fuller reminder appears in `next` on an agent's first write and every tenth question.
+- Code: `reminder`, `SHORT_REMINDER`, `REMINDER`, `res.agentFacing`
+- Avoid: "hint" (that is `next`, which depends on the situation)
+
 ## Project server
 - Definition: The local HTTP server that serves the conversation UI and manages the project transcript.
 - Code: `bin/ineedbetterui.mjs`, `project.json`
