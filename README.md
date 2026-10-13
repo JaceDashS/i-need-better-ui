@@ -4,7 +4,7 @@ Read your conversations with AI coding agents in a better UI.
 
 I Need Better UI (`ineedbetterui`) is a skill for **Codex** and **Claude Code**. While you work, the agent records your questions and its answers into a local transcript, and a local web page shows them with an outline, a pinned answer you can keep refining, and syntax-highlighted code.
 
-![The conversation, with a pinned answer at the top and the collapsed sidebar on the left](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/docs/images/overview.png)
+![The conversation, with a pinned answer at the top and the collapsed sidebar on the left](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/overview.png)
 
 - Everything stays on your machine. No accounts, no cloud, no dependencies.
 - One transcript per project folder, kept in `node_modules/.ineedbetterui` so git ignores it.
@@ -89,7 +89,7 @@ The coloured bar down the left of each card says what kind of entry it is, and t
 
 The sidebar is a narrow rail that opens over the conversation when you click the menu button. It holds the entry colours and the outline.
 
-![The open sidebar, with the entry colours and the outline](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/docs/images/outline.png)
+![The open sidebar, with the entry colours and the outline](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/outline.png)
 
 The **outline** is the agent's plan for the work in front of it. Each step is `Pending`, `Active` or `Done`: a finished step is struck through, and the step being worked on is in the accent colour. Click a step to jump to the first answer recorded under it, and every answer carries a badge naming its step, so you always know which part of the plan you are reading.
 
@@ -120,7 +120,7 @@ Things worth asking for:
 
 From the moment your message is recorded until the agent's answer arrives, the page shows a spinner and the line the agent last said it was on:
 
-![An answer in progress: what the agent is doing, and the Cancel answer button](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/docs/images/working.png)
+![An answer in progress: what the agent is doing, and the Cancel answer button](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/working.png)
 
 That line is shown, never recorded — it is gone the moment the answer arrives.
 
@@ -130,7 +130,7 @@ If the agent stops without answering, **Cancel answer** ends the wait: the quest
 
 The gear at the foot of the open sidebar.
 
-![The settings panel](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/docs/images/settings.png)
+![The settings panel](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/settings.png)
 
 | Setting | What it does |
 |---|---|
@@ -146,13 +146,13 @@ The message count is the number of text messages in each context batch. If an ag
 
 Unchecking **Use AI-cleaned questions** and saving redraws the conversation in your own words, the ones you actually typed:
 
-![The same conversation with the questions in the user's own words](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/docs/images/raw-questions.png)
+![The same conversation with the questions in the user's own words](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/raw-questions.png)
 
 ### Dark mode
 
 The button at the foot of the sidebar switches the theme, and until you touch it the page follows your system setting.
 
-![The same conversation in dark mode](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/docs/images/dark.png)
+![The same conversation in dark mode](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/dark.png)
 
 ## Network access
 
