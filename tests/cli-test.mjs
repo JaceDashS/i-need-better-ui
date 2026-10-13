@@ -19,7 +19,9 @@ const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'inbu-c
 const dirs = Object.fromEntries(['home', 'home2', 'home3', 'codex', 'prefix', 'project', 'project2'].map(name => [name, path.join(tmp, name)]));
 for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true });
 
-const baseEnv = { ...process.env, USERPROFILE: dirs.home, HOME: dirs.home, CODEX_HOME: dirs.codex, npm_config_cache: path.join(tmp, 'npm-cache') };
+// npm publish passes its options, such as --dry-run, to scripts as npm_config_*; the test's own npm runs must not inherit them.
+const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^npm_config_/i.test(key)));
+const baseEnv = { ...inherited, USERPROFILE: dirs.home, HOME: dirs.home, CODEX_HOME: dirs.codex, npm_config_cache: path.join(tmp, 'npm-cache') };
 // A token from the shell running the tests would make every "no token" case pass as an agent.
 delete baseEnv.INEEDBETTERUI_TOKEN;
 const quote = value => (/[\s"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);

@@ -259,4 +259,4 @@ node bin/ineedbetterui.mjs
 
 The repository holds two npm packages: `ineedbetterui` (`bin/` and `plugins/ineedbetterui/skills/`) and `ineedbetterui-broadcast` (`packages/broadcast/`). The core's `files` allowlist excludes `packages/`, development skills and tools, and tests. Shared recording and lifecycle code has one implementation in the core; the broadcast package includes the publishable core files in `core/`, rebuilt by `scripts/prepare-broadcast.mjs` during `prepack`.
 
-Both packages always carry the same version. Publish the core first, then the broadcast package (`npm publish ./packages/broadcast`). See [broadcast release notes](packages/broadcast/README.md#release).
+Both packages always carry the same version. `npm run release` checks the versions and publishes the core, then the broadcast package; it stops if the core is not published. Options are passed to both `npm publish` runs, for example `npm run release -- --dry-run` or `npm run release -- --otp=<code>`. See [broadcast release notes](packages/broadcast/README.md#release).

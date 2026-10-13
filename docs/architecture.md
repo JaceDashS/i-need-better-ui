@@ -301,7 +301,7 @@ Helpers in `tests/helpers/` start servers in temp folders and provide an API cli
 - `packages/broadcast/package.json` publishes `ineedbetterui.mjs`, `lib/`, `ui/`, `skills/` and the generated `core/` runtime as `ineedbetterui-broadcast`, with a `bin`, a global-only skill `postinstall`, and a snapshot-building `prepack`. `ineedbetteruiCoreVersion` names the one core version it runs with; `broadcast-test` checks its contents.
 - `postinstall` registers the skills (`~/.agents/skills/` for Codex, `~/.claude/skills/` for Claude Code, each with an `.ineedbetterui-install.json` marker) only for global installs, and prints the banner.
 - `prepublishOnly` runs the full test suite.
-Release order: bump `version` in `package.json` and `version` plus `ineedbetteruiCoreVersion` in `packages/broadcast/package.json`; run `npm test`; `npm publish`; then `npm publish ./packages/broadcast`.
+Release order: bump `version` in `package.json` and `version` plus `ineedbetteruiCoreVersion` in `packages/broadcast/package.json`; then `npm run release`. `scripts/release.mjs` refuses mismatched versions, runs `npm publish` for the core and then for `packages/broadcast` with the given options, and stops after a failed core publish. Each publish runs the full suite through `prepublishOnly`; the install tests drop inherited `npm_config_*` variables so options such as `--dry-run` do not reach their own npm runs.
 
 ### Standalone broadcast installation and shared tutorial
 
