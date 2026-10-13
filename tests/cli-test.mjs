@@ -50,6 +50,8 @@ try {
   const required = ['plugins/ineedbetterui/skills/ineedbetterui-tutorial/tutorial.mjs', 'plugins/ineedbetterui/skills/ineedbetterui-tutorial/SKILL.md', 'package.json', 'LICENSE', 'bin/ineedbetterui.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/SKILL.md', 'plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/references/reference.md', 'plugins/ineedbetterui/skills/ineedbetterui/references/broadcast.md', 'plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.html', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.css', 'plugins/ineedbetterui/skills/ineedbetterui/ui/markdown.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/entries.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/settings.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/layout.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/transcript.js', 'plugins/ineedbetterui/skills/ineedbetterui/ui/page.js'];
   check('package includes bin, skill, server and reference', required.every(file => packed.includes(file)), packed);
   check('package excludes tests, tester, broadcast source and private files', !packed.some(file => /^(tests|tester|packages|scripts|dist|\.github)\/|\.private\./.test(file)), packed);
+  check('npm includes only product and tutorial skills', JSON.stringify([...new Set(packed.filter(file => file.startsWith('plugins/ineedbetterui/skills/')).map(file => file.split('/')[3]))].sort()) === JSON.stringify(['ineedbetterui', 'ineedbetterui-tutorial']) && !packed.some(file => file.startsWith('.agents/') || file.startsWith('.claude/') || file.includes('ineedbetterui-dev')), packed);
+  check('npm includes skill UI metadata', ['ineedbetterui', 'ineedbetterui-tutorial'].every(name => packed.includes(`plugins/ineedbetterui/skills/${name}/agents/openai.yaml`)), packed);
   check('npm package has no QR encoder', !packed.some(file => file.endsWith('/qr.mjs')), packed);
 
   const pack = run('npm', ['pack', '--pack-destination', tmp, '--silent'], { cwd: repo });
@@ -63,6 +65,7 @@ try {
   check('postinstall registers the skill for Claude Code', fs.existsSync(path.join(claudeSkill(dirs.home), 'SKILL.md')) && fs.existsSync(path.join(claudeSkill(dirs.home), 'references', 'reference.md')), install.out);
   const tutorialDirs = ['.agents', '.claude'].map(tool => path.join(dirs.home, tool, 'skills', 'ineedbetterui-tutorial'));
   check('global install registers the tutorial for both tools with a resolvable product reference', tutorialDirs.every(dir => fs.existsSync(path.join(dir, 'SKILL.md')) && fs.existsSync(path.resolve(dir, '../ineedbetterui/SKILL.md'))), install.out);
+  check('global install copies UI metadata and excludes the development skill', ['.agents', '.claude'].every(tool => ['ineedbetterui', 'ineedbetterui-tutorial'].every(name => fs.existsSync(path.join(dirs.home, tool, 'skills', name, 'agents', 'openai.yaml'))) && !fs.existsSync(path.join(dirs.home, tool, 'skills', 'ineedbetterui-dev'))), install.out);
   check('postinstall does not touch the Codex config', !fs.existsSync(path.join(dirs.codex, 'config.toml')));
 
   const versionOut = run(bin, ['--version']);
