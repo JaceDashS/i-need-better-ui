@@ -128,6 +128,6 @@
 - Notes: Distributed with the recording skill; distinct from the repository-only development skill.
 
 ## Tutorial opening
-- Definition: The first report in an empty independent tutorial transcript, recorded before user input in the preferred language inferred from the conversation.
+- Definition: The first report in an empty independent tutorial transcript, recorded before user input in the user's language, taken from their own words, including any typed with the invocation.
 - Code: `tutorialOpening`, `startProjectServer({ tutorial: true })`
 - Notes: Does not fabricate a question; subsequent replies follow normal question/reply ordering.

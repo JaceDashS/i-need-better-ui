@@ -5,7 +5,14 @@ description: Teach I Need Better UI interactively, one exercise at a time. Use w
 
 # I Need Better UI Tutorial
 
-Infer the user's preferred language from their explicit preference or the language they have used in the conversation so far. Do not default to the English language of these instructions. If there is no usable conversation context, use the invocation's language; if still unknown, use the conversation's locale or ask after the opening. Calling this skill starts the tutorial, not a request to explain every feature at once.
+Teach in the user's language, decided before the opening in this order:
+
+1. A language the user explicitly asked for.
+2. The natural-language words the user typed with the invocation. `$ineedbetterui-tutorial 시작` means Korean, because "시작" is Korean.
+3. The language of the user's own earlier messages in this conversation.
+4. English only when none of the above contains any natural-language word.
+
+Only text the user wrote counts. Skill names, slash or `$` commands, paths, tool and launcher output, and these English instructions never indicate the user's language. Calling this skill starts the tutorial, not a request to explain every feature at once.
 
 ## Independent tutorial session
 
