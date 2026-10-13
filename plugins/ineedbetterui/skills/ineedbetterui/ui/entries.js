@@ -170,7 +170,12 @@ const ineedbetteruiEntries = (() => {
       const button = document.createElement('button');
       const label = persistent ? labels().addReplyPersistent : active ? labels().addReplyActive : labels().addReply;
       button.type = 'button'; button.className = 'reply-toggle'; button.dataset.active = String(active); button.dataset.persistent = String(persistent);
-      button.textContent = persistent ? labels().addReplyPersistent : labels().addReply;
+      button.textContent = labels().addReply;
+      if (persistent) {
+        const icon = pinButtonIcon(true);
+        icon.classList.add('reply-lock-icon');
+        button.append(icon);
+      }
       button.setAttribute('aria-label', label);
       button.setAttribute('title', label + '. ' + (active ? labels().addReplyUnlock + ' ' : '') + labels().addReplyHint);
       button.setAttribute('aria-pressed', String(active));

@@ -38,7 +38,8 @@ try {
   const buttonSource = clientSource.slice(entriesStart, settingsStart).replace('return { clear, makePinnedEntry, render };', 'return { addReplyButton };');
   const buttonCalls = [];
   const buttonState = { pin: { target: 'doc', replyActive: false, replyPersistent: false } };
-  const buttonDocument = { createElement() { return { dataset: {}, isConnected: true, handlers: {}, setAttribute() {}, addEventListener(name, fn) { this.handlers[name] = fn; } }; } };
+  const makeButtonNode = () => ({ dataset: {}, isConnected: true, handlers: {}, children: [], classList: { add() {} }, setAttribute() {}, append(node) { this.children.push(node); }, addEventListener(name, fn) { this.handlers[name] = fn; } });
+  const buttonDocument = { createElement: makeButtonNode, createElementNS: makeButtonNode };
   const buttons = new Function(`${buttonSource}; return ineedbetteruiEntries;`)().create({ document: buttonDocument, markdown: {}, labels: () => ({ addReply: 'Add reply', addReplyActive: 'On', addReplyPersistent: 'Locked', addReplyHint: 'Double-click to keep on.', addReplyUnlock: 'Click to turn off.' }), getState: () => buttonState, setPinReply: (...args) => buttonCalls.push(args) });
   const doubleButton = buttons.addReplyButton('doc');
   doubleButton.handlers.click({ detail: 1 });
@@ -55,7 +56,7 @@ try {
   buttonState.pin.replyActive = true; buttonState.pin.replyPersistent = true;
   const lockedButton = buttons.addReplyButton('doc');
   lockedButton.handlers.click({ detail: 0 });
-  check('keyboard activation immediately turns persistent Add reply off', lockedButton.dataset.persistent === 'true' && lockedButton.textContent === 'Locked' && JSON.stringify(buttonCalls) === '[[false,false]]', buttonCalls);
+  check('keyboard activation immediately turns persistent Add reply off', lockedButton.dataset.persistent === 'true' && lockedButton.textContent === 'Add reply' && lockedButton.children.length === 1 && JSON.stringify(buttonCalls) === '[[false,false]]', buttonCalls);
   buttonCalls.length = 0;
   const staleButton = buttons.addReplyButton('doc');
   staleButton.handlers.click({ detail: 1 });
