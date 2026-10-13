@@ -4,10 +4,10 @@ tester/codex-project/
 *.tgz
 tester/*.log
 node_modules/
-dist/
 
 .agents/skills/ineedbetterui-tutorial/
 .claude/skills/ineedbetterui-tutorial/
+.claude/skills/ineedbetterui-dev/
 
 packages/broadcast/core/
 
