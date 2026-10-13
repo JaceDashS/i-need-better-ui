@@ -126,7 +126,7 @@ function banner(useDevice = false) {
 function uninstall() {
   uninstallSkillTargets(skillTargets(), APP_NAME);
   console.log(`Transcripts were kept in each project's node_modules/.${APP_NAME} folder.`);
-  console.log(`\nTo remove the command as well, run: npm uninstall -g ${APP_NAME}`);
+  console.log(`\nTo remove the command as well, run: npm uninstall -g ${packageJson.name}`);
 }
 
 function checkHealth(port) {
@@ -501,7 +501,7 @@ try {
       banner(true);
     }
   } else if (command === undefined || command === 'start' || command.startsWith('--')) {
-    if (process.argv.includes('--broadcast')) throw new Error(`${APP_NAME} provides local mode only. LAN sharing is the separate ${APP_NAME}-broadcast package: install it with "npm i -g ${APP_NAME}-broadcast", then restart in broadcast mode using the ${APP_NAME}-broadcast skill.`);
+    if (process.argv.includes('--broadcast')) throw new Error(`${APP_NAME} provides local mode only. LAN sharing is the separate ${packageJson.name}-broadcast package: install it with "npm i -g ${packageJson.name}-broadcast", then restart in broadcast mode using the ${APP_NAME}-broadcast skill.`);
     const { startProjectServer } = await import(pathToFileURL(serverPath).href);
     await startProjectServer();
   } else {

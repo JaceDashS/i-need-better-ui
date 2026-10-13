@@ -74,7 +74,7 @@ try {
   check('ineedbetterui --version prints the package version', versionOut.out.trim() === version, versionOut.out);
 
   const unavailable = run(bin, ['--broadcast'], { cwd: dirs.project });
-  check('npm CLI refuses broadcast and gives the broadcast package install command', unavailable.code === 1 && unavailable.out.includes('npm i -g ineedbetterui-broadcast'), unavailable.out);
+  check('npm CLI refuses broadcast and gives the broadcast package install command', unavailable.code === 1 && unavailable.out.includes('npm i -g @jace-s/ineedbetterui-broadcast'), unavailable.out);
 
   // ---------- a folder we did not create is never overwritten ----------
   const foreign = claudeSkill(dirs.home2);
@@ -191,7 +191,7 @@ try {
   check('uninstall removes both skill folders', !fs.existsSync(codexSkill(dirs.home)) && !fs.existsSync(claudeSkill(dirs.home)), remove.out);
   check('uninstall removes tutorial skills', tutorialDirs.every(dir => !fs.existsSync(dir)), remove.out);
   check('uninstall keeps the project records', fs.existsSync(path.join(projectRecords, 'project.json')), remove.out);
-  const npmRemove = run('npm', ['uninstall', '-g', '--prefix', dirs.prefix, 'ineedbetterui']);
+  const npmRemove = run('npm', ['uninstall', '-g', '--prefix', dirs.prefix, '@jace-s/ineedbetterui']);
   check('npm uninstall -g removes the command', npmRemove.code === 0 && !fs.existsSync(bin), npmRemove.out);
 } finally {
   if (server && server.exitCode === null) server.kill();

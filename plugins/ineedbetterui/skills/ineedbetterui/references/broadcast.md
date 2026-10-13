@@ -3,7 +3,7 @@
 Local mode contains no LAN transport. Install the separate broadcast skill when requested:
 
 ```text
-npm i -g ineedbetterui-broadcast
+npm i -g @jace-s/ineedbetterui-broadcast
 ```
 
 Then restart in broadcast mode using **I Need Better UI Broadcast**. The broadcast package includes its matching core runtime and installs broadcast and tutorial skills. The local package installs local and tutorial skills. Installing both leaves three skills, with one shared tutorial.

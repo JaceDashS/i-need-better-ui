@@ -2,7 +2,7 @@
 
 [개발 문서 목차](README.md)
 
-LAN 공유는 코어 패키지에 들어 있지 않습니다. 별도 npm 패키지 `ineedbetterui-broadcast`([packages/broadcast/](../packages/broadcast/))가 담당합니다. `ineedbetterui-broadcast` 명령은 함께 묶인 코어를 쓰고(개발 중에는 현재 체크아웃, `--core`로 직접 지정 가능), 버전이 맞는지 확인한 뒤 코어의 `startProjectServer(feature)`에 LAN 바인딩·접근 토큰·QR 코드·설정 컨트롤을 더하는 기능 객체를 넘깁니다.
+LAN 공유는 코어 패키지에 들어 있지 않습니다. 별도 npm 패키지 `@jace-s/ineedbetterui-broadcast`([packages/broadcast/](../packages/broadcast/))가 담당합니다. `ineedbetterui-broadcast` 명령은 함께 묶인 코어를 쓰고(개발 중에는 현재 체크아웃, `--core`로 직접 지정 가능), 버전이 맞는지 확인한 뒤 코어의 `startProjectServer(feature)`에 LAN 바인딩·접근 토큰·QR 코드·설정 컨트롤을 더하는 기능 객체를 넘깁니다.
 
 ## 기능 확장 지점
 

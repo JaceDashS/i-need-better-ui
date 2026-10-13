@@ -27,7 +27,7 @@ node <skill folder>/ineedbetterui.mjs              # this computer only
 ~~~
 
 - Tell the user the printed address. If called alone, start it, give the address, and do not record that message. If called with a request, start first and record from that request on.
-- This package provides local mode only. LAN sharing is the separate npm package `ineedbetterui-broadcast`. **Only when the user explicitly requests broadcast/LAN sharing**, follow [references/broadcast.md](references/broadcast.md). A question about broadcast is not a request to enable it. Never install a package or enable broadcast without the user's request. The user stops the server with `ineedbetterui stop`.
+- This package provides local mode only. LAN sharing is the separate npm package `@jace-s/ineedbetterui-broadcast`. **Only when the user explicitly requests broadcast/LAN sharing**, follow [references/broadcast.md](references/broadcast.md). A question about broadcast is not a request to enable it. Never install a package or enable broadcast without the user's request. The user stops the server with `ineedbetterui stop`.
 - Records are in `<project>/node_modules/.ineedbetterui/`. Warn before any command, such as `npm ci`, that deletes `node_modules`. If that folder cannot be created, show the error; never record elsewhere.
 
 ## Record

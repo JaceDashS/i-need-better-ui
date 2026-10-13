@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Command-line entry of the ineedbetterui-broadcast npm package: starts the
+// Command-line entry of the @jace-s/ineedbetterui-broadcast npm package: starts the
 // bundled ineedbetterui core with LAN sharing available.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -9,12 +9,15 @@ import { createBroadcastFeature } from './lib/network.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const manifest = JSON.parse(fs.readFileSync(path.join(here, 'package.json'), 'utf8'));
+// npm package names are scoped; the command, skill and installed folder names are not.
 const CORE_NAME = 'ineedbetterui';
+const CORE_PACKAGE = '@jace-s/ineedbetterui';
+const COMMAND = 'ineedbetterui-broadcast';
 
 function readCore(dir) {
   try {
     const core = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'));
-    return core.name === CORE_NAME ? { root: dir, version: core.version } : null;
+    return core.name === CORE_PACKAGE ? { root: dir, version: core.version } : null;
   } catch {
     return null;
   }
@@ -33,13 +36,13 @@ export function findCore(explicit) {
     const core = readCore(dir);
     if (core) return core;
   }
-  throw new Error(`${manifest.name} needs ${CORE_NAME} ${manifest.ineedbetteruiCoreVersion} in its core bundle. Reinstall "npm i -g ${manifest.name}", or pass --core <${CORE_NAME} package directory>.`);
+  throw new Error(`${COMMAND} needs ${CORE_NAME} ${manifest.ineedbetteruiCoreVersion} in its core bundle. Reinstall "npm i -g ${manifest.name}", or pass --core <${CORE_NAME} package directory>.`);
 }
 
 export async function startBroadcastServer(coreRoot, { enabled = false } = {}) {
   const core = findCore(coreRoot);
   if (core.version !== manifest.ineedbetteruiCoreVersion) {
-    throw new Error(`${manifest.name} ${manifest.version} requires ${CORE_NAME} ${manifest.ineedbetteruiCoreVersion}; found ${CORE_NAME} ${core.version}. Install matching versions: "npm i -g ${CORE_NAME}@${manifest.ineedbetteruiCoreVersion} ${manifest.name}@${manifest.version}".`);
+    throw new Error(`${COMMAND} ${manifest.version} requires ${CORE_NAME} ${manifest.ineedbetteruiCoreVersion}; found ${CORE_NAME} ${core.version}. Install matching versions: "npm i -g ${CORE_PACKAGE}@${manifest.ineedbetteruiCoreVersion} ${manifest.name}@${manifest.version}".`);
   }
   const skill = path.join(core.root, 'plugins/ineedbetterui/skills/ineedbetterui');
   const { startProjectServer } = await import(pathToFileURL(path.join(skill, 'ineedbetterui.mjs')).href);
@@ -62,24 +65,24 @@ async function manageSkills(remove = false) {
     { tool: 'Codex', dir: path.join(os.homedir(), '.agents/skills', name), source, usage: `$${name}` },
     { tool: 'Claude Code', dir: path.join(os.homedir(), '.claude/skills', name), source, usage: `/${name}` }
   ]);
-  if (remove) uninstallSkillTargets(targets, manifest.name);
-  else installSkillTargets(targets, { owner: manifest.name, version: manifest.version, coreRoot: core.root });
+  if (remove) uninstallSkillTargets(targets, COMMAND);
+  else installSkillTargets(targets, { owner: COMMAND, version: manifest.version, coreRoot: core.root });
 }
 
 function help() {
-  console.log(`${manifest.name} ${manifest.version}
+  console.log(`${COMMAND} ${manifest.version}
 
 Run from the project folder whose conversation ${CORE_NAME} records:
 
-  ${manifest.name}               start with LAN sharing off; turn it on in the page settings
-  ${manifest.name} --broadcast   start with LAN sharing already on
-  ${manifest.name} --core <dir>  use the ${CORE_NAME} package in <dir>
+  ${COMMAND}               start with LAN sharing off; turn it on in the page settings
+  ${COMMAND} --broadcast   start with LAN sharing already on
+  ${COMMAND} --core <dir>  use the ${CORE_NAME} package in <dir>
 
 Starting this mode automatically switches the project server.
 
-  ${manifest.name} install      register broadcast and shared tutorial skills
-  ${manifest.name} uninstall    remove its skill registrations
-  ${manifest.name} stop         stop the project server`);
+  ${COMMAND} install      register broadcast and shared tutorial skills
+  ${COMMAND} uninstall    remove its skill registrations
+  ${COMMAND} stop         stop the project server`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(path.resolve(process.argv[1]))).href) {
@@ -101,7 +104,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(path.re
   } else if (args.includes('--help') || args.includes('-h')) {
     help();
   } else if (coreIndex >= 0 && (!args[coreIndex + 1] || args[coreIndex + 1].startsWith('--'))) {
-    console.error(`Usage: ${manifest.name} [--core <${CORE_NAME} package directory>] [--broadcast]`);
+    console.error(`Usage: ${COMMAND} [--core <${CORE_NAME} package directory>] [--broadcast]`);
     process.exitCode = 1;
   } else {
     startBroadcastServer(coreIndex >= 0 ? args[coreIndex + 1] : undefined, { enabled: args.includes('--broadcast') })

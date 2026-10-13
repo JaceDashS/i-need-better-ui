@@ -32,8 +32,10 @@ I Need Better UI (`ineedbetterui`) is a skill for **Codex** and **Claude Code**.
 ## Install
 
 ```bash
-npm install -g ineedbetterui
+npm install -g @jace-s/ineedbetterui
 ```
+
+The package is published under the `@jace-s` scope; the command it installs is still `ineedbetterui`. If you installed the earlier unscoped `ineedbetterui` package, remove it first with `npm uninstall -g ineedbetterui`, because both provide the same command.
 
 A global install registers the recording and tutorial skills for both agents and prints a banner with the link to this manual:
 
@@ -156,20 +158,20 @@ The button at the foot of the sidebar switches the theme, and until you touch it
 
 ## Network access
 
-The `ineedbetterui` package provides **local mode only**. It contains no LAN transport, access-token implementation, QR encoder, or broadcast controls. In their place, Settings shows how to install sharing.
+The `@jace-s/ineedbetterui` package provides **local mode only**. It contains no LAN transport, access-token implementation, QR encoder, or broadcast controls. In their place, Settings shows how to install sharing.
 
 To open the page from your phone or another device, install the broadcast skill:
 
 ```bash
-npm i -g ineedbetterui-broadcast
+npm i -g @jace-s/ineedbetterui-broadcast
 ```
 
 Then ask to restart in broadcast mode using **I Need Better UI Broadcast** (`$ineedbetterui-broadcast` or `/ineedbetterui-broadcast`). The skill automatically switches the running project server; no manual stop is needed. Installation registers skills without starting a server or enabling network access.
 
 | Installed packages | Skills |
 |---|---|
-| `ineedbetterui` | I Need Better UI, I Need Better UI Tutorial |
-| `ineedbetterui-broadcast` | I Need Better UI Broadcast, I Need Better UI Tutorial |
+| `@jace-s/ineedbetterui` | I Need Better UI, I Need Better UI Tutorial |
+| `@jace-s/ineedbetterui-broadcast` | I Need Better UI Broadcast, I Need Better UI Tutorial |
 | Both | All three; one shared tutorial |
 
 The broadcast package includes its matching core runtime, so the local package is optional. Both install orders keep one tutorial directory. Removing either package's skill registration with its `uninstall` command retains the tutorial for the other package. If npm install scripts are disabled, run the installed package's `install` command to register its skills.
@@ -200,8 +202,8 @@ Run these in a terminal, from the project folder where it matters.
 ## Update and uninstall
 
 ```bash
-npm update -g ineedbetterui
-npm update -g ineedbetterui-broadcast   # if you installed it; the versions must match
+npm update -g @jace-s/ineedbetterui
+npm update -g @jace-s/ineedbetterui-broadcast   # if you installed it; the versions must match
 ```
 
 The install script registers the new skill files again. If it did not run, use `ineedbetterui install`.
@@ -210,7 +212,7 @@ npm does not run uninstall scripts, so remove the skill before the package:
 
 ```bash
 ineedbetterui uninstall            # transcripts stay in each project
-npm uninstall -g ineedbetterui ineedbetterui-broadcast
+npm uninstall -g @jace-s/ineedbetterui @jace-s/ineedbetterui-broadcast
 ```
 
 `uninstall` removes only folders it installed.
@@ -257,6 +259,6 @@ node bin/ineedbetterui.mjs
 
 ## Source packages and releases
 
-The repository holds two npm packages: `ineedbetterui` (`bin/` and `plugins/ineedbetterui/skills/`) and `ineedbetterui-broadcast` (`packages/broadcast/`). The core's `files` allowlist excludes `packages/`, development skills and tools, and tests. Shared recording and lifecycle code has one implementation in the core; the broadcast package includes the publishable core files in `core/`, rebuilt by `scripts/prepare-broadcast.mjs` during `prepack`.
+The repository holds two npm packages: `@jace-s/ineedbetterui` (`bin/` and `plugins/ineedbetterui/skills/`) and `@jace-s/ineedbetterui-broadcast` (`packages/broadcast/`). Both are scoped and published with public access; their commands are `ineedbetterui` and `ineedbetterui-broadcast`. The core's `files` allowlist excludes `packages/`, development skills and tools, and tests. Shared recording and lifecycle code has one implementation in the core; the broadcast package includes the publishable core files in `core/`, rebuilt by `scripts/prepare-broadcast.mjs` during `prepack`.
 
 Both packages always carry the same version. `npm run release` checks the versions and publishes the core, then the broadcast package; it stops if the core is not published. Options are passed to both `npm publish` runs, for example `npm run release -- --dry-run` or `npm run release -- --otp=<code>`. See [broadcast release notes](packages/broadcast/README.md#release).

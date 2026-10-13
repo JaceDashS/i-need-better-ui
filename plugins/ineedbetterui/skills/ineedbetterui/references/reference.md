@@ -45,7 +45,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 
 | Path | Role |
 |---|---|
-| `package.json` | npm package `ineedbetterui` (command, install script, `files`) |
+| `package.json` | npm package `@jace-s/ineedbetterui` (command `ineedbetterui`, install script, `files`) |
 | `bin/ineedbetterui.mjs` | Command: start the server, `stop`, `status`, `register`, `record`, `progress`, `attach`, `messages`, `install`, `uninstall` ([3.3](#33-npm-commands)) |
 | `plugins/ineedbetterui/skills/ineedbetterui/` | The skill folder, shared by the npm package and the (phase 2) marketplace |
 | `…/ineedbetterui.mjs` | Server: record storage, API, server lifecycle |
@@ -71,7 +71,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `…/references/reference.md` | This document |
 | `…/references/broadcast.md` | Explicit-request procedure for checking and running the separately installed broadcast package |
 | `…/lib/skill-install.mjs` | Shared skill registration, tutorial ownership, generated product references, and safe unregistration |
-| `packages/broadcast/` | The `ineedbetterui-broadcast` npm package: LAN runtime, QR encoder and broadcast UI; excluded from this package |
+| `packages/broadcast/` | The `@jace-s/ineedbetterui-broadcast` npm package: LAN runtime, QR encoder and broadcast UI; excluded from this package |
 | `scripts/dev-tools.mjs` | Development switch between local and broadcast servers, loaded only in a source checkout; excluded from npm |
 | `README.md` | npm page |
 | `tests/` | Automated tests ([10](#10-tests)) |
@@ -139,7 +139,7 @@ Running again in the same folder reuses that project's server in the same mode. 
 | `ineedbetterui messages --beforeHead H [--limit N]` | Request one older message batch |
 | `ineedbetterui stop` | Stop this folder's server (found through `project.json` and checked through the health session ID), then clear its `server` entry and `open.html` |
 | `ineedbetterui install` | Copy the skill folder (without `*.private.*`) to `~/.agents/skills/ineedbetterui/` (Codex) and `~/.claude/skills/ineedbetterui/` (Claude Code) with a `.ineedbetterui-install.json` marker. A folder without the marker is left alone. Ends with a banner that links the manual |
-| `ineedbetterui uninstall` | Remove this package's marked skill registrations; retain a tutorial owned by the other package. Records stay in each project. Run it before `npm uninstall -g`, since npm runs no uninstall scripts |
+| `ineedbetterui uninstall` | Remove this package's marked skill registrations; retain a tutorial owned by the other package. Records stay in each project. Run it before `npm uninstall -g @jace-s/ineedbetterui`, since npm runs no uninstall scripts |
 | `ineedbetterui --version`, `--help` | Version, help |
 
 Both packages install their own skill and one shared tutorial through `lib/skill-install.mjs`, whose ownership markers retain a tutorial when one package unregisters. Installed tutorial and broadcast `references/product.md` files point to their owning core runtime. `postinstall` runs `install` for global installs only (`npm_config_global=true`) and never fails the npm install. It ends with the banner, which links the manual. npm captures the output of install scripts, so from `postinstall` the banner is written to the terminal device (`\\.\CONOUT$` on Windows, `/dev/tty` elsewhere) and falls back to standard output where there is no terminal.
@@ -505,7 +505,7 @@ A fenced block tagged `mermaid` is drawn as a diagram, in replies and in the pin
 The local package has no LAN transport. Install the separate broadcast skill with:
 
 ```text
-npm i -g ineedbetterui-broadcast
+npm i -g @jace-s/ineedbetterui-broadcast
 ```
 
 Then restart in broadcast mode using **I Need Better UI Broadcast**. The broadcast package registers its own skill and the shared tutorial, and includes its matching core runtime. The local package registers local and tutorial skills. Both installed together provide three skills, with one tutorial directory and separate ownership records.

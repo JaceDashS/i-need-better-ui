@@ -6,18 +6,19 @@
 - Notes: Retains legacy broadcast metadata when replaying an existing transcript.
 
 ## Core package
-- Definition: The `ineedbetterui` npm package: the CLI, the skills and the local-mode server.
+- Definition: The `@jace-s/ineedbetterui` npm package: the `ineedbetterui` command, the local and tutorial skills and the local-mode server.
 - Code: `bin/ineedbetterui.mjs`, `plugins/ineedbetterui/skills/`
+- Notes: Scoped on npm only; the command, skill and records folder names stay unscoped. Replaces the unscoped `ineedbetterui` package (0.3.1 and earlier).
 - Avoid: "npm package" alone, now that the repository publishes two.
 
 ## Broadcast package
-- Definition: The separate `ineedbetterui-broadcast` npm package that adds LAN sharing to a core package of the same version, installed by the user next to it.
+- Definition: The separate `@jace-s/ineedbetterui-broadcast` npm package that adds LAN sharing. It bundles a core runtime of the same version and installs the `ineedbetterui-broadcast` command.
 - Code: `packages/broadcast`, `ineedbetterui-broadcast`, `findCore`, `startBroadcastServer`, `createBroadcastFeature`, `ineedbetteruiCoreVersion`
-- Notes: No install scripts and no skills. Never downloaded or installed by the agent unless the user asks. Both modes share project records.
+- Notes: Registers the broadcast and shared tutorial skills on global install. Never installed by the agent unless the user asks. Both modes share project records.
 - Avoid: "broadcast source package", "broadcast release" (the GitHub source archive it replaces).
 
 ## Broadcast install hint
-- Definition: The settings block shown in place of the broadcast control when the broadcast package is not running, with the version-pinned install and start commands.
+- Definition: The settings block shown in place of the broadcast control when the broadcast package is not running, with the install command and an instruction to restart using the broadcast skill.
 - Code: `ui/broadcast-install.html`, `<!--FEATURE_SETTINGS-->`
 
 ## Development switch

@@ -1,5 +1,5 @@
 {
-  "name": "ineedbetterui",
+  "name": "@jace-s/ineedbetterui",
   "version": "0.4.0",
   "description": "Record conversations with AI coding agents (Codex, Claude Code) and read them in a browser UI with an outline, pins and notes.",
   "keywords": [
@@ -35,5 +35,8 @@
   },
   "engines": {
     "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

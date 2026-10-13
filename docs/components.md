@@ -16,7 +16,7 @@
 - **CLI** ([bin/ineedbetterui.mjs](../bin/ineedbetterui.mjs)): 스킬을 설치하고, 프로젝트 서버를 시작·종료하고, 쓰기 API(`register`, `record`, `progress`, `attach`, `messages`, `status`)를 감쌉니다. 에이전트는 HTTP를 직접 작성하지 않고 명령 하나로 기록합니다. 서버는 `project.json`으로 찾고 `GET /api/health`의 `sessionId`로 확인합니다.
 - **프로젝트 서버** ([skill/ineedbetterui.mjs](../plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs)): `startProjectServer(feature)`가 이벤트 로그로 런타임을 만들고, 라우트 모듈을 연결하고, 페이지를 제공합니다. 기능(feature) 없이 시작하면 로컬 모드입니다.
 - **페이지** (`skill/ui/`): 시작할 때 CSS와 JS를 인라인으로 넣어 만든 HTML 파일 하나입니다. 대화 데이터는 담지 않고 모두 API로 불러옵니다.
-- **브로드캐스트 패키지** ([packages/broadcast/](../packages/broadcast/)): 코어와 별개인 npm 패키지 `ineedbetterui-broadcast`입니다. 자세한 내용은 [브로드캐스트](broadcast.md)를 보세요.
+- **브로드캐스트 패키지** ([packages/broadcast/](../packages/broadcast/)): 코어와 별개인 npm 패키지 `@jace-s/ineedbetterui-broadcast`입니다. 자세한 내용은 [브로드캐스트](broadcast.md)를 보세요.
 - **개발 도구** ([scripts/dev-tools.mjs](../scripts/dev-tools.mjs)): 스킬 옆에 파일이 있을 때, 즉 소스 체크아웃에서만 코어가 불러옵니다. 로컬·브로드캐스트 전환 스위치를 추가합니다. [개발 환경](development.md#dev-전환-스위치)을 보세요.
 
 ## 프로젝트, 세션, 포트

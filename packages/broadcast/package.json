@@ -1,5 +1,5 @@
 {
-  "name": "ineedbetterui-broadcast",
+  "name": "@jace-s/ineedbetterui-broadcast",
   "version": "0.4.0",
   "description": "LAN sharing for ineedbetterui: open the transcript page from a phone or another device on your network.",
   "keywords": [
@@ -39,5 +39,8 @@
   },
   "engines": {
     "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

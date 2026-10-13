@@ -1,13 +1,13 @@
-# ineedbetterui-broadcast
+# @jace-s/ineedbetterui-broadcast
 
-LAN sharing for [ineedbetterui](https://www.npmjs.com/package/ineedbetterui): open the recorded conversation from your phone or another device on your network.
+LAN sharing for [@jace-s/ineedbetterui](https://www.npmjs.com/package/@jace-s/ineedbetterui): open the recorded conversation from your phone or another device on your network.
 
 This package adds the network transport, an access token, a QR code and the **Broadcast access** control in Settings. It includes its matching core runtime, so a separate local package is optional.
 
 ## Install
 
 ```bash
-npm i -g ineedbetterui-broadcast
+npm i -g @jace-s/ineedbetterui-broadcast
 ```
 
 Global installation registers **I Need Better UI Broadcast** and **I Need Better UI Tutorial** for Codex and Claude Code. If the local package is also installed, its **I Need Better UI** skill remains and there is one shared tutorial. Installation does not start a server or enable sharing. If install scripts are disabled, run `ineedbetterui-broadcast install`.
@@ -20,7 +20,7 @@ Direct CLI startup is `ineedbetterui-broadcast --broadcast`; no separate stop is
 
 The command uses its bundled core. Pass `--core <ineedbetterui package directory>` to use an explicit matching core. Recording and management commands are also available through `ineedbetterui-broadcast`, including `stop`, `status`, `register`, `record`, `progress`, `attach`, and `messages`.
 
-`ineedbetterui-broadcast uninstall` removes this package's skill registration and keeps the tutorial when the local package still owns it. Remove the command with `npm uninstall -g ineedbetterui-broadcast` afterward.
+`ineedbetterui-broadcast uninstall` removes this package's skill registration and keeps the tutorial when the local package still owns it. Remove the command with `npm uninstall -g @jace-s/ineedbetterui-broadcast` afterward.
 
 ## Security
 

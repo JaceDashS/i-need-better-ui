@@ -38,9 +38,9 @@ const npm = (args, options = {}) => {
   return result.stdout;
 };
 const globalModules = process.platform === 'win32' ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib/node_modules');
-const coreRoot = path.join(globalModules, 'ineedbetterui');
+const coreRoot = path.join(globalModules, '@jace-s/ineedbetterui');
 const coreScript = path.join(coreRoot, 'plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs');
-const extensionScript = path.join(globalModules, 'ineedbetterui-broadcast/ineedbetterui.mjs');
+const extensionScript = path.join(globalModules, '@jace-s/ineedbetterui-broadcast/ineedbetterui.mjs');
 const startCore = () => startServer(project, [], { script: coreScript, children, env });
 // No --core: the installed command finds the core next to it.
 const startExtension = (args = []) => startServer(project, args, { script: extensionScript, children, env });
@@ -88,11 +88,11 @@ try {
   fs.mkdirSync(standaloneHome);
   const standaloneEnv = { ...env, HOME: standaloneHome, USERPROFILE: standaloneHome };
   const standaloneModules = process.platform === 'win32' ? path.join(standalone, 'node_modules') : path.join(standalone, 'lib/node_modules');
-  const standaloneExtension = path.join(standaloneModules, 'ineedbetterui-broadcast/ineedbetterui.mjs');
-  const standaloneCli = path.join(standaloneModules, 'ineedbetterui/bin/ineedbetterui.mjs');
+  const standaloneExtension = path.join(standaloneModules, '@jace-s/ineedbetterui-broadcast/ineedbetterui.mjs');
+  const standaloneCli = path.join(standaloneModules, '@jace-s/ineedbetterui/bin/ineedbetterui.mjs');
   const runStandalone = (script, args, cwd = project) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: standaloneEnv, cwd });
   npm(['install', '-g', '--prefix', standalone, path.join(tmp, broadcastTgz), '--no-audit', '--no-fund'], { env: standaloneEnv });
-  check('broadcast-only global installation registers exactly broadcast and tutorial for both tools', skillSet(standaloneHome, expectedBroadcast) && !fs.existsSync(path.join(standaloneModules, 'ineedbetterui')), namesIn(standaloneHome, '.agents'));
+  check('broadcast-only global installation registers exactly broadcast and tutorial for both tools', skillSet(standaloneHome, expectedBroadcast) && !fs.existsSync(path.join(standaloneModules, '@jace-s/ineedbetterui')), namesIn(standaloneHome, '.agents'));
   const tutorialScript = path.join(standaloneHome, '.agents/skills/ineedbetterui-tutorial/tutorial.mjs');
   const tutorialRun = runStandalone(tutorialScript, []);
   let tutorialSession;
@@ -139,7 +139,7 @@ try {
   const localHealth = (await api('GET', '/api/health')).data;
   check('installing the broadcast package alone does not enable broadcast', localHealth.mode === 'local' && localHealth.broadcast === false);
   const localHtml = await (await fetch(base + '/')).text();
-  check('local settings show an unversioned install command and ask to restart with the broadcast skill', localHtml.includes('id="broadcast-install"') && localHtml.includes('npm i -g ineedbetterui-broadcast</code>') && localHtml.includes('I Need Better UI Broadcast skill') && !localHtml.includes('ineedbetterui stop') && !localHtml.includes('id="broadcast-toggle"'));
+  check('local settings show an unversioned install command and ask to restart with the broadcast skill', localHtml.includes('id="broadcast-install"') && localHtml.includes('npm i -g @jace-s/ineedbetterui-broadcast</code>') && localHtml.includes('I Need Better UI Broadcast skill') && !localHtml.includes('ineedbetterui stop') && !localHtml.includes('id="broadcast-toggle"'));
   check('installed core has no development switch', !localHtml.includes('dev-mode-switch') && (await api('POST', '/api/dev/mode', { mode: 'broadcast' }, { 'X-Ineedbetterui-Agent': 'user' })).status === 404);
   const q = await api('POST', '/api/entries', { kind: 'question', rawBody: 'preserve this question', cleanedBody: 'preserve this question' });
   const existingToken = Object.keys(JSON.parse(fs.readFileSync(path.join(records, 'project.json'), 'utf8')).agents)[0];
