@@ -525,7 +525,7 @@ try {
       banner(true);
     }
   } else if (command === undefined || command === 'start' || command.startsWith('--')) {
-    if (process.argv.includes('--broadcast')) throw new Error('The npm package provides local mode only. For an explicit broadcast request, follow references/broadcast.md in the installed skill.');
+    if (process.argv.includes('--broadcast')) throw new Error(`${APP_NAME} provides local mode only. LAN sharing is the separate ${APP_NAME}-broadcast package: install it with "npm i -g ${APP_NAME}-broadcast@${packageJson.version}", stop this server with "${APP_NAME} stop" and run "${APP_NAME}-broadcast --broadcast" from the project folder.`);
     const { startProjectServer } = await import(pathToFileURL(serverPath).href);
     await startProjectServer();
   } else {

@@ -9,7 +9,7 @@ const START_LOCK_TRIES = 150;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export function createServerRuntime({
-  appName, sessionId, sessionDir, dataPath, network = {}, mode = 'local',
+  appName, sessionId, sessionDir, dataPath, network = {}, mode = 'local', preferredPort = null,
   requestHandler, ensureSessionDir, nowIso, projectInfoStore
 }) {
   const { legacyInfoFiles, openPageHtml, openPagePath, readProjectInfo, removeFile, writeProjectInfo } = projectInfoStore;
@@ -103,7 +103,7 @@ export function createServerRuntime({
   }
 
   async function chooseServer() {
-    const known = [readProjectInfo()?.server?.port, ...legacyInfoFiles().map(file => file.port)].filter(Number.isInteger);
+    const known = [preferredPort, readProjectInfo()?.server?.port, ...legacyInfoFiles().map(file => file.port)].filter(Number.isInteger);
     for (const port of new Set(known)) {
       const running = await ourServerOn(port);
       if (running) return { running };

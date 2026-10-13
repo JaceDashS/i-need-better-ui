@@ -69,7 +69,7 @@ try {
   check('ineedbetterui --version prints the package version', versionOut.out.trim() === version, versionOut.out);
 
   const unavailable = run(bin, ['--broadcast'], { cwd: dirs.project });
-  check('npm CLI refuses broadcast and points to its procedure', unavailable.code === 1 && unavailable.out.includes('references/broadcast.md'), unavailable.out);
+  check('npm CLI refuses broadcast and gives the broadcast package install command', unavailable.code === 1 && unavailable.out.includes(`npm i -g ineedbetterui-broadcast@${version}`), unavailable.out);
 
   // ---------- a folder we did not create is never overwritten ----------
   const foreign = claudeSkill(dirs.home2);

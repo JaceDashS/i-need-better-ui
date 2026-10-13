@@ -65,11 +65,12 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `.../lib/api/files.mjs` | Attached files: the upload that copies one into the records folder, and its download |
 | `.../lib/api/local-files.mjs` | Links to project files: opening one in the editor, and reading one for the page viewer |
 | `…/ui/page.html`, `page.css`, `markdown.js`, `diagrams.js`, `entries.js`, `settings.js`, `layout.js`, `transcript.js`, `page.js` | Page shell, styles, Markdown renderer, Mermaid diagrams, entry renderer, settings, layout and transcript-data controllers, and client script, joined into one HTML at server start |
+| `…/ui/broadcast-install.html` | Settings block shown in place of the broadcast control when the broadcast package is not running: the install and start commands for this version |
 | `…/SKILL.md` | Instructions the agent follows |
 | `…/references/reference.md` | This document |
-| `…/references/broadcast.md` | Explicit-request procedure for downloading and running the matching GitHub broadcast source |
-| `packages/broadcast/` | Separate source package: LAN runtime, QR encoder and broadcast UI; excluded from npm |
-| `scripts/build-broadcast.mjs` | Builds the versioned GitHub source archive and checksum manifest; excluded from npm |
+| `…/references/broadcast.md` | Explicit-request procedure for checking and running the separately installed broadcast package |
+| `packages/broadcast/` | The `ineedbetterui-broadcast` npm package: LAN runtime, QR encoder and broadcast UI; excluded from this package |
+| `scripts/dev-tools.mjs` | Development switch between local and broadcast servers, loaded only in a source checkout; excluded from npm |
 | `README.md` | npm page |
 | `tests/` | Automated tests ([10](#10-tests)) |
 | `tester/restart-ineedbetterui.ps1`, `tester/start-codex-test.ps1` | Manual test helpers ([10](#10-tests)) |
@@ -103,12 +104,12 @@ ineedbetterui                                    # the same local mode, when ins
 
 ### 3.1 Options and output
 
-- The npm and installed-skill entrypoints always bind to `127.0.0.1`. `--broadcast` is refused with the download-procedure reference. `--no-broadcast` remains an ignored legacy flag; the port is automatic. The separate source entrypoint accepts `--core <npm package directory>` and `--broadcast` ([8](#8-broadcast)).
+- The npm and installed-skill entrypoints always bind to `127.0.0.1`. `--broadcast` is refused with the command that installs the broadcast package. `--no-broadcast` remains an ignored legacy flag; the port is automatic. The `ineedbetterui-broadcast` command accepts `--core <ineedbetterui package directory>` and `--broadcast` ([8](#8-broadcast)).
 
 | Case | Output |
 |---|---|
 | New server | `ineedbetterui listening on http://127.0.0.1:PORT/`, then `records <transcript path>` |
-| Separate source started with `--broadcast` | Also `broadcast access on http://LAN-IP:PORT/?t=<token>` |
+| `ineedbetterui-broadcast --broadcast` | Also `broadcast access on http://LAN-IP:PORT/?t=<token>` |
 | Already running | `ineedbetterui already running on http://127.0.0.1:PORT/` (exit code 0) |
 | Error | One line with the message (exit code 1) |
 
@@ -261,7 +262,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `POST` | `/api/entries` | Add an entry | `201`; `200` for a duplicate `clientRef` |
 | `POST` | `/api/pin/edit` | Edit the pinned document with `old`/`new`; recorded as a new reply | `201` |
 | `POST` | `/api/entries/:id/notes`, `/api/entries/:id/revisions` | Always refused: recorded replies are not edited | `400` |
-| `PATCH` | `/api/settings` | Question mode, character limit, message count; broadcast only in the separate source | `200` |
+| `PATCH` | `/api/settings` | Question mode, character limit, message count; broadcast only in the broadcast package | `200` |
 | `GET` | `/api/messages` | An older message batch selected by a head-hash cursor | `200`, `400`, `409` |
 | `GET` | `/api/agents` | Who is registered, how far each one got, and who is answering | `200` |
 | `POST` | `/api/agents` | Register and get a name and a token | `201` |
@@ -364,7 +365,7 @@ Everything else stays in `state`. `next` repeats the essentials in words (Add re
 |---|---|
 | `POST /api/pin/edit` | `{old, new, heading?}`, or `{edits: [{old, new}, ...], heading?}` for several places, while Add reply is on, and while answering: this edit is the reply, so it closes the answer. Each `old` (non-empty) must occur exactly once in the pinned document as it was before the request and is replaced by its `new` (may be empty to delete); two `old`s may not overlap, and sending `old`/`new` together with `edits` is refused. One bad edit refuses the whole request. A `body` is refused: send only what changes. The `new` texts together are checked against the character limit. The whole resulting document is recorded as a new reply with `revises` and `patch` (one change) or `patches` (several); the pin moves to it and Add reply turns off unless persistent mode is on; the earlier version is unchanged |
 | `POST /api/entries/:id/notes`, `POST /api/entries/:id/revisions` | Refused with a message: to correct a reply, say so in a new reply; to work on it as a document, pin it and use Add reply |
-| `PATCH /api/settings` | Any of `questionMode` (`cleaned`/`raw`), `maxResponseChars`, `messageBatchSize` (integer ≥ 0), and, only in the separate source, `broadcast` (boolean, this computer only, [8](#8-broadcast)). `maxMessages` and `maxUnseenEvents` are accepted as legacy aliases and normalized to `messageBatchSize`. The state response also includes `maxMessages` as a legacy alias. Every field is checked first, so a request applies whole or not at all. Unknown settings and broadcast settings in local mode are refused. The first three are kept across restarts; `broadcast` is not |
+| `PATCH /api/settings` | Any of `questionMode` (`cleaned`/`raw`), `maxResponseChars`, `messageBatchSize` (integer ≥ 0), and, only in the broadcast package, `broadcast` (boolean, this computer only, [8](#8-broadcast)). `maxMessages` and `maxUnseenEvents` are accepted as legacy aliases and normalized to `messageBatchSize`. The state response also includes `maxMessages` as a legacy alias. Every field is checked first, so a request applies whole or not at all. Unknown settings and broadcast settings in local mode are refused. The first three are kept across restarts; `broadcast` is not |
 | `POST /api/agents` | `{model}`, the model the agent runs as, or nothing. Returns `{agent, token}`. Needs no identity of its own |
 | `POST /api/answer/cancel` | Nothing. Refused unless the page on this computer sends it, and with `409` when no question is waiting. It appends a `cancel` event that closes the answer, marks the question `cancelled` and leaves the transcript otherwise untouched |
 | `POST /api/progress` | `{text}`, 1 to 200 characters, in the language of the conversation. It starts the answer's ten minutes again ([6.4](#64-answers-and-the-pinned-document)). Refused with `409` when no question is waiting. It writes nothing (`written` is `false`), replaces whatever was there, and is cleared by any entry, so a stopped answer leaves no stale line behind. It lives in memory only, so a restarted server has none |
@@ -478,7 +479,7 @@ An agent points the user at a file in the project — the line it changed, the c
 ## 7. Page
 
 - **Layout**: a sidebar (a pin button reading `Hide pinned`/`Show pinned`, lit while the pinned reply is showing and the icon alone once the sidebar is collapsed; kind legend; outline with a clear button, reduced to its numbers when the sidebar is collapsed, still carrying the colour, weight and line through that show where the work is; and at the bottom the theme and settings buttons) and the conversation, oldest at the top, questions on the right, replies on the left. The pinned reply sits at the top, across the full width rather than to one side, and carries the same pin button as its entry does, so it can be unpinned where it is read. It is as tall as it needs to be and scrolls inside that; its divider drags (or takes arrow keys) to any height between a glimpse and the smaller of the whole message and 90% of the window, kept in this browser.
-- **Settings panel** (gear, hidden with the collapsed sidebar): opens as a dialog in the middle of the page, closed by the background, `Esc` or the gear. Applying settings or resetting waits for the server: the controls are disabled and say `Applying…` or `Resetting…` until it answers, and the separate source adds its own broadcast controls and QR code. Changes to its regular controls are staged: `Cancel` discards them and closes, `Apply` saves them and keeps the panel open, and `Save` saves them and closes. It holds: `Use AI-cleaned questions`, `Text size` (Small 13px, Medium 15px, Large 17px, Extra large 19px; conversation text only, kept in this browser), `Max response chars`, `Messages per batch`, `Reset conversation` (asks for confirmation; disabled while an answer is open and on other computers).
+- **Settings panel** (gear, hidden with the collapsed sidebar): opens as a dialog in the middle of the page, closed by the background, `Esc` or the gear. Applying settings or resetting waits for the server: the controls are disabled and say `Applying…` or `Resetting…` until it answers, and the broadcast package adds its own broadcast controls and QR code; without it, the same place shows how to install it. Changes to its regular controls are staged: `Cancel` discards them and closes, `Apply` saves them and keeps the panel open, and `Save` saves them and closes. It holds: `Use AI-cleaned questions`, `Text size` (Small 13px, Medium 15px, Large 17px, Extra large 19px; conversation text only, kept in this browser), `Max response chars`, `Messages per batch`, `Reset conversation` (asks for confirmation; disabled while an answer is open and on other computers).
 - **Loading**: the first refresh fetches the state and the latest 50 entries (`last=50`). Scrolling near the top loads the 50 before the oldest loaded entry (`before=<id>`) and keeps the entry on screen in place; while the list is too short to scroll, older pages keep loading.
 - **Updates**: the page listens on `/api/events`; a pushed head different from the one it has applied triggers a refresh, and it also refreshes every 30 s as a safety net, never overlapping. A refresh reads `/api/state`, asks `/api/sync?knownHead=<applied head>&limit=0` what is new, appends new entries (`after=<last id>`), refetches only entries touched by a note or revision, and reloads the latest page after a reset or an unknown head. The page's own writes do not advance the applied head.
 - **Pinned reply**: loaded on its own (`/api/entries/:id`, and `?replyTo=` for threads in older records), since it may be outside the loaded window; reloaded when the pin changes or something touches it. A new version of the pinned document shows in the conversation as its change only (removed and added text).
@@ -499,7 +500,7 @@ A fenced block tagged `mermaid` is drawn as a diagram, in replies and in the pin
 
 ## 8. Broadcast
 
-The npm package provides local mode only and contains no broadcast transport or controls. Only after an explicit request, follow [references/broadcast.md](broadcast.md) to fetch the version-matched GitHub source and run its entrypoint. No download happens during npm installation or ordinary startup. The following behavior belongs to `packages/broadcast/`, not the npm implementation.
+This package provides local mode only and contains no broadcast transport or controls. LAN sharing is the separate npm package `ineedbetterui-broadcast` (`packages/broadcast/`), installed next to this one with the same version: `npm i -g ineedbetterui-broadcast@<version>`. Its `ineedbetterui-broadcast` command starts this package's server with the broadcast feature. Only after an explicit request, follow [references/broadcast.md](broadcast.md). Without it, the settings panel shows the install and start commands in place of the broadcast control. The following behavior belongs to the broadcast package.
 
 - It is the `broadcast` field of `PATCH /api/settings`, accepted only from this computer. Unlike the other settings it is not kept: a restarted server is local again unless started with `--broadcast`, so a transcript is never exposed by a restart the user did not notice. The server rebinds (`127.0.0.1` ↔ `0.0.0.0`) on the same port without restarting, after sending the response; open connections drop and reconnect. The switch is stored as a `broadcast` state switch (not a chain event); a failed rebind restores the previous state and records `error`.
 - The address uses the first non-internal IPv4 that does not start with `169.254.`, else `127.0.0.1`, and carries the access token: `http://IP:PORT/?t=<token>`. The settings panel shows it, while broadcast is on, as a QR code (version 4-L, URL up to 78 bytes), the address, and a copy button.
@@ -550,7 +551,7 @@ node tests/run-all.mjs
 | `tests/sync-test.mjs` | Storage and git exclusion, session resume, hash sync, restart, moving the folder, local-only settings and page elements, four simultaneous starts (fresh, with an older info file, and with the project port held by another program) ending with one server, a stale `start.lock` |
 | `tests/render-test.mjs` | Highlighting, Markdown escaping, notes refused, paging past 1000 entries |
 | `tests/core-test.mjs` | Question mode, deduplication, answers and progress, agent names and who may answer, character limit, revisions refused, pin edits, outline, `next`, request checks, event stream, entry paging, the page without data, multi-agent sync, reset |
-| `tests/broadcast-test.mjs` | Source archive contents and checksum, externally extracted source against a packed core, version refusal, mode switching, access tokens, QR and broadcast UI |
+| `tests/broadcast-test.mjs` | Broadcast package contents, both packages installed into a temporary global prefix, finding the core, version refusal, mode switching, access tokens, QR and broadcast UI, the install hint in local settings, the development switch |
 | `tests/cli-test.mjs` | Package contents, global install into a temporary prefix, skill registration, `stop`, `uninstall` |
 | `tests/docs-test.mjs` | This document names every endpoint, query option, event type, command, flag and skill file in the code |
 

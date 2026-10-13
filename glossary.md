@@ -5,10 +5,25 @@
 - Code: `startProjectServer`, `createServerRuntime`
 - Notes: Retains legacy broadcast metadata when replaying an existing transcript.
 
-## Broadcast source package
-- Definition: Separately downloaded source from the same repository, used only after an explicit request to share the page on the LAN.
-- Code: `packages/broadcast`, `startBroadcastServer`, `createBroadcastFeature`
-- Notes: Excluded from npm distribution. Uses a matching installed core without overwriting it; both modes share project records.
+## Core package
+- Definition: The `ineedbetterui` npm package: the CLI, the skills and the local-mode server.
+- Code: `bin/ineedbetterui.mjs`, `plugins/ineedbetterui/skills/`
+- Avoid: "npm package" alone, now that the repository publishes two.
+
+## Broadcast package
+- Definition: The separate `ineedbetterui-broadcast` npm package that adds LAN sharing to a core package of the same version, installed by the user next to it.
+- Code: `packages/broadcast`, `ineedbetterui-broadcast`, `findCore`, `startBroadcastServer`, `createBroadcastFeature`, `ineedbetteruiCoreVersion`
+- Notes: No install scripts and no skills. Never downloaded or installed by the agent unless the user asks. Both modes share project records.
+- Avoid: "broadcast source package", "broadcast release" (the GitHub source archive it replaces).
+
+## Broadcast install hint
+- Definition: The settings block shown in place of the broadcast control when the broadcast package is not running, with the version-pinned install and start commands.
+- Code: `ui/broadcast-install.html`, `<!--FEATURE_SETTINGS-->`
+
+## Development switch
+- Definition: The DEV control on the right edge of a source checkout's page that restarts the project server as the core alone (Local) or through the broadcast package with LAN sharing off (Broadcast), on the same port.
+- Code: `scripts/dev-tools.mjs`, `createDevTools`, `POST /api/dev/mode`, `preferredPort`
+- Notes: Never part of either npm package.
 
 ## Transcript
 - Definition: The conversation entries stored for one project folder.

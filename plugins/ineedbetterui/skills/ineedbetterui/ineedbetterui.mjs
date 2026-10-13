@@ -273,8 +273,14 @@ export async function startProjectServer(feature = {}) {
   });
   const { readProjectInfo, writeProjectInfo } = projectInfoStore;
   const { identify, listAgents, registerAgent } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
+  // A source checkout carries development tools in scripts/dev-tools.mjs. The
+  // npm package does not ship that folder, so an installed server never loads them.
+  const devToolsPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'scripts', 'dev-tools.mjs');
+  const devTools = feature.tutorial !== true && fs.existsSync(devToolsPath)
+    ? (await import(pathToFileURL(devToolsPath).href)).createDevTools({ mode: feature.mode || 'local' })
+    : null;
   const serverRuntime = (feature.createRuntime || createServerRuntime)({
-    appName: APP_NAME, sessionId, sessionDir, dataPath,
+    appName: APP_NAME, sessionId, sessionDir, dataPath, preferredPort: devTools?.preferredPort,
     requestHandler, ensureSessionDir, nowIso, appendEvent, projectInfoStore
   });
 
@@ -380,6 +386,10 @@ export async function startProjectServer(feature = {}) {
 
     if (await handleOutlineRoutes(req, res, url, outlineApiContext)) return;
 
+    if (devTools && await devTools.handleApi(req, res, url, {
+      fromPage: res.fromPage, isLoopback: serverRuntime.isLoopbackRequest(req), port: serverRuntime.state().serverPort, readJson, jsonResponse, errorResponse
+    })) return;
+
     return errorResponse(res, 404, 'API route not found.');
   }
 
@@ -390,9 +400,21 @@ export async function startProjectServer(feature = {}) {
   const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
   const readUi = name => fs.readFileSync(path.join(uiDir, name), 'utf8');
   const uiAssets = feature.ui || {};
-  const pageHtml = readUi('page.html').replace('<!--FEATURE_SETTINGS-->', () => uiAssets.settingsHtml || '')
-    .replace('/*CSS*/', () => readUi('page.css') + '\n' + (uiAssets.css || ''))
-    .replace('/*JS*/', () => [readUi('markdown.js'), readUi('diagrams.js'), readUi('entries.js'), readUi('settings.js'), readUi('layout.js'), readUi('transcript.js'), uiAssets.script || '', readUi('page.js')].join('\n'));
+  // Without the broadcast package, its place in the settings says how to get
+  // it, pinned to this core's version since the two must match.
+  const coreVersion = () => {
+    for (const file of [path.join(uiDir, '..', '..', '..', '..', '..', 'package.json'), path.join(uiDir, '..', '.ineedbetterui-install.json')]) {
+      try {
+        const info = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if ((info.name || info.app) === APP_NAME && typeof info.version === 'string') return info.version;
+      } catch {}
+    }
+    return null;
+  };
+  const featureSettings = uiAssets.settingsHtml ?? readUi('broadcast-install.html').replace('{{VERSION}}', () => (coreVersion() ? '@' + coreVersion() : ''));
+  const pageHtml = readUi('page.html').replace('<!--FEATURE_SETTINGS-->', () => featureSettings)
+    .replace('/*CSS*/', () => [readUi('page.css'), uiAssets.css || '', devTools?.ui.css || ''].join('\n'))
+    .replace('/*JS*/', () => [readUi('markdown.js'), readUi('diagrams.js'), readUi('entries.js'), readUi('settings.js'), readUi('layout.js'), readUi('transcript.js'), uiAssets.script || '', readUi('page.js'), devTools?.ui.script || ''].join('\n'));
 
   const LOCAL_HOSTNAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
   const READ_METHODS = new Set(['GET', 'HEAD']);
@@ -438,12 +460,13 @@ export async function startProjectServer(feature = {}) {
     })();
   }
 
+  await devTools?.beforeStart();
   await serverRuntime.start();
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   if (process.argv.includes('--broadcast')) {
-    console.error('This package provides local mode only. For an explicit broadcast request, follow references/broadcast.md in the installed skill.');
+    console.error('This package provides local mode only. LAN sharing is the separate ineedbetterui-broadcast package; see references/broadcast.md in the installed skill.');
     process.exitCode = 1;
   } else {
     startProjectServer().catch(error => { console.error(error.message); process.exitCode = 1; });

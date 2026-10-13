@@ -1,5 +1,8 @@
+// The broadcast package: its npm contents, both packages installed into a
+// temporary global prefix, mode switching against the installed core, access
+// tokens, the install hint in local settings, and the checkout-only
+// development switch.
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -11,29 +14,34 @@ import { sleep, startServer, stopServer } from './helpers/server.mjs';
 import { removeTemp } from './helpers/temp.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const broadcastSource = path.join(repo, 'packages/broadcast');
 const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'inbu-broadcast-')));
 const { check, finish } = createResults({ jsonDetails: true });
 const children = [];
 const version = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).version;
-const output = path.join(tmp, 'release');
+const broadcastManifest = JSON.parse(fs.readFileSync(path.join(broadcastSource, 'package.json'), 'utf8'));
 const project = path.join(tmp, 'project with spaces');
-fs.mkdirSync(project);
+const devProject = path.join(tmp, 'dev project');
+const home = path.join(tmp, 'home');
+const prefix = path.join(tmp, 'prefix');
+for (const dir of [project, devProject, home, prefix]) fs.mkdirSync(dir, { recursive: true });
 const records = path.join(project, 'node_modules/.ineedbetterui');
-const unpacked = path.join(tmp, 'unpacked');
-fs.mkdirSync(unpacked);
-const env = { ...process.env, npm_config_cache: path.join(tmp, 'npm-cache') };
+// The core's postinstall registers skills in the home folder, so it is a temporary one.
+const env = { ...process.env, HOME: home, USERPROFILE: home, npm_config_cache: path.join(tmp, 'npm-cache') };
 delete env.INEEDBETTERUI_TOKEN;
-const command = (file, args, options = {}) => {
-  const result = spawnSync(file, args, { encoding: 'utf8', env, ...options });
-  if (result.status !== 0) throw new Error(`${file} failed: ${result.stdout || ''}${result.stderr || ''}`);
+const npmCli = process.env.npm_execpath || path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
+const npm = (args, options = {}) => {
+  const result = spawnSync(process.execPath, [npmCli, ...args], { encoding: 'utf8', env, ...options });
+  if (result.status !== 0) throw new Error(`npm ${args.join(' ')} failed: ${result.stdout || ''}${result.stderr || ''}`);
   return result.stdout;
 };
-const npmCli = process.env.npm_execpath || path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
-const coreRoot = path.join(unpacked, 'package');
+const globalModules = process.platform === 'win32' ? path.join(prefix, 'node_modules') : path.join(prefix, 'lib/node_modules');
+const coreRoot = path.join(globalModules, 'ineedbetterui');
 const coreScript = path.join(coreRoot, 'plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs');
-let extensionScript;
+const extensionScript = path.join(globalModules, 'ineedbetterui-broadcast/ineedbetterui.mjs');
 const startCore = () => startServer(project, [], { script: coreScript, children, env });
-const startExtension = (args = []) => startServer(project, ['--core', coreRoot, ...args], { script: extensionScript, children, env });
+// No --core: the installed command finds the core next to it.
+const startExtension = (args = []) => startServer(project, args, { script: extensionScript, children, env });
 const apiClient = createApiClient();
 let base;
 const api = (method, route, body, headers) => apiClient.request(base, method, route, body, headers);
@@ -44,33 +52,47 @@ const retry = async fn => {
   }
   throw last;
 };
+const waitForMode = async (url, mode) => {
+  for (let attempt = 0; attempt < 75; attempt += 1) {
+    await sleep(200);
+    try {
+      const health = await (await fetch(url + '/api/health')).json();
+      if (health.mode === mode) return health;
+    } catch {}
+  }
+  return null;
+};
 
 try {
-  const probe = path.join(repo, 'packages/broadcast/probe.private.txt');
-  fs.writeFileSync(probe, 'must not ship');
-  try { command(process.execPath, [path.join(repo, 'scripts/build-broadcast.mjs'), output]); }
-  finally { fs.rmSync(probe, { force: true }); }
-  const manifest = JSON.parse(fs.readFileSync(path.join(output, 'broadcast-release.json'), 'utf8'));
-  const archive = path.join(output, manifest.archive);
-  const bytes = fs.readFileSync(archive);
-  check('release manifest matches core version and archive SHA-256', manifest.version === version && manifest.coreVersion === version && manifest.sha256 === createHash('sha256').update(bytes).digest('hex'));
-  const members = command('tar', ['-tzf', archive]).trim().split(/\r?\n/);
-  check('source archive contains only broadcast and excludes private files', members.every(file => file.startsWith('broadcast/') && !file.includes('.private.') && !file.includes('..')) && members.includes('broadcast/lib/qr.mjs') && !members.some(file => file.includes('server-runtime.mjs')), members);
-  const extDir = path.join(records, 'extensions', version);
-  fs.mkdirSync(extDir, { recursive: true });
-  command('tar', ['-xzf', archive, '-C', extDir]);
-  extensionScript = path.join(extDir, 'broadcast/ineedbetterui.mjs');
+  check('broadcast package version follows the core', broadcastManifest.version === version && broadcastManifest.ineedbetteruiCoreVersion === version, broadcastManifest);
+  check('broadcast package has a command and no install scripts', broadcastManifest.bin?.['ineedbetterui-broadcast'] === 'ineedbetterui.mjs' && !broadcastManifest.private && !['preinstall', 'install', 'postinstall'].some(name => broadcastManifest.scripts?.[name]), broadcastManifest);
 
-  // Use the npm artifact, not source paths, as the shared core.
-  const packed = command(process.execPath, [npmCli, 'pack', '--pack-destination', tmp, '--silent'], { cwd: repo }).trim().split(/\r?\n/).at(-1);
-  command('tar', ['-xzf', path.join(tmp, packed), '-C', unpacked]);
-  check('packed core has no broadcast package or QR encoder', !fs.existsSync(path.join(coreRoot, 'packages')) && !fs.existsSync(path.join(coreRoot, 'plugins/ineedbetterui/skills/ineedbetterui/lib/qr.mjs')));
+  const probe = path.join(broadcastSource, 'lib/probe.private.txt');
+  fs.writeFileSync(probe, 'must not ship');
+  let members;
+  try { members = JSON.parse(npm(['pack', '--dry-run', '--json'], { cwd: broadcastSource }))[0].files.map(file => file.path); }
+  finally { fs.rmSync(probe, { force: true }); }
+  check('broadcast package ships its command, LAN code and UI only', members.includes('ineedbetterui.mjs') && members.includes('lib/qr.mjs') && members.includes('ui/page.js') && members.every(file => !file.includes('.private.') && !file.includes('server-runtime')), members);
+
+  const coreTgz = npm(['pack', '--pack-destination', tmp, '--silent'], { cwd: repo }).trim().split(/\r?\n/).at(-1);
+  const broadcastTgz = npm(['pack', '--pack-destination', tmp, '--silent'], { cwd: broadcastSource }).trim().split(/\r?\n/).at(-1);
+  npm(['install', '-g', '--prefix', prefix, path.join(tmp, coreTgz), path.join(tmp, broadcastTgz), '--no-audit', '--no-fund']);
+  const commandShim = process.platform === 'win32' ? path.join(prefix, 'ineedbetterui-broadcast.cmd') : path.join(prefix, 'bin/ineedbetterui-broadcast');
+  check('global install adds the ineedbetterui-broadcast command', fs.existsSync(commandShim) && fs.existsSync(extensionScript));
+  check('installed core has no broadcast code, QR encoder or development tools', !fs.existsSync(path.join(coreRoot, 'packages')) && !fs.existsSync(path.join(coreRoot, 'scripts')) && !fs.existsSync(path.join(coreRoot, 'plugins/ineedbetterui/skills/ineedbetterui/lib/qr.mjs')));
+  const versionRun = spawnSync(process.execPath, [extensionScript, '--version'], { encoding: 'utf8', env });
+  check('broadcast command prints its version', versionRun.stdout.trim() === version, versionRun.stdout + versionRun.stderr);
+  const missingCore = spawnSync(process.execPath, [extensionScript, '--core', home], { encoding: 'utf8', env, cwd: project });
+  check('broadcast command refuses a folder that is not the core', missingCore.status === 1 && missingCore.stderr.includes('is not an ineedbetterui package directory'), missingCore.stderr);
 
   const local = startCore();
   await local.ready;
   base = local.url();
   const localHealth = (await api('GET', '/api/health')).data;
-  check('downloaded source alone does not enable broadcast', localHealth.mode === 'local' && localHealth.broadcast === false);
+  check('installing the broadcast package alone does not enable broadcast', localHealth.mode === 'local' && localHealth.broadcast === false);
+  const localHtml = await (await fetch(base + '/')).text();
+  check('local settings show the version-pinned install command instead of the broadcast control', localHtml.includes('id="broadcast-install"') && localHtml.includes(`npm i -g ineedbetterui-broadcast@${version}`) && !localHtml.includes('id="broadcast-toggle"'));
+  check('installed core has no development switch', !localHtml.includes('dev-mode-switch') && (await api('POST', '/api/dev/mode', { mode: 'broadcast' }, { 'X-Ineedbetterui-Agent': 'user' })).status === 404);
   const q = await api('POST', '/api/entries', { kind: 'question', rawBody: 'preserve this question', cleanedBody: 'preserve this question' });
   const existingToken = Object.keys(JSON.parse(fs.readFileSync(path.join(records, 'project.json'), 'utf8')).agents)[0];
   const mismatch = startExtension(['--broadcast']);
@@ -83,13 +105,13 @@ try {
   await extension.ready;
   base = extension.url();
   const stateBefore = (await api('GET', '/api/state')).data;
-  check('separate source preserves the transcript and open answer', stateBefore.entryCount === 1 && stateBefore.lastEntry.id === q.data.entry.id && stateBefore.answering.open);
+  check('broadcast package preserves the transcript and open answer', stateBefore.entryCount === 1 && stateBefore.lastEntry.id === q.data.entry.id && stateBefore.answering.open);
   const reply = await api('POST', '/api/entries', { kind: 'done', body: 'answer after mode switch' }, { 'X-Ineedbetterui-Agent': existingToken });
-  check('existing registration token records through the separate server', reply.status === 201 && reply.data.entry.agent === q.data.entry.agent, reply.data);
+  check('existing registration token records through the broadcast server', reply.status === 201 && reply.data.entry.agent === q.data.entry.agent, reply.data);
   const transcriptPath = path.join(records, 'transcript.jsonl');
   const saved = fs.readFileSync(transcriptPath, 'utf8');
   const health = (await api('GET', '/api/health')).data;
-  check('separate source is local until broadcast is enabled', health.mode === 'broadcast' && health.broadcast === false);
+  check('broadcast package is local until broadcast is enabled', health.mode === 'broadcast' && health.broadcast === false);
   const bad = await api('PATCH', '/api/settings', { broadcast: true, maxResponseChars: -1 });
   check('broadcast settings reject a bad mixed request without enabling LAN access', bad.status === 400 && (await api('GET', '/api/health')).data.broadcast === false);
   check('broadcast field must be boolean', (await api('PATCH', '/api/settings', { broadcast: 'yes' })).status === 400);
@@ -120,7 +142,7 @@ try {
   const client = html.slice(html.lastIndexOf('<script>') + 8, html.lastIndexOf('</script>'));
   let compiled = true;
   try { new Function(client); } catch (error) { compiled = error.message; }
-  check('separate page composes valid JavaScript and broadcast controls', compiled === true && html.includes('id="broadcast-toggle"') && html.includes('function makeQrFigure') && html.includes('agent-token:'), compiled);
+  check('broadcast page composes valid JavaScript and broadcast controls without the install hint', compiled === true && html.includes('id="broadcast-toggle"') && html.includes('function makeQrFigure') && html.includes('agent-token:') && !html.includes('id="broadcast-install"'), compiled);
   const foreignHost = await new Promise((resolve, reject) => {
     const request = http.get(base + '/api/state', { headers: { Host: 'evil.example' } }, response => { response.resume(); resolve(response.statusCode); });
     request.on('error', reject);
@@ -138,13 +160,13 @@ try {
   await explicit.ready;
   base = explicit.url();
   const restartedInfo = (await api('GET', '/api/state')).data.broadcast;
-  check('explicit separate startup enables broadcast with a new token', restartedInfo?.enabled && restartedInfo.url !== info.url && explicit.output().includes('broadcast access on'));
+  check('explicit startup enables broadcast with a new token', restartedInfo?.enabled && restartedInfo.url !== info.url && explicit.output().includes('broadcast access on'));
   await stopServer(explicit, 150);
   const restored = startCore();
   await restored.ready;
   base = restored.url();
   const restoredState = (await api('GET', '/api/state')).data;
-  check('normal npm restart returns to local mode and preserves records', (await api('GET', '/api/health')).data.mode === 'local' && restoredState.broadcast === null && restoredState.entryCount === 2 && fs.readFileSync(transcriptPath, 'utf8').startsWith(saved));
+  check('normal restart returns to local mode and preserves records', (await api('GET', '/api/health')).data.mode === 'local' && restoredState.broadcast === null && restoredState.entryCount === 2 && fs.readFileSync(transcriptPath, 'utf8').startsWith(saved));
   await stopServer(restored, 150);
 
   const packagePath = path.join(coreRoot, 'package.json');
@@ -152,13 +174,35 @@ try {
   fs.writeFileSync(packagePath, JSON.stringify({ ...coreManifest, version: '0.0.0' }));
   const incompatible = startExtension(['--broadcast']);
   await incompatible.ready;
-  check('separate entrypoint refuses an incompatible core before startup', await incompatible.exited === 1 && incompatible.output().includes('requires ineedbetterui'), incompatible.output());
+  check('broadcast command refuses an incompatible core before startup', await incompatible.exited === 1 && incompatible.output().includes(`requires ineedbetterui ${version}`), incompatible.output());
   fs.writeFileSync(packagePath, JSON.stringify(coreManifest));
+
+  // ---------- development switch, from the checkout's source ----------
+  const dev = startServer(devProject, [], { children, env });
+  await dev.ready;
+  const devBase = dev.url();
+  base = devBase;
+  const devHtml = await (await fetch(devBase + '/')).text();
+  check('a source checkout adds the development switch', devHtml.includes('dev-mode-switch') && devHtml.includes('id="broadcast-install"'));
+  const devAgent = (await api('POST', '/api/agents', { model: 'test' })).data.token;
+  check('only the page may switch the development server', (await api('POST', '/api/dev/mode', { mode: 'broadcast' }, { 'X-Ineedbetterui-Agent': devAgent })).status === 403);
+  check('development switch refuses an unknown mode', (await api('POST', '/api/dev/mode', { mode: 'lan' }, { 'X-Ineedbetterui-Agent': 'user' })).status === 400);
+  const toBroadcast = await api('POST', '/api/dev/mode', { mode: 'broadcast' }, { 'X-Ineedbetterui-Agent': 'user' });
+  const asBroadcast = await waitForMode(devBase, 'broadcast');
+  check('development switch restarts as the broadcast package on the same port with LAN off', toBroadcast.status === 202 && asBroadcast?.port === dev.port() && asBroadcast.broadcast === false && asBroadcast.pid !== dev.child.pid, asBroadcast);
+  const broadcastHtml = await (await fetch(devBase + '/')).text();
+  check('switched page has the broadcast control and the switch', broadcastHtml.includes('id="broadcast-toggle"') && broadcastHtml.includes('dev-mode-switch'));
+  await api('POST', '/api/dev/mode', { mode: 'local' }, { 'X-Ineedbetterui-Agent': 'user' });
+  const asLocal = await waitForMode(devBase, 'local');
+  check('development switch returns to local on the same port', asLocal?.port === dev.port() && asLocal.pid !== asBroadcast?.pid, asLocal);
+  const stopped = spawnSync(process.execPath, [path.join(repo, 'bin/ineedbetterui.mjs'), 'stop'], { encoding: 'utf8', env, cwd: devProject });
+  check('a switched server stops like any other', stopped.stdout.includes('Stopped the ineedbetterui server'), stopped.stdout + stopped.stderr);
 } finally {
   for (const server of children) {
     if (server.exitCode !== null || server.signalCode !== null) continue;
     await stopServer({ child: server, exited: new Promise(resolve => server.once('exit', resolve)) });
   }
+  spawnSync(process.execPath, [path.join(repo, 'bin/ineedbetterui.mjs'), 'stop'], { env, cwd: devProject });
   await sleep(200);
   await removeTemp(tmp);
 }

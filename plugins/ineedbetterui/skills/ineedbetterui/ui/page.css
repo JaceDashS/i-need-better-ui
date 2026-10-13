@@ -354,3 +354,6 @@ time,.muted{color:var(--muted);font-size:12px}
 @keyframes reply-lock-body{0%,50%{transform:none}75%{transform:scale(1.08,.92)}100%{transform:none}}
 @keyframes reply-lock-ring{from{box-shadow:0 0 0 0 color-mix(in srgb,var(--accent) 55%,transparent)}to{box-shadow:0 0 0 5px transparent}}
 @media (prefers-reduced-motion:reduce){.reply-toggle{transition:none}.reply-toggle:active{transform:none}.reply-toggle.is-locking,.reply-toggle.is-locking .lock-shackle,.reply-toggle.is-locking .lock-body{animation:none}}
+.broadcast-install{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
+.broadcast-install-title{font-weight:600}
+.broadcast-install-code{margin:8px 0 0;font-size:12px;white-space:pre;overflow-x:auto}

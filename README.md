@@ -156,13 +156,19 @@ The button at the foot of the sidebar switches the theme, and until you touch it
 
 ## Network access
 
-The npm package provides **local mode only**. It contains no LAN transport, access-token implementation, QR encoder, or broadcast controls.
+The `ineedbetterui` package provides **local mode only**. It contains no LAN transport, access-token implementation, QR encoder, or broadcast controls. In their place, Settings shows how to install sharing.
 
-To share the page on your phone or another device, explicitly ask the skill to run in broadcast mode. The skill downloads the matching version of the separate broadcast source from this repository's GitHub release, verifies the archive, places it separately in the project's records folder, and restarts the server with it. It preserves the transcript and registrations; it does not overwrite your npm installation. Nothing is downloaded for ordinary local use or a question about broadcast.
+To open the page from your phone or another device, install the separate `ineedbetterui-broadcast` package with the same version, then restart the server through it from the project folder:
 
-The broadcast page adds **Broadcast access** to Settings, with a QR code, address and copy button. The shared address contains a token; anyone on the network who has it can read and change the transcript over plain HTTP. Only this computer may turn sharing on or off. To return to local mode, stop the server and run `ineedbetterui` normally. Downloaded source alone never enables sharing.
+```bash
+npm i -g ineedbetterui-broadcast@<ineedbetterui version>
+ineedbetterui stop
+ineedbetterui-broadcast --broadcast
+```
 
-The npm command `ineedbetterui --broadcast` is refused. The skill follows [the broadcast procedure](plugins/ineedbetterui/skills/ineedbetterui/references/broadcast.md) to run the separate source entrypoint. A missing release leaves the current server intact.
+You can also ask the agent to switch to broadcast; it checks that the package is installed and gives you the install command if it is not. Nothing is downloaded at run time, and the broadcast package has no install scripts.
+
+The broadcast page adds **Broadcast access** to Settings, with a QR code, address and copy button. The shared address contains a token; anyone on the network who has it can read and change the transcript over plain HTTP. Only this computer may turn sharing on or off. To return to local mode, stop the server and run `ineedbetterui` normally. The transcript and registrations are kept across the switch.
 
 ## Where transcripts are stored
 
@@ -177,7 +183,7 @@ Run these in a terminal, from the project folder where it matters.
 | Command | What it does |
 |---|---|
 | `ineedbetterui` | Start the server for the project in the current folder, or print the URL of the one already running |
-| `ineedbetterui --broadcast` | Same, but start with network access already on |
+| `ineedbetterui-broadcast` | From the separate broadcast package: start the server with **Broadcast access** in Settings; add `--broadcast` to start with network access already on |
 | `ineedbetterui stop` | Stop the server for the project in the current folder |
 | `ineedbetterui status` | What is being recorded here: the server, the agents connected to it and the last entries. An agent that loses track of the conversation uses it to find its place again |
 | `ineedbetterui register`, `record`, `progress`, `attach` | What the agent uses to write to the transcript and hand you files; you do not need them |
@@ -189,6 +195,7 @@ Run these in a terminal, from the project folder where it matters.
 
 ```bash
 npm update -g ineedbetterui
+npm update -g ineedbetterui-broadcast   # if you installed it; the versions must match
 ```
 
 The install script registers the new skill files again. If it did not run, use `ineedbetterui install`.
@@ -197,7 +204,7 @@ npm does not run uninstall scripts, so remove the skill before the package:
 
 ```bash
 ineedbetterui uninstall            # transcripts stay in each project
-npm uninstall -g ineedbetterui
+npm uninstall -g ineedbetterui ineedbetterui-broadcast
 ```
 
 `uninstall` removes only folders it installed.
@@ -227,6 +234,8 @@ Open this repository root in Codex or Claude Code to use the repository-local de
 
 The canonical skill source stays under `.agents/skills/ineedbetterui-dev/`, outside the npm package. Rerun the installer after changing the skill. Both agents use `node bin/ineedbetterui.mjs` rather than the globally installed command.
 
+In a source checkout the page has a **DEV** switch on its right edge. **Local** and **Broadcast** restart the server for this folder on the same port as the core alone or through `packages/broadcast/` with network access off, so both versions of the page can be compared. The switch lives in `scripts/dev-tools.mjs` and is not part of either npm package.
+
 Open the URL it prints, then send a request to test recording, question wording, outlines, or pinned replies. Records are stored in the repository's `node_modules/.ineedbetterui/`; the sample data under `tester/node_modules/.ineedbetterui/` is separate.
 
 After changing server or UI source, restart the local server and reload the page:
@@ -242,6 +251,6 @@ node bin/ineedbetterui.mjs
 
 ## Source packages and releases
 
-The repository keeps the npm core in `bin/` and `plugins/ineedbetterui/skills/ineedbetterui/`, and the separately distributed broadcast source in `packages/broadcast/`. The npm `files` allowlist excludes `packages/`, development skills, tests, and release scripts. Shared recording and lifecycle code has one implementation in the core.
+The repository holds two npm packages: `ineedbetterui` (`bin/` and `plugins/ineedbetterui/skills/`) and `ineedbetterui-broadcast` (`packages/broadcast/`). The core's `files` allowlist excludes `packages/`, development skills and tools, and tests. Shared recording and lifecycle code has one implementation in the core; the broadcast package loads it from the core installed next to it.
 
-`npm run build:broadcast` creates a versioned source archive and SHA-256 manifest in `dist/`. Publish the matching GitHub release before publishing the npm core; its `broadcastSource` metadata points to those versioned assets. See [broadcast release notes](packages/broadcast/README.md#release). Local development neither publishes nor fetches releases.
+Both packages always carry the same version. Publish the core first, then the broadcast package (`npm publish ./packages/broadcast`). See [broadcast release notes](packages/broadcast/README.md#release).

@@ -1,8 +1,39 @@
 {
   "name": "ineedbetterui-broadcast",
   "version": "0.4.0",
-  "private": true,
+  "description": "LAN sharing for ineedbetterui: open the transcript page from a phone or another device on your network.",
+  "keywords": [
+    "ineedbetterui",
+    "transcript",
+    "lan",
+    "qr-code"
+  ],
+  "author": "jacedashs",
+  "license": "MIT",
+  "homepage": "https://github.com/JaceDashS/ineedbetterui/tree/main/packages/broadcast#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JaceDashS/ineedbetterui.git",
+    "directory": "packages/broadcast"
+  },
+  "bugs": {
+    "url": "https://github.com/JaceDashS/ineedbetterui/issues"
+  },
   "type": "module",
+  "bin": {
+    "ineedbetterui-broadcast": "ineedbetterui.mjs"
+  },
+  "files": [
+    "ineedbetterui.mjs",
+    "lib/",
+    "ui/",
+    "!**/*.private.*"
+  ],
   "ineedbetteruiCoreVersion": "0.4.0",
-  "engines": { "node": ">=24" }
+  "scripts": {
+    "prepublishOnly": "node ../../tests/run-all.mjs"
+  },
+  "engines": {
+    "node": ">=24"
+  }
 }
