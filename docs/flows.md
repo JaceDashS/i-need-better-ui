@@ -1,0 +1,75 @@
+# 주요 흐름
+
+[개발 문서 목차](README.md)
+
+## 시작과 등록
+
+1. 에이전트가 프로젝트 폴더에서 `ineedbetterui`를 백그라운드로 실행하면 서버가 주소를 출력합니다.
+2. `ineedbetterui register --model <model>` → `POST /api/agents` → `{agent, token}`
+3. 이후 모든 명령은 `--token`(또는 `INEEDBETTERUI_TOKEN`)을 넘깁니다.
+
+## 질문 하나의 처리 과정
+
+```mermaid
+sequenceDiagram
+  participant U as 사용자
+  participant A as 에이전트
+  participant C as CLI
+  participant S as 서버
+  participant P as 페이지
+  U->>A: 메시지
+  A->>C: record question --raw --cleaned
+  C->>S: POST /api/entries {kind:question, knownHead}
+  S-->>P: SSE {head, state}
+  S-->>C: entry, brief, sync, next
+  C->>C: sync.head 저장
+  A->>C: progress "..."
+  C->>S: POST /api/progress (기록 안 됨)
+  S-->>P: SSE {head, state}
+  opt 사용자에게 줄 파일
+    A->>C: attach <path>
+    C->>S: POST /api/files
+    S-->>C: file.markdown 링크
+  end
+  alt Add reply 꺼짐
+    A->>C: record done|report|decision|error|other --file reply.md
+    C->>S: POST /api/entries
+  else Add reply 켜짐 (brief.replyTo)
+    A->>S: GET /api/entries/:id, 이어서 POST /api/pin/edit {old,new} 또는 {edits}
+  end
+  S-->>P: SSE {head, state}
+  S-->>C: entry, sync, next (답변 닫힘)
+```
+
+- **질문**: `rawBody`와 `cleanedBody`를 담은 `POST /api/entries`입니다. 저장되는 `body`는 `questionMode`를 따릅니다. 다른 에이전트가 답하는 중이면 `409`로 거부됩니다. 답변이 열린 동안 같은 텍스트로, 또는 같은 `clientRef`로 다시 보내면 기존 항목을 돌려줍니다(`deduplicated: true`). 응답에는 `brief`(`replyLimit`, Add reply가 켜져 있으면 `replyTo`, 진행 중인 개요 단계, 종류별 `unseen` 개수), `sync`, `next`가 들어 있습니다.
+- **진행 상태**: `POST /api/progress {text}`(최대 200자)는 `runtime.progress`를 정하고, 10분 잠금 시간을 다시 재고, 페이지에 알립니다. 아무것도 기록하지 않습니다.
+- **첨부**: `POST /api/files {name, content(base64)}`(최대 20 MB)는 답변에 넣을 `/api/files/<id>/<name>` 링크를 돌려줍니다.
+- **답변**: 질문이 아닌 `kind`와 `body`를 담은 `POST /api/entries`입니다. 열린 답변이 없을 때, 다른 에이전트가 답하는 중일 때, `maxResponseChars`를 넘을 때, Add reply가 켜져 있을 때 거부됩니다. 진행 중인 개요 단계는 `outlineNo`로 저장되고, 이 항목이 답변을 닫습니다.
+- **Add reply와 고정 문서 편집**: 사용자가 답변을 고정하고 Add reply를 켜면(`pin-reply` 이벤트), 에이전트의 답변은 `{old, new}`나 `{edits:[...]}`를 담은 `POST /api/pin/edit`이어야 합니다. 각 `old`는 정확히 한 번 나와야 하고 서로 겹치면 안 됩니다. 서버는 `revises`와 새 본문 전체를 담은 새 항목을 쓰고, 고정을 그 항목으로 옮기는 `pin` 이벤트를 씁니다. Add reply를 계속 켜 두면 `pinReply` 대상이 새 수정본을 따라가고, 아니면 답변 하나로 꺼집니다.
+- **개요**(선택): `PATCH /api/outline {items, version}`이 단계를 정합니다. 개요가 이미 있으면 현재 `version`이 필요하고, 에이전트는 항목을 지우거나 시작된 항목의 번호를 바꿀 수 없습니다. `PATCH /api/outline/status`는 하위 항목이 없는 항목을 `pending` ↔ `active` ↔ `done`으로 한 단계씩 옮깁니다.
+
+## 컨텍스트가 부족할 때
+
+- 이전 묶음: `ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>` → `GET /api/messages?beforeHead=...&limit=...`. `batch.messages`(`hash`가 붙은 전체 항목), `hasMore`, 다음 호출용 `nextBeforeHead`를 돌려줍니다.
+- 항목 하나: `GET /api/entries/:id`가 항목 하나를 통째로 돌려줍니다. 고정 문서를 편집하기 전에 읽을 때도 씁니다.
+- 페이지와 `status`의 페이징: `GET /api/entries?last=N`, `?before=<id>&limit=N`, `?after=<id>`, `&full=1`, `?replyTo=<id>`
+
+## 컨텍스트를 잃은 뒤
+
+`ineedbetterui status`는 토큰이 필요 없습니다. `project.json`, `GET /api/health`, `GET /api/state`, `GET /api/agents`, 최근 `messageBatchSize`개 항목을 읽어 다음을 출력합니다: 서버, 등록된 에이전트와 토큰·질문 수, 답하고 있는 에이전트, 개요, 고정, 본문이 담긴 `recent` 항목, `next` 안내. 전에 등록한 대화는 예전 토큰을 다시 쓰고, 새 대화는 자기 이름으로 등록합니다. head를 모르는 에이전트는 다음 `sync`에서 마지막 초기화 이후의 대화를 받습니다(상태 `none` 또는 `unknown`).
+
+## 페이지가 쓰는 API
+
+| 동작 | API |
+|---|---|
+| 처음 불러오기와 위로 스크롤 | `GET /api/state`, `GET /api/entries?last=N&full=1`, `?before=<id>` |
+| 실시간 갱신 | `GET /api/events`(SSE), `GET /api/sync?knownHead=&limit=0`, `GET /api/entries?after=` |
+| 고정 패널 | `GET /api/entries/:id`, `GET /api/entries?replyTo=<id>&full=1` |
+| 고정·고정 해제 | `POST /api/pin {target}` |
+| Add reply 스위치 | `POST /api/pin/reply {active, persistent}` |
+| 설정 | `PATCH /api/settings {questionMode, maxResponseChars, messageBatchSize}`(브로드캐스트 모드에서는 `broadcast` 추가) |
+| 개요 지우기 | `DELETE /api/outline` |
+| 답변 취소 | `POST /api/answer/cancel` |
+| 초기화 | `POST /api/reset {confirm:true}` |
+| `file:` 링크 | `GET /api/local?path=`(보기, 최대 1 MB 텍스트), `POST /api/local/open {path, line}`(`INEEDBETTERUI_EDITOR`의 편집기, 기본 `code`) |
+| 첨부 파일 | `GET /api/files/:id/:name` |

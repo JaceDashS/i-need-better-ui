@@ -1,0 +1,31 @@
+# 테스트
+
+[개발 문서 목차](README.md)
+
+`npm test`(= `node tests/run-all.mjs`)는 각 테스트 모음을 별도 프로세스로 실행하고 실패한 모음을 알려 줍니다.
+
+| 모음 | 확인하는 것 |
+|---|---|
+| `docs-test.mjs` | reference.md가 코드와 맞는지(아래 참고) |
+| `sync-test.mjs` | 기록 폴더, `project.json`, 재시작과 포트 재사용, 해시 체인, sync와 메시지 묶음 |
+| `render-test.mjs` | 페이지 스크립트가 컴파일되고 항목과 컨트롤을 그리는지 |
+| `core-test.mjs` | 서버 API: 질문, 답변, 답변 잠금, 중복 제거, 고정, 개요, 설정, 초기화 |
+| `cli-test.mjs` | `npm pack`, 임시 경로로 전역 설치, 스킬 등록, 시작·종료, 제거, 패키지 내용 |
+| `broadcast-test.mjs` | 브로드캐스트 패키지 내용, 임시 전역 경로에 두 패키지 설치, LAN 토큰, 모드 분리, 로컬 설치 안내, 개발 스위치 |
+| `tutorial-test.mjs` | 튜토리얼 실행기: 실행마다 별도 폴더와 서버, 첫 보고 |
+
+`tests/helpers/`의 도우미가 임시 폴더에서 서버를 시작하고, API 클라이언트와 결과 보고를 제공합니다.
+
+`cli-test`와 `broadcast-test`는 물려받은 `npm_config_*` 환경 변수를 지운 뒤 npm을 실행합니다. `npm publish --dry-run`처럼 배포 중에 테스트가 돌 때 그 옵션이 테스트 안의 `npm install`까지 전달되지 않게 하기 위해서입니다.
+
+## docs-test 규칙
+
+docs-test는 서버(`ineedbetterui.mjs`와 `lib/**/*.mjs`)와 CLI를 훑어, reference.md에 다음이 모두 적혀 있지 않으면 실패합니다.
+
+- `url.pathname`과 비교하는 모든 `/api/...` 경로(`/api/entries/:id` 포함)
+- 모든 `searchParams.get(...)` 쿼리 옵션
+- `t: '...'`로 쓰는 모든 이벤트 종류
+- 모든 CLI 명령과 `--flag`
+- 스킬 폴더의 비공개가 아닌 모든 파일
+
+경로, 쿼리 옵션, 이벤트 종류, 명령, 플래그, 스킬 파일을 추가하면 같은 변경에서 reference.md에도 적어야 합니다.
