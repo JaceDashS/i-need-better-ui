@@ -166,3 +166,8 @@
 - Definition: The spaced title shown by clients that support skill UI metadata, separate from the skill identifier used for invocation.
 - Code: `agents/openai.yaml`, `interface.display_name`
 - Notes: Product, development, and tutorial identifiers remain `ineedbetterui`, `ineedbetterui-dev`, and `ineedbetterui-tutorial`.
+
+## Repository link
+- Definition: The GitHub source link shown beside the contact email in Settings.
+- Code: `.settings-contact`, `https://github.com/JaceDashS/ineedbetterui`
+- Notes: Opens in a separate tab in both local and broadcast views.
