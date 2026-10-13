@@ -176,10 +176,12 @@ export async function handleMutationRoutes(req, res, url, context) {
     try {
       const body = await context.readJson(req);
       if (typeof body.active !== 'boolean') throw new Error('This switches Add reply for the pinned entry and needs {"active": true|false}. To edit the pinned document, send old and new to POST /api/pin/edit.');
+      if (body.persistent !== undefined && typeof body.persistent !== 'boolean') throw new Error('persistent must be a boolean.');
+      if (body.persistent === true && !body.active) throw new Error('Persistent Add reply must be active.');
       const pinned = runtime().current.pin?.target ? context.currentEntry(runtime().current.pin.target) : null;
       if (body.active && (!pinned || pinned.kind === 'question')) throw new Error('Pin a reply before turning on Add reply.');
       const source = res.fromPage ? 'user' : 'agent';
-      const ownHash = context.appendEvent({ t: 'pin-reply', time: context.nowIso(), active: body.active, target: body.active ? pinned.id : null, source });
+      const ownHash = context.appendEvent({ t: 'pin-reply', time: context.nowIso(), active: body.active, persistent: body.active && body.persistent === true, target: body.active ? pinned.id : null, source });
       context.writeResponse(res, 200, { written: true }, body.knownHead, ownHash);
     } catch (error) {
       context.errorResponse(res, 400, error.message);

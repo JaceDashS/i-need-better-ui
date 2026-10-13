@@ -136,3 +136,8 @@
 - Definition: The inquiry address shown in Settings, linking to the user's email application.
 - Code: `.settings-contact`, `mailto:jacedashs@gmail.com`
 - Notes: Shared by local and broadcast views.
+
+## Persistent Add reply
+- Definition: Add reply mode enabled by double-click, retained across edits of the pinned document until turned off or the pin changes.
+- Code: `pinReplyPersistent`, `state.pin.replyPersistent`, `pin-reply.persistent`
+- Notes: Single-click enables one edit; single-click on an active mode turns it off.

@@ -166,9 +166,30 @@ const ineedbetteruiEntries = (() => {
     function addReplyButton(targetId) {
       const state = getState();
       const active = Boolean(state.pin && state.pin.target === targetId && state.pin.replyActive);
+      const persistent = active && state.pin.replyPersistent === true;
       const button = document.createElement('button');
-      button.type = 'button'; button.className = 'reply-toggle'; button.dataset.active = String(active); button.textContent = labels().addReply; button.setAttribute('aria-label', active ? labels().addReplyActive : labels().addReply); button.setAttribute('title', active ? labels().addReplyActive : labels().addReply); button.setAttribute('aria-pressed', String(active));
-      button.addEventListener('click', () => setPinReply(!active));
+      const label = persistent ? labels().addReplyPersistent : active ? labels().addReplyActive : labels().addReply;
+      button.type = 'button'; button.className = 'reply-toggle'; button.dataset.active = String(active); button.dataset.persistent = String(persistent);
+      button.textContent = persistent ? labels().addReplyPersistent : labels().addReply;
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label + '. ' + (active ? labels().addReplyUnlock + ' ' : '') + labels().addReplyHint);
+      button.setAttribute('aria-pressed', String(active));
+      let clickTimer = null;
+      function update(active, persistent = false) {
+        if (!button.isConnected || getState().pin?.target !== targetId) return;
+        setPinReply(active, persistent);
+      }
+      button.addEventListener('click', event => {
+        clearTimeout(clickTimer);
+        if (event.detail === 0) { update(!active); return; }
+        if (event.detail > 1) return;
+        clickTimer = setTimeout(() => update(!active), 400);
+      });
+      button.addEventListener('dblclick', event => {
+        event.preventDefault();
+        clearTimeout(clickTimer);
+        update(true, true);
+      });
       return button;
     }
 

@@ -28,6 +28,7 @@ function emptyCurrentState() {
     outline: { items: [] },
     pin: null,
     pinReply: null,
+    pinReplyPersistent: false,
     questionMode: 'cleaned',
     maxResponseChars: DEFAULT_MAX_RESPONSE_CHARS,
     messageBatchSize: DEFAULT_MESSAGE_BATCH_SIZE,
@@ -78,7 +79,10 @@ function applyEvent(current, event) {
         entryId: entry.id
       };
     }
-    if (event.kind !== 'question' && current.pinReply) current.pinReply = null;
+    if (event.kind !== 'question' && current.pinReply) {
+      if (current.pinReplyPersistent && event.revises === current.pinReply) current.pinReply = entry.id;
+      else { current.pinReply = null; current.pinReplyPersistent = false; }
+    }
     if (event.kind === 'question') current.answering = { open: true, since: event.time, agent: event.agent || null, question: entry.id, cancelled: null };
     else current.answering = closedAnswer();
     return;
@@ -113,7 +117,7 @@ function applyEvent(current, event) {
   if (event.t === 'pin') {
     const target = typeof event.target === 'string' && event.target ? event.target : null;
     current.pin = { target, source: event.source === 'user' ? 'user' : 'agent' };
-    if (current.pinReply && current.pinReply !== target) current.pinReply = null;
+    if (current.pinReply && current.pinReply !== target) { current.pinReply = null; current.pinReplyPersistent = false; }
     return;
   }
   if (event.t === 'outline') {
@@ -125,9 +129,13 @@ function applyEvent(current, event) {
     const active = event.t === 'pin-reply' ? event.active === true : Boolean(target);
     if (!active || !target) {
       current.pinReply = null;
+      current.pinReplyPersistent = false;
       return;
     }
-    if (current.pin?.target === target && current.byId.get(target)?.kind !== 'question') current.pinReply = target;
+    if (current.pin?.target === target && current.byId.get(target)?.kind !== 'question') {
+      current.pinReply = target;
+      current.pinReplyPersistent = event.persistent === true;
+    }
     return;
   }
   if (event.t === 'settings') {
@@ -200,6 +208,7 @@ export function ingestLine(rt, line) {
     current.outline = { items: [] };
     current.pin = null;
     current.pinReply = null;
+    current.pinReplyPersistent = false;
     current.questionMode = 'cleaned';
     current.maxResponseChars = DEFAULT_MAX_RESPONSE_CHARS;
     current.messageBatchSize = DEFAULT_MESSAGE_BATCH_SIZE;

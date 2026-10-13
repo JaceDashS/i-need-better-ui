@@ -129,7 +129,8 @@ export async function startProjectServer(feature = {}) {
         target: pinTarget.id,
         source: current.pin.source,
         revisionCount: pinTarget.revisions.length,
-        replyActive
+        replyActive,
+        replyPersistent: replyActive && current.pinReplyPersistent === true
       } : null,
       answering: answeringSummary(),
       questionMode: current.questionMode,

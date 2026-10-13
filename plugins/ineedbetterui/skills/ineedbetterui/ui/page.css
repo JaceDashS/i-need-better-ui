@@ -339,3 +339,5 @@ time,.muted{color:var(--muted);font-size:12px}
 
 .settings-contact{margin:14px 0 0;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .settings-contact a{color:var(--accent)}
+
+.reply-toggle[data-persistent="true"]{border-style:double;border-width:3px}

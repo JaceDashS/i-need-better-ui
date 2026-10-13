@@ -101,6 +101,8 @@ Pin any answer and it stays at the top of the page while you scroll. It is meant
 
 With **Add reply** turned on, the agent's next answer *edits the pinned document* instead of adding a new message below it. The conversation then shows only what changed, while the pinned area shows the whole document. Ask for the change in words — "add a line about the sampler" — and the agent applies it.
 
+Click **Add reply** once for the next answer only. Double-click to keep it on across answers; the button shows **Add reply (locked)**. Click it once to turn it off. Changing or clearing the pin also turns it off.
+
 While the agent is answering, the pin controls are locked so the document cannot move under it.
 
 ## Working with the agent
