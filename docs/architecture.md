@@ -20,14 +20,14 @@ The paths below abbreviate `plugins/ineedbetterui/skills/ineedbetterui/` as `ski
 - **CLI** ([bin/ineedbetterui.mjs](../bin/ineedbetterui.mjs)). Installs the skills, starts or stops the project server, and wraps the write APIs (`register`, `record`, `progress`, `attach`, `messages`, `status`) so an agent records with one command instead of hand-written HTTP. It finds the server through `project.json` and confirms it with `GET /api/health` (matching `sessionId`).
 - **Project server** ([skill/ineedbetterui.mjs](../plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs)). `startProjectServer(feature)` builds the runtime from the event log, wires the route modules and serves the page. Started with no feature it runs in local mode.
 - **Page** (`skill/ui/`). One HTML file assembled at startup with CSS and JS inlined. It carries no transcript data and loads everything through the API.
-- **Broadcast package** ([packages/broadcast/](../packages/broadcast/)). The separate npm package `ineedbetterui-broadcast`, not part of the core package. Its `ineedbetterui-broadcast` command finds the core installed next to it (or two folders up in a checkout, or `--core`), checks that the versions match, and calls the core's `startProjectServer(feature)` with a feature object that adds LAN binding, an access token, QR codes and a settings control.
+- **Broadcast package** ([packages/broadcast/](../packages/broadcast/)). The separate npm package `ineedbetterui-broadcast`, not part of the core package. Its `ineedbetterui-broadcast` command uses its bundled core (or the current checkout in development, or `--core`), checks that the versions match, and calls the core's `startProjectServer(feature)` with a feature object that adds LAN binding, an access token, QR codes and a settings control.
 - **Development tools** ([scripts/dev-tools.mjs](../scripts/dev-tools.mjs)). Loaded by the core only when the file exists next to the skill, which is only in a source checkout. Adds the local/broadcast switch ([6](#6-development)).
 
 ### Project, session and port
 
 - `sessionIdFor(folder)` ([lib/paths.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs)) is the first 12 hex chars of SHA-256 of the real project path (lower-cased on Windows). One project folder has one server.
 - The server binds `127.0.0.1`. Port choice ([lib/server-runtime.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/server-runtime.mjs)): the port in `project.json` if our server answers there, else that port or the project port `40000 + (sessionId prefix % 20000)`, else any free port. A second start finds the running server and prints `already running on ...`.
-- `start.lock` (created with `wx`, stale after 10 s) serialises concurrent starts. A start refuses to reuse a server running in the other mode (`local` vs `broadcast`).
+- `start.lock` (created with `wx`, stale after 10 s) serialises concurrent starts. A start verifies project identity through health and automatically replaces a server in the other mode (`local` vs `broadcast`) while holding the lock, waiting for its PID to exit and retaining the port. An explicit broadcast start also replaces a broadcast server with sharing off.
 - On start the server writes `project.json.server` (`port`, `pid`, `startedAt`) and `open.html` (a redirect to the page); on exit it clears both if they still name its PID. `ineedbetterui stop` kills the PID from `/api/health` and cleans up itself, because a killed process on Windows gets no signal.
 
 ### Agents and tokens
@@ -62,7 +62,7 @@ Actions only the user may take check `res.fromPage && isLoopbackRequest(req)`: r
 - create a per-process access token and the share URL `http://<lan-ip>:<port>/?t=<token>` with its QR code ([qr.mjs](../packages/broadcast/lib/qr.mjs));
 - inject `globalThis.ineedbetteruiFeature` into the page, which keeps the token in `localStorage`, strips it from the address bar and appends it to every request (`withToken`).
 
-`ineedbetterui --broadcast` is refused with the command that installs the broadcast package. Without the feature, the `<!--FEATURE_SETTINGS-->` slot is filled with `ui/broadcast-install.html`, the install and start commands pinned to the core version. The agent follows [references/broadcast.md](../plugins/ineedbetterui/skills/ineedbetterui/references/broadcast.md): it checks the installed versions and, if the package is missing, gives the user the install command instead of installing it. Broadcast state is not persisted: a normal restart is local.
+`ineedbetterui --broadcast` is refused with the command that installs the broadcast package. Without the feature, the `<!--FEATURE_SETTINGS-->` slot is filled with `ui/broadcast-install.html`, one unversioned install command and an instruction to restart using the broadcast skill. The agent follows [references/broadcast.md](../plugins/ineedbetterui/skills/ineedbetterui/references/broadcast.md): it checks the installed versions and, if the package is missing, gives the user the install command instead of installing it. Broadcast state is not persisted: a normal restart is local.
 
 ## 2. Data model
 
@@ -143,7 +143,7 @@ Page (`skill/ui/`, concatenated in this order into one script):
 | File | Responsibility |
 |---|---|
 | [page.html](../plugins/ineedbetterui/skills/ineedbetterui/ui/page.html) | Shell with `/*CSS*/`, `/*JS*/` and `<!--FEATURE_SETTINGS-->` placeholders |
-| [broadcast-install.html](../plugins/ineedbetterui/skills/ineedbetterui/ui/broadcast-install.html) | Settings block in place of the broadcast control when no feature supplies one; `{{VERSION}}` becomes `@<core version>` |
+| [broadcast-install.html](../plugins/ineedbetterui/skills/ineedbetterui/ui/broadcast-install.html) | Settings block in place of the broadcast control when no feature supplies one; unversioned install command and broadcast skill restart instruction |
 | [page.css](../plugins/ineedbetterui/skills/ineedbetterui/ui/page.css) | All styles, light and dark |
 | [markdown.js](../plugins/ineedbetterui/skills/ineedbetterui/ui/markdown.js) | Markdown to HTML, code highlighting |
 | [diagrams.js](../plugins/ineedbetterui/skills/ineedbetterui/ui/diagrams.js) | Mermaid diagrams, loaded on demand from a pinned CDN version |
@@ -269,7 +269,7 @@ node bin/ineedbetterui.mjs stop     # stop it (records are kept)
 node bin/ineedbetterui.mjs status
 ```
 
-The server can also be started directly with `node plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs`. The page is assembled once at startup, so restart after changing server or UI files. Broadcast from source: stop the local server, then `node packages/broadcast/ineedbetterui.mjs --broadcast` from the project folder; it finds the checkout's core two folders up.
+The server can also be started directly with `node plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs`. The page is assembled once at startup, so restart after changing server or UI files. Broadcast from source: `node packages/broadcast/ineedbetterui.mjs --broadcast` automatically switches the current server from the project folder; it prefers the current checkout's core.
 
 ### Development switch
 
@@ -298,7 +298,11 @@ Helpers in `tests/helpers/` start servers in temp folders and provide an API cli
 ### Packaging and release
 
 - `package.json` `files` publishes only `bin/` and `plugins/ineedbetterui/skills/`, excluding `*.private.*`. `packages/`, `scripts/`, tests and dev skills are not published; `cli-test` checks this.
-- `packages/broadcast/package.json` publishes `ineedbetterui.mjs`, `lib/` and `ui/` as `ineedbetterui-broadcast`, with a `bin` and no install scripts. `ineedbetteruiCoreVersion` names the one core version it runs with; `broadcast-test` checks its contents.
+- `packages/broadcast/package.json` publishes `ineedbetterui.mjs`, `lib/`, `ui/`, `skills/` and the generated `core/` runtime as `ineedbetterui-broadcast`, with a `bin`, a global-only skill `postinstall`, and a snapshot-building `prepack`. `ineedbetteruiCoreVersion` names the one core version it runs with; `broadcast-test` checks its contents.
 - `postinstall` registers the skills (`~/.agents/skills/` for Codex, `~/.claude/skills/` for Claude Code, each with an `.ineedbetterui-install.json` marker) only for global installs, and prints the banner.
 - `prepublishOnly` runs the full test suite.
 Release order: bump `version` in `package.json` and `version` plus `ineedbetteruiCoreVersion` in `packages/broadcast/package.json`; run `npm test`; `npm publish`; then `npm publish ./packages/broadcast`.
+
+### Standalone broadcast installation and shared tutorial
+
+Broadcast prepack (`scripts/prepare-broadcast.mjs`) snapshots the core's publishable files into `packages/broadcast/core/`. The snapshot is excluded from Git and rebuilt before packing. The broadcast package's global postinstall registers broadcast and tutorial skills; the core registers local and tutorial skills. `lib/skill-install.mjs` keeps package owners in one tutorial marker and preserves the other owner on unregistration. The generated `references/product.md` and tutorial launcher resolve the chosen core root instead of requiring a local skill sibling. Neither installer starts a server or enables LAN access.

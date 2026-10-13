@@ -171,3 +171,18 @@
 - Definition: The GitHub source link shown beside the contact email in Settings.
 - Code: `.settings-contact`, `https://github.com/JaceDashS/ineedbetterui`
 - Notes: Opens in a separate tab in both local and broadcast views.
+
+## Broadcast skill
+- Definition: The separately installed LAN-sharing workflow that automatically switches the project server to broadcast mode.
+- Code: `ineedbetterui-broadcast`, `packages/broadcast/skills/ineedbetterui-broadcast`
+- Notes: The local package installs local and tutorial skills; the broadcast package installs broadcast and the same tutorial skill.
+
+## Shared tutorial ownership
+- Definition: Package registrations recorded for the single tutorial directory, so either package can provide it without duplicate skills.
+- Code: `installSkillTargets`, `uninstallSkillTargets`, `.ineedbetterui-install.json.owners`
+- Notes: Removing one owner retains the tutorial for the other owner.
+
+## Bundled broadcast core
+- Definition: The publishable local core files packaged inside the broadcast npm archive for standalone use.
+- Code: `scripts/prepare-broadcast.mjs`, `packages/broadcast/core/`
+- Notes: Does not register the local skill or enable LAN sharing at install time.

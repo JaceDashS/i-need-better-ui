@@ -1,0 +1,3 @@
+interface:
+  display_name: "I Need Better UI Broadcast"
+  short_description: "Share the conversation UI on your local network"

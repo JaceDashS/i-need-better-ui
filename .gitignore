@@ -8,3 +8,8 @@ dist/
 
 .agents/skills/ineedbetterui-tutorial/
 .claude/skills/ineedbetterui-tutorial/
+
+packages/broadcast/core/
+
+.agents/skills/ineedbetterui-broadcast/
+.claude/skills/ineedbetterui-broadcast/

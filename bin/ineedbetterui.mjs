@@ -9,6 +9,8 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { recordsDirFor, sessionIdFor } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs';
 
+import { installSkillTargets, uninstallSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
+
 const APP_NAME = 'ineedbetterui';
 const INSTALL_MARKER = '.ineedbetterui-install.json';
 const HEALTH_TIMEOUT_MS = 600;
@@ -26,26 +28,9 @@ function skillTargets() {
   ]);
 }
 
-function isOurInstall(dir) {
-  return fs.existsSync(path.join(dir, INSTALL_MARKER));
-}
-
-function installSkill(target) {
-  if (fs.existsSync(target.dir) && !isOurInstall(target.dir)) {
-    return `skipped, ${target.dir} exists and was not installed by ${APP_NAME}`;
-  }
-  fs.rmSync(target.dir, { recursive: true, force: true });
-  fs.mkdirSync(path.dirname(target.dir), { recursive: true });
-  // Private notes (*.private.*) stay in the repository and never reach agents.
-  fs.cpSync(target.source, target.dir, { recursive: true, filter: source => !/\.private\./.test(path.basename(source)) });
-  const marker = { app: APP_NAME, version: packageJson.version, source: target.source, installedAt: new Date().toISOString() };
-  fs.writeFileSync(path.join(target.dir, INSTALL_MARKER), `${JSON.stringify(marker, null, 2)}\n`, 'utf8');
-  return `installed ${target.dir} (use ${target.usage})`;
-}
-
 function install() {
   console.log(`${APP_NAME} ${packageJson.version}`);
-  for (const target of skillTargets()) console.log(`${target.tool}: ${installSkill(target)}`);
+  installSkillTargets(skillTargets(), { owner: APP_NAME, version: packageJson.version, coreRoot: packageRoot });
 }
 
 // Block faces with box-drawing edges, which read as light and shadow.
@@ -139,16 +124,7 @@ function banner(useDevice = false) {
 }
 
 function uninstall() {
-  for (const target of skillTargets()) {
-    if (!fs.existsSync(target.dir)) {
-      console.log(`${target.tool}: not installed`);
-    } else if (!isOurInstall(target.dir)) {
-      console.log(`${target.tool}: skipped, ${target.dir} was not installed by ${APP_NAME}`);
-    } else {
-      fs.rmSync(target.dir, { recursive: true, force: true });
-      console.log(`${target.tool}: removed ${target.dir}`);
-    }
-  }
+  uninstallSkillTargets(skillTargets(), APP_NAME);
   console.log(`Transcripts were kept in each project's node_modules/.${APP_NAME} folder.`);
   console.log(`\nTo remove the command as well, run: npm uninstall -g ${APP_NAME}`);
 }
@@ -525,7 +501,7 @@ try {
       banner(true);
     }
   } else if (command === undefined || command === 'start' || command.startsWith('--')) {
-    if (process.argv.includes('--broadcast')) throw new Error(`${APP_NAME} provides local mode only. LAN sharing is the separate ${APP_NAME}-broadcast package: install it with "npm i -g ${APP_NAME}-broadcast@${packageJson.version}", stop this server with "${APP_NAME} stop" and run "${APP_NAME}-broadcast --broadcast" from the project folder.`);
+    if (process.argv.includes('--broadcast')) throw new Error(`${APP_NAME} provides local mode only. LAN sharing is the separate ${APP_NAME}-broadcast package: install it with "npm i -g ${APP_NAME}-broadcast", then restart in broadcast mode using the ${APP_NAME}-broadcast skill.`);
     const { startProjectServer } = await import(pathToFileURL(serverPath).href);
     await startProjectServer();
   } else {

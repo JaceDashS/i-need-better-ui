@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Command-line entry of the ineedbetterui-broadcast npm package: starts the
-// ineedbetterui core installed next to it with LAN sharing available.
+// bundled ineedbetterui core with LAN sharing available.
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createBroadcastFeature } from './lib/network.mjs';
 
@@ -19,8 +20,8 @@ function readCore(dir) {
   }
 }
 
-// The core is found where npm puts it: next to this package after a global
-// install, or two folders up in a source checkout. --core names it explicitly.
+// Source development uses the checkout. Installed packages use their bundled
+// core, with a sibling package as a compatibility fallback; --core overrides it.
 export function findCore(explicit) {
   if (explicit) {
     const root = path.resolve(explicit);
@@ -28,11 +29,11 @@ export function findCore(explicit) {
     if (!core) throw new Error(`${root} is not an ${CORE_NAME} package directory.`);
     return core;
   }
-  for (const dir of [path.resolve(here, '..', CORE_NAME), path.resolve(here, '..', '..')]) {
+  for (const dir of [path.resolve(here, '..', '..'), path.join(here, 'core'), path.resolve(here, '..', CORE_NAME)]) {
     const core = readCore(dir);
     if (core) return core;
   }
-  throw new Error(`${manifest.name} needs ${CORE_NAME} ${manifest.ineedbetteruiCoreVersion} installed next to it. Run "npm i -g ${CORE_NAME}@${manifest.ineedbetteruiCoreVersion}", or pass --core <${CORE_NAME} package directory>.`);
+  throw new Error(`${manifest.name} needs ${CORE_NAME} ${manifest.ineedbetteruiCoreVersion} in its core bundle. Reinstall "npm i -g ${manifest.name}", or pass --core <${CORE_NAME} package directory>.`);
 }
 
 export async function startBroadcastServer(coreRoot, { enabled = false } = {}) {
@@ -50,6 +51,21 @@ export async function startBroadcastServer(coreRoot, { enabled = false } = {}) {
   }));
 }
 
+async function manageSkills(remove = false) {
+  const core = findCore();
+  const { installSkillTargets, uninstallSkillTargets } = await import(pathToFileURL(path.join(core.root, 'plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs')).href);
+  const sources = {
+    'ineedbetterui-broadcast': path.join(here, 'skills/ineedbetterui-broadcast'),
+    'ineedbetterui-tutorial': path.join(core.root, 'plugins/ineedbetterui/skills/ineedbetterui-tutorial')
+  };
+  const targets = Object.entries(sources).flatMap(([name, source]) => [
+    { tool: 'Codex', dir: path.join(os.homedir(), '.agents/skills', name), source, usage: `$${name}` },
+    { tool: 'Claude Code', dir: path.join(os.homedir(), '.claude/skills', name), source, usage: `/${name}` }
+  ]);
+  if (remove) uninstallSkillTargets(targets, manifest.name);
+  else installSkillTargets(targets, { owner: manifest.name, version: manifest.version, coreRoot: core.root });
+}
+
 function help() {
   console.log(`${manifest.name} ${manifest.version}
 
@@ -59,13 +75,28 @@ Run from the project folder whose conversation ${CORE_NAME} records:
   ${manifest.name} --broadcast   start with LAN sharing already on
   ${manifest.name} --core <dir>  use the ${CORE_NAME} package in <dir>
 
-Stop a running local server first with "${CORE_NAME} stop", and stop this one the same way.`);
+Starting this mode automatically switches the project server.
+
+  ${manifest.name} install      register broadcast and shared tutorial skills
+  ${manifest.name} uninstall    remove its skill registrations
+  ${manifest.name} stop         stop the project server`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(path.resolve(process.argv[1]))).href) {
   const args = process.argv.slice(2);
   const coreIndex = args.indexOf('--core');
-  if (args.includes('--version') || args.includes('-v')) {
+  if (args[0] === 'postinstall') {
+    if (process.env.npm_config_global === 'true') {
+      try { await manageSkills(); } catch (error) { console.warn(`Skill registration failed: ${error.message}. Run ineedbetterui-broadcast install to retry.`); }
+    }
+  } else if (args[0] === 'install' || args[0] === 'uninstall') {
+    await manageSkills(args[0] === 'uninstall');
+  } else if (['stop', 'status', 'register', 'record', 'progress', 'attach', 'messages'].includes(args[0])) {
+    const core = findCore();
+    const { spawnSync } = await import('node:child_process');
+    const result = spawnSync(process.execPath, [path.join(core.root, 'bin/ineedbetterui.mjs'), ...args], { stdio: 'inherit', windowsHide: true });
+    process.exitCode = result.status ?? 1;
+  } else if (args.includes('--version') || args.includes('-v')) {
     console.log(manifest.version);
   } else if (args.includes('--help') || args.includes('-h')) {
     help();

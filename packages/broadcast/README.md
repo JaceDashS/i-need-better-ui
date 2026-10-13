@@ -2,30 +2,25 @@
 
 LAN sharing for [ineedbetterui](https://www.npmjs.com/package/ineedbetterui): open the recorded conversation from your phone or another device on your network.
 
-`ineedbetterui` itself is local only. This package adds the network transport, an access token, a QR code and the **Broadcast access** control in Settings. It has no dependencies and no install scripts, and it registers no skills.
+This package adds the network transport, an access token, a QR code and the **Broadcast access** control in Settings. It includes its matching core runtime, so a separate local package is optional.
 
 ## Install
 
-Install it next to `ineedbetterui`, with the same version:
-
 ```bash
-npm i -g ineedbetterui ineedbetterui-broadcast
+npm i -g ineedbetterui-broadcast
 ```
 
-That adds one command, `ineedbetterui-broadcast`. The core's `ineedbetterui` command, skills and transcripts stay as they are.
+Global installation registers **I Need Better UI Broadcast** and **I Need Better UI Tutorial** for Codex and Claude Code. If the local package is also installed, its **I Need Better UI** skill remains and there is one shared tutorial. Installation does not start a server or enable sharing. If install scripts are disabled, run `ineedbetterui-broadcast install`.
 
 ## Use
 
-From the project folder whose conversation is recorded:
+Ask to restart in broadcast mode using `$ineedbetterui-broadcast` (Codex) or `/ineedbetterui-broadcast` (Claude Code). The skill starts from the project folder and automatically replaces a local server with a broadcast server on the same port, preserving records and registrations.
 
-```bash
-ineedbetterui stop                    # if a local server is running
-ineedbetterui-broadcast --broadcast   # start with network access on
-```
+Direct CLI startup is `ineedbetterui-broadcast --broadcast`; no separate stop is needed. Without `--broadcast` the command starts with sharing off. Enable it in Settings when ready. The page provides a token address and QR code for the other device.
 
-Without `--broadcast`, the server starts on this computer only, and you can turn sharing on in Settings. The page shows a QR code and an address with a token; open it on the other device. `ineedbetterui stop` stops this server too, and a normal `ineedbetterui` start is local again.
+The command uses its bundled core. Pass `--core <ineedbetterui package directory>` to use an explicit matching core. Recording and management commands are also available through `ineedbetterui-broadcast`, including `stop`, `status`, `register`, `record`, `progress`, `attach`, and `messages`.
 
-The command finds the `ineedbetterui` package installed next to it. Pass `--core <ineedbetterui package directory>` to use another one. A core of a different version is refused.
+`ineedbetterui-broadcast uninstall` removes this package's skill registration and keeps the tutorial when the local package still owns it. Remove the command with `npm uninstall -g ineedbetterui-broadcast` afterward.
 
 ## Security
 
@@ -42,3 +37,5 @@ The broadcast package owns LAN binding, LAN address discovery, access-token vali
 ## Release
 
 This package is developed in the [ineedbetterui repository](https://github.com/JaceDashS/ineedbetterui) and versioned with the core. When releasing, set the same `version` in the root `package.json`, here, and in `ineedbetteruiCoreVersion`, run `npm test` at the repository root, publish the core, then run `npm publish ./packages/broadcast`.
+
+Before packing, `prepack` runs `scripts/prepare-broadcast.mjs` from the source checkout to copy only publishable core files into `core/`. Private files and development tools are excluded.

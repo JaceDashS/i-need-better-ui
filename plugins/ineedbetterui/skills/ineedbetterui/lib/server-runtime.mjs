@@ -98,7 +98,20 @@ export function createServerRuntime({
     const health = await checkHealth(port);
     if (health?.sessionId !== sessionId) return null;
     const runningMode = health.mode || (health.broadcast ? 'broadcast' : 'local');
-    if (runningMode !== mode) throw new Error(`This project already has a ${runningMode} server. Stop it with "${appName} stop" before starting ${mode} mode; records are kept.`);
+    if (runningMode !== mode || network.restartNeeded?.(health)) {
+      if (!Number.isInteger(health.pid) || health.pid <= 0 || health.pid === process.pid) throw new Error('Invalid project server process.');
+      process.kill(health.pid);
+      let alive = true;
+      for (let attempt = 0; attempt < 100; attempt += 1) {
+        try { process.kill(health.pid, 0); } catch { alive = false; break; }
+        await sleep(50);
+      }
+      if (alive) throw new Error('The previous project server did not stop.');
+      if (readProjectInfo()?.server?.pid === health.pid) writeProjectInfo(null);
+      removeFile(openPagePath());
+      console.log(`Switched project server from ${runningMode} to ${mode}; records are kept.`);
+      return null;
+    }
     return health;
   }
 
@@ -156,6 +169,7 @@ export function createServerRuntime({
     }
     if (started.running) {
       console.log(`${appName} already running on http://127.0.0.1:${started.running.port}/`);
+      if (started.running.broadcast) console.log('broadcast access on (existing server)');
       return;
     }
     console.log(`${appName} listening on http://127.0.0.1:${serverPort}/`);

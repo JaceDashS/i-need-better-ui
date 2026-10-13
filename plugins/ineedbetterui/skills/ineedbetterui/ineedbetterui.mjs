@@ -400,18 +400,7 @@ export async function startProjectServer(feature = {}) {
   const uiDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'ui');
   const readUi = name => fs.readFileSync(path.join(uiDir, name), 'utf8');
   const uiAssets = feature.ui || {};
-  // Without the broadcast package, its place in the settings says how to get
-  // it, pinned to this core's version since the two must match.
-  const coreVersion = () => {
-    for (const file of [path.join(uiDir, '..', '..', '..', '..', '..', 'package.json'), path.join(uiDir, '..', '.ineedbetterui-install.json')]) {
-      try {
-        const info = JSON.parse(fs.readFileSync(file, 'utf8'));
-        if ((info.name || info.app) === APP_NAME && typeof info.version === 'string') return info.version;
-      } catch {}
-    }
-    return null;
-  };
-  const featureSettings = uiAssets.settingsHtml ?? readUi('broadcast-install.html').replace('{{VERSION}}', () => (coreVersion() ? '@' + coreVersion() : ''));
+  const featureSettings = uiAssets.settingsHtml ?? readUi('broadcast-install.html');
   const pageHtml = readUi('page.html').replace('<!--FEATURE_SETTINGS-->', () => featureSettings)
     .replace('/*CSS*/', () => [readUi('page.css'), uiAssets.css || '', devTools?.ui.css || ''].join('\n'))
     .replace('/*JS*/', () => [readUi('markdown.js'), readUi('diagrams.js'), readUi('entries.js'), readUi('settings.js'), readUi('layout.js'), readUi('transcript.js'), uiAssets.script || '', readUi('page.js'), devTools?.ui.script || ''].join('\n'));
@@ -462,6 +451,7 @@ export async function startProjectServer(feature = {}) {
 
   await devTools?.beforeStart();
   await serverRuntime.start();
+  runtime = loadRuntime(readTranscript());
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

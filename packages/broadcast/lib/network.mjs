@@ -19,6 +19,7 @@ export function createBroadcastFeature(createServerRuntime, { enabled = false, u
         mode: 'broadcast',
         network: {
           bindHost: () => broadcastMode ? '0.0.0.0' : '127.0.0.1',
+          restartNeeded: health => enabled && !health.broadcast,
           onStarted() {
             updateBroadcastInfo();
             if (broadcastInfo) console.log(`broadcast access on ${broadcastInfo.url}`);

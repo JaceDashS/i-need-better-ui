@@ -27,11 +27,15 @@
     "ineedbetterui.mjs",
     "lib/",
     "ui/",
-    "!**/*.private.*"
+    "!**/*.private.*",
+    "skills/",
+    "core/"
   ],
   "ineedbetteruiCoreVersion": "0.4.0",
   "scripts": {
-    "prepublishOnly": "node ../../tests/run-all.mjs"
+    "prepublishOnly": "node ../../tests/run-all.mjs",
+    "prepack": "node ../../scripts/prepare-broadcast.mjs",
+    "postinstall": "node ineedbetterui.mjs postinstall"
   },
   "engines": {
     "node": ">=24"

@@ -1,36 +1,25 @@
 # Broadcast on explicit request
 
-This package contains only local mode. LAN sharing is the separate npm package `ineedbetterui-broadcast`, which the user installs next to this one. It adds the `ineedbetterui-broadcast` command; it has no install scripts and registers no skills.
+Local mode contains no LAN transport. Install the separate broadcast skill when requested:
 
-Follow this procedure only when the user explicitly requests broadcast or LAN sharing. Asking what broadcast does is not a request to enable it.
+```text
+npm i -g ineedbetterui-broadcast
+```
 
-## Check the installation
+Then restart in broadcast mode using **I Need Better UI Broadcast**. The broadcast package includes its matching core runtime and installs broadcast and tutorial skills. The local package installs local and tutorial skills. Installing both leaves three skills, with one shared tutorial.
 
-1. Keep the project folder as the working directory and this conversation's registered token. Record the request and progress before switching a running server.
-2. Read the core version with `ineedbetterui --version`, then run `ineedbetterui-broadcast --version`. The two versions must be equal.
-3. If the command is missing or the versions differ, do not install anything yourself unless the user asks you to. Give the user the command and stop:
-
-   ```text
-   npm i -g ineedbetterui-broadcast@<core version>
-   ```
-
-   The page's settings show the same command in place of the broadcast control. Run broadcast only through the installed `ineedbetterui-broadcast` command.
+A question about sharing does not enable it. If the broadcast command is missing, give the installation command and stop unless the user already requested installation. Do not fetch or enable sharing during a normal local install.
 
 ## Switch and run
 
-```text
-ineedbetterui stop
-ineedbetterui-broadcast --broadcast
-```
+Keep the project folder, transcript, and this conversation's registered token. Record the request and progress before switching when the current server exists.
 
-Run the second command in the background **from the project folder**, with the normal server logs. It finds the core installed next to it (or takes `--core <ineedbetterui package directory>`), refuses a core of another version, and reuses the same transcript, registrations, attached files and server lock. A server in another mode must be stopped first; a start never silently reuses the wrong mode.
+Start `ineedbetterui-broadcast --broadcast` in the background from that project folder, writing to `server.private.log` and `server-error.private.log`. Startup automatically replaces a local server on the same port; it also enables sharing when a broadcast server is running with sharing off. An already sharing server is reused. No manual stop is needed.
 
-Verify `/api/health` on the printed loopback URL reports `mode: "broadcast"` and `broadcast: true`. Read `/api/state` to get `broadcast.url` and its QR data, then give the user the LAN address. A local `ineedbetterui status` also works. Continue recording through the regular `ineedbetterui` CLI with the same token.
+Verify `/api/health` reports `mode: "broadcast"` and `broadcast: true`. Read `/api/state` on the printed loopback address and give the user `broadcast.url` and its QR data. Anyone with the shared address on the network can read and change the conversation. Keep recording through the same core CLI and token. With broadcast-only installation use the core CLI path in the installed broadcast skill's `references/product.md`, or the broadcast command's recording subcommands.
 
-Without `--broadcast` the command starts on loopback with the broadcast control in the settings, so the user can turn sharing on from this computer.
-
-To return to local mode, stop the server and run `ineedbetterui` from the project folder. Broadcast state is not persisted, so a normal start is always local. Do not delete or reset records during a mode switch.
+Without `--broadcast`, sharing starts off and can be enabled in Settings. To return to local mode, start the core CLI without that flag; startup automatically replaces the broadcast server. Records, registrations, and attachments are preserved.
 
 ## Repository development
 
-In a source checkout, run `node packages/broadcast/ineedbetterui.mjs --broadcast` from the project folder; it finds the checkout's core two folders up. Use `node bin/ineedbetterui.mjs` for stop/status/recording. Keep the same explicit-request rule for starting broadcast. The normal development server remains local; its page has a development switch on the right edge that restarts it as either version with LAN sharing off.
+Run `node packages/broadcast/ineedbetterui.mjs --broadcast` from the repository root. It uses the current checkout's core and automatically switches an existing local server. Record through `node bin/ineedbetterui.mjs` with the same token. The DEV switch still compares the two pages with sharing off. `node scripts/install-ineedbetterui-dev.mjs` refreshes the repository's development, tutorial, and broadcast skills.

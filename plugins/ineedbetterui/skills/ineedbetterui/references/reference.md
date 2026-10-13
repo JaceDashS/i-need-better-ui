@@ -65,10 +65,12 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `.../lib/api/files.mjs` | Attached files: the upload that copies one into the records folder, and its download |
 | `.../lib/api/local-files.mjs` | Links to project files: opening one in the editor, and reading one for the page viewer |
 | `…/ui/page.html`, `page.css`, `markdown.js`, `diagrams.js`, `entries.js`, `settings.js`, `layout.js`, `transcript.js`, `page.js` | Page shell, styles, Markdown renderer, Mermaid diagrams, entry renderer, settings, layout and transcript-data controllers, and client script, joined into one HTML at server start |
-| `…/ui/broadcast-install.html` | Settings block shown in place of the broadcast control when the broadcast package is not running: the install and start commands for this version |
+| `…/ui/broadcast-install.html` | Settings block shown in place of the broadcast control when the broadcast package is not running: the unversioned install command and instruction to restart with the broadcast skill |
 | `…/SKILL.md` | Instructions the agent follows |
+| `…/agents/openai.yaml` | Spaced skill display name and UI description, separate from the invocation identifier |
 | `…/references/reference.md` | This document |
 | `…/references/broadcast.md` | Explicit-request procedure for checking and running the separately installed broadcast package |
+| `…/lib/skill-install.mjs` | Shared skill registration, tutorial ownership, generated product references, and safe unregistration |
 | `packages/broadcast/` | The `ineedbetterui-broadcast` npm package: LAN runtime, QR encoder and broadcast UI; excluded from this package |
 | `scripts/dev-tools.mjs` | Development switch between local and broadcast servers, loaded only in a source checkout; excluded from npm |
 | `README.md` | npm page |
@@ -115,7 +117,7 @@ ineedbetterui                                    # the same local mode, when ins
 
 ### 3.2 Resuming a session
 
-Running again in the same folder reuses that project's server in the same mode. A start in another mode is refused until the current server is stopped; records are kept.
+Running again in the same folder reuses that project's server in the same mode. A start in another mode automatically replaces the verified project server on the same port; records are kept. Explicit broadcast startup also replaces a broadcast server whose sharing is off.
 
 - **Session ID**: the first 12 hex digits of the SHA-256 of the project folder's real path (lower-cased on Windows).
 - **Startup**: a start takes `start.lock` (created only if absent, which is exclusive on every platform), so starts of one project go one at a time and each sees what the one before recorded. Holding it, the start asks `GET /api/health` (600 ms timeout) on the port in `project.json`'s `server` entry (and on the ports of older `server-<port>.html` files); if this project's server answers, it prints `already running` with that port. Otherwise it binds, in order, that recorded port, the project port (`40000 + session ID % 20000`) and any free port; a taken port is asked once whether it is this project's server. The winner writes `project.json`'s `server` entry and `open.html`, removes older info files, and lets go of the lock. A lock older than 10 seconds, left by a start that died, is ignored.
@@ -137,10 +139,10 @@ Running again in the same folder reuses that project's server in the same mode. 
 | `ineedbetterui messages --beforeHead H [--limit N]` | Request one older message batch |
 | `ineedbetterui stop` | Stop this folder's server (found through `project.json` and checked through the health session ID), then clear its `server` entry and `open.html` |
 | `ineedbetterui install` | Copy the skill folder (without `*.private.*`) to `~/.agents/skills/ineedbetterui/` (Codex) and `~/.claude/skills/ineedbetterui/` (Claude Code) with a `.ineedbetterui-install.json` marker. A folder without the marker is left alone. Ends with a banner that links the manual |
-| `ineedbetterui uninstall` | Delete marked skill folders only. Records stay in each project. Run it before `npm uninstall -g`, since npm runs no uninstall scripts |
+| `ineedbetterui uninstall` | Remove this package's marked skill registrations; retain a tutorial owned by the other package. Records stay in each project. Run it before `npm uninstall -g`, since npm runs no uninstall scripts |
 | `ineedbetterui --version`, `--help` | Version, help |
 
-`postinstall` runs `install` for global installs only (`npm_config_global=true`) and never fails the npm install. It ends with the banner, which links the manual. npm captures the output of install scripts, so from `postinstall` the banner is written to the terminal device (`\\.\CONOUT$` on Windows, `/dev/tty` elsewhere) and falls back to standard output where there is no terminal.
+Both packages install their own skill and one shared tutorial through `lib/skill-install.mjs`, whose ownership markers retain a tutorial when one package unregisters. Installed tutorial and broadcast `references/product.md` files point to their owning core runtime. `postinstall` runs `install` for global installs only (`npm_config_global=true`) and never fails the npm install. It ends with the banner, which links the manual. npm captures the output of install scripts, so from `postinstall` the banner is written to the terminal device (`\\.\CONOUT$` on Windows, `/dev/tty` elsewhere) and falls back to standard output where there is no terminal.
 
 The banner's lettering is drawn with block characters where the console reads UTF-8 (on Windows that is what `chcp` reports, otherwise the terminal environment variables and the locale). Anywhere else the lettering is plain ASCII in a frame, since a block character is drawn full-width on a legacy code page and would break the lines.
 
@@ -500,12 +502,19 @@ A fenced block tagged `mermaid` is drawn as a diagram, in replies and in the pin
 
 ## 8. Broadcast
 
-This package provides local mode only and contains no broadcast transport or controls. LAN sharing is the separate npm package `ineedbetterui-broadcast` (`packages/broadcast/`), installed next to this one with the same version: `npm i -g ineedbetterui-broadcast@<version>`. Its `ineedbetterui-broadcast` command starts this package's server with the broadcast feature. Only after an explicit request, follow [references/broadcast.md](broadcast.md). Without it, the settings panel shows the install and start commands in place of the broadcast control. The following behavior belongs to the broadcast package.
+The local package has no LAN transport. Install the separate broadcast skill with:
 
-- It is the `broadcast` field of `PATCH /api/settings`, accepted only from this computer. Unlike the other settings it is not kept: a restarted server is local again unless started with `--broadcast`, so a transcript is never exposed by a restart the user did not notice. The server rebinds (`127.0.0.1` ↔ `0.0.0.0`) on the same port without restarting, after sending the response; open connections drop and reconnect. The switch is stored as a `broadcast` state switch (not a chain event); a failed rebind restores the previous state and records `error`.
-- The address uses the first non-internal IPv4 that does not start with `169.254.`, else `127.0.0.1`, and carries the access token: `http://IP:PORT/?t=<token>`. The settings panel shows it, while broadcast is on, as a QR code (version 4-L, URL up to 78 bytes), the address, and a copy button.
-- **Access token**: 16 characters from 12 cryptographically random bytes, made when the server starts and never stored. This computer never needs it; any other device does, and gets it by opening the QR code or the shared address. The page keeps it in that browser (`agent-token:`) and removes it from the address bar, so a later visit to the plain address still works. Restarting the server makes a new token, which ends every link already shared.
-- The access token is the only check, and there is no encryption (plain HTTP): anyone on the network who gets the address or the QR code can read and change the transcript until the server restarts. The Windows firewall may ask about `node.exe`.
+```text
+npm i -g ineedbetterui-broadcast
+```
+
+Then restart in broadcast mode using **I Need Better UI Broadcast**. The broadcast package registers its own skill and the shared tutorial, and includes its matching core runtime. The local package registers local and tutorial skills. Both installed together provide three skills, with one tutorial directory and separate ownership records.
+
+The broadcast skill starts `ineedbetterui-broadcast --broadcast` from the project folder. Startup automatically replaces a local server, preserves its port, transcript, attachments and registrations, and enables sharing. A broadcast server with sharing already on is reused; a broadcast server with sharing off is replaced when `--broadcast` is requested. No separate stop is needed. Starting the local core similarly returns to local mode.
+
+The command uses `core/` inside the broadcast package, rebuilt from publishable source files by `scripts/prepare-broadcast.mjs` during `prepack`. Development uses the current checkout; `--core` selects an explicit matching runtime. Recording and management subcommands work through `ineedbetterui-broadcast` too, so no separate local CLI is required. The installed broadcast and tutorial skills' `references/product.md` point to the product skill and core CLI.
+
+Sharing is enabled only by explicit request or the local page's settings. The core's installation never fetches broadcast code. See [broadcast.md](broadcast.md) for the skill workflow and [packages/broadcast/README.md](../../../../../packages/broadcast/README.md) for release details.
 
 ## 9. Agent integration
 

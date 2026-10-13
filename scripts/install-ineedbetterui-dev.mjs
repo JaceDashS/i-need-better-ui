@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 for (const { skillName, sourceRelative, parents } of [
   { skillName: 'ineedbetterui-dev', sourceRelative: '.agents/skills/ineedbetterui-dev', parents: ['.claude'] },
-  { skillName: 'ineedbetterui-tutorial', sourceRelative: 'plugins/ineedbetterui/skills/ineedbetterui-tutorial', parents: ['.agents', '.claude'] }
+  { skillName: 'ineedbetterui-tutorial', sourceRelative: 'plugins/ineedbetterui/skills/ineedbetterui-tutorial', parents: ['.agents', '.claude'] },
+  { skillName: 'ineedbetterui-broadcast', sourceRelative: 'packages/broadcast/skills/ineedbetterui-broadcast', parents: ['.agents', '.claude'] }
 ]) {
   for (const parent of parents) {
     const source = path.join(repositoryRoot, sourceRelative);
@@ -64,6 +65,12 @@ for (const { skillName, sourceRelative, parents } of [
       recursive: true,
       filter: sourcePath => !/\.private\./.test(path.basename(sourcePath))
     });
+    if (skillName !== 'ineedbetterui-dev') {
+      const product = path.join(repositoryRoot, 'plugins/ineedbetterui/skills/ineedbetterui/SKILL.md').split(path.sep).join('/');
+      const cli = path.join(repositoryRoot, 'bin/ineedbetterui.mjs').split(path.sep).join('/');
+      fs.mkdirSync(path.join(target, 'references'), { recursive: true });
+      fs.writeFileSync(path.join(target, 'references/product.md'), `# Product workflow\n\nRead [I Need Better UI](<${product}>). Resolve references under that product skill folder. For recording and management use \`node "${cli}" <arguments>\`.\n`, 'utf8');
+    }
     fs.writeFileSync(markerPath, `${JSON.stringify({
       app: skillName,
       source: sourceRelative,

@@ -158,17 +158,23 @@ The button at the foot of the sidebar switches the theme, and until you touch it
 
 The `ineedbetterui` package provides **local mode only**. It contains no LAN transport, access-token implementation, QR encoder, or broadcast controls. In their place, Settings shows how to install sharing.
 
-To open the page from your phone or another device, install the separate `ineedbetterui-broadcast` package with the same version, then restart the server through it from the project folder:
+To open the page from your phone or another device, install the broadcast skill:
 
 ```bash
-npm i -g ineedbetterui-broadcast@<ineedbetterui version>
-ineedbetterui stop
-ineedbetterui-broadcast --broadcast
+npm i -g ineedbetterui-broadcast
 ```
 
-You can also ask the agent to switch to broadcast; it checks that the package is installed and gives you the install command if it is not. Nothing is downloaded at run time, and the broadcast package has no install scripts.
+Then ask to restart in broadcast mode using **I Need Better UI Broadcast** (`$ineedbetterui-broadcast` or `/ineedbetterui-broadcast`). The skill automatically switches the running project server; no manual stop is needed. Installation registers skills without starting a server or enabling network access.
 
-The broadcast page adds **Broadcast access** to Settings, with a QR code, address and copy button. The shared address contains a token; anyone on the network who has it can read and change the transcript over plain HTTP. Only this computer may turn sharing on or off. To return to local mode, stop the server and run `ineedbetterui` normally. The transcript and registrations are kept across the switch.
+| Installed packages | Skills |
+|---|---|
+| `ineedbetterui` | I Need Better UI, I Need Better UI Tutorial |
+| `ineedbetterui-broadcast` | I Need Better UI Broadcast, I Need Better UI Tutorial |
+| Both | All three; one shared tutorial |
+
+The broadcast package includes its matching core runtime, so the local package is optional. Both install orders keep one tutorial directory. Removing either package's skill registration with its `uninstall` command retains the tutorial for the other package. If npm install scripts are disabled, run the installed package's `install` command to register its skills.
+
+The broadcast page adds **Broadcast access** to Settings, with a QR code, address and copy button. The shared address contains a token; anyone on the network who has it can read and change the transcript over plain HTTP. Only this computer may turn sharing on or off. To return to local mode, start the local skill or run `ineedbetterui` normally; startup switches the server automatically. The transcript and registrations are kept across the switch.
 
 ## Where transcripts are stored
 
@@ -251,6 +257,6 @@ node bin/ineedbetterui.mjs
 
 ## Source packages and releases
 
-The repository holds two npm packages: `ineedbetterui` (`bin/` and `plugins/ineedbetterui/skills/`) and `ineedbetterui-broadcast` (`packages/broadcast/`). The core's `files` allowlist excludes `packages/`, development skills and tools, and tests. Shared recording and lifecycle code has one implementation in the core; the broadcast package loads it from the core installed next to it.
+The repository holds two npm packages: `ineedbetterui` (`bin/` and `plugins/ineedbetterui/skills/`) and `ineedbetterui-broadcast` (`packages/broadcast/`). The core's `files` allowlist excludes `packages/`, development skills and tools, and tests. Shared recording and lifecycle code has one implementation in the core; the broadcast package includes the publishable core files in `core/`, rebuilt by `scripts/prepare-broadcast.mjs` during `prepack`.
 
 Both packages always carry the same version. Publish the core first, then the broadcast package (`npm publish ./packages/broadcast`). See [broadcast release notes](packages/broadcast/README.md#release).
