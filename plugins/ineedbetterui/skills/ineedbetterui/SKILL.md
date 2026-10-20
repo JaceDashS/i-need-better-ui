@@ -9,7 +9,7 @@ Calling this skill is the request to start recording. Apply it only in the sessi
 
 ## Every user message
 
-This applies to every message for the rest of the conversation, not only the one that called the skill. The only exception is a call of the skill with no request, covered under [Start](#start).
+This applies to every message for the rest of the conversation, not only the one that called the skill. The only exception is a call of the skill with no request, covered under [Start](#start). While the tutorial runs, these steps go to its own transcript instead, as [references/tutorial.md](references/tutorial.md) describes.
 
 1. **Record it as `question` as your first action**, before you read a file, run a command or plan the answer. Short questions are no exception.
 2. Send `progress` saying what you will do first.
@@ -26,8 +26,18 @@ From the **project folder** being recorded, run the server in the background. Po
 node <skill folder>/ineedbetterui.mjs              # this computer only
 ~~~
 
-- Tell the user the printed address. If called alone, start it, give the address, and do not record that message. If called with a request, start first and record from that request on.
-- This package provides local mode only. LAN sharing is the separate npm package `@jace-s/ineedbetterui-broadcast`. **Only when the user explicitly requests broadcast/LAN sharing**, follow [references/broadcast.md](references/broadcast.md). A question about broadcast is not a request to enable it. Never install a package or enable broadcast without the user's request. The user stops the server with `ineedbetterui stop`.
+- If called alone, start it, give the startup guidance below, and do not record that message. If called with a request, start first, give the printed address, and record from that request on.
+- **Startup guidance** is short and in the user's language: a language they explicitly asked for, else the natural-language words they typed with the invocation, else the language of their earlier messages in this conversation, else English. Only text the user wrote counts; skill names, commands, paths and tool output never do. Give, one line each:
+  1. The printed address.
+  2. That this call is not recorded and recording starts with their next message.
+  3. To learn how to use it, they can ask you to start the tutorial. It opens on its own port.
+  4. To open the page from another device, they can ask you to turn on broadcast. If `ineedbetterui status` shows broadcast already on, say how to ask you to turn it off instead.
+  5. To stop the server, they can ask you to stop it.
+
+  Do not describe page features or where records are kept.
+- **Tutorial**: on the user's request, follow [references/tutorial.md](references/tutorial.md). No other skill or download is needed.
+- **Broadcast**: LAN sharing is the separate npm package `@jace-s/ineedbetterui-broadcast`, left out of the default install because some security software flags its network code. The user cannot turn it on from the page; **only on the user's explicit request to turn broadcast on or off**, follow [references/broadcast.md](references/broadcast.md). A question about broadcast is not a request to enable it.
+- **Stop**: on the user's request, run `ineedbetterui stop` from the project folder.
 - Records are in `<project>/node_modules/.ineedbetterui/`. Warn before any command, such as `npm ci`, that deletes `node_modules`. If that folder cannot be created, show the error; never record elsewhere.
 
 ## Record

@@ -74,14 +74,14 @@ try {
   let members;
   try { members = JSON.parse(npm(['pack', '--dry-run', '--json'], { cwd: broadcastSource }))[0].files.map(file => file.path); }
   finally { fs.rmSync(probe, { force: true }); }
-  check('broadcast package includes its skill and a standalone core without private or development files', members.includes('ineedbetterui.mjs') && members.includes('skills/ineedbetterui-broadcast/SKILL.md') && members.includes('core/bin/ineedbetterui.mjs') && members.includes('core/plugins/ineedbetterui/skills/ineedbetterui-tutorial/tutorial.mjs') && members.every(file => !file.includes('.private.') && !file.includes('ineedbetterui-dev') && !file.startsWith('core/scripts/')), members);
+  check('broadcast package includes its skill and a standalone core without private or development files', members.includes('ineedbetterui.mjs') && members.includes('skills/ineedbetterui-broadcast/SKILL.md') && members.includes('core/bin/ineedbetterui.mjs') && members.includes('core/plugins/ineedbetterui/skills/ineedbetterui/tutorial.mjs') && members.every(file => !file.includes('.private.') && !file.includes('ineedbetterui-dev') && !file.startsWith('core/scripts/')), members);
 
   const coreTgz = npm(['pack', '--pack-destination', tmp, '--silent'], { cwd: repo }).trim().split(/\r?\n/).at(-1);
   const broadcastTgz = npm(['pack', '--pack-destination', tmp, '--silent'], { cwd: broadcastSource }).trim().split(/\r?\n/).at(-1);
   const namesIn = (folder, tool) => fs.existsSync(path.join(folder, tool, 'skills')) ? fs.readdirSync(path.join(folder, tool, 'skills')).filter(name => !name.startsWith('.')).sort() : [];
-  const expectedLocal = ['ineedbetterui', 'ineedbetterui-tutorial'];
-  const expectedBroadcast = ['ineedbetterui-broadcast', 'ineedbetterui-tutorial'];
-  const expectedBoth = ['ineedbetterui', 'ineedbetterui-broadcast', 'ineedbetterui-tutorial'];
+  const expectedLocal = ['ineedbetterui'];
+  const expectedBroadcast = ['ineedbetterui-broadcast'];
+  const expectedBoth = ['ineedbetterui', 'ineedbetterui-broadcast'];
   const skillSet = (folder, expected) => ['.agents', '.claude'].every(tool => JSON.stringify(namesIn(folder, tool)) === JSON.stringify(expected));
   const standalone = path.join(tmp, 'standalone');
   const standaloneHome = path.join(tmp, 'standalone-home');
@@ -92,12 +92,11 @@ try {
   const standaloneCli = path.join(standaloneModules, '@jace-s/ineedbetterui/bin/ineedbetterui.mjs');
   const runStandalone = (script, args, cwd = project) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: standaloneEnv, cwd });
   npm(['install', '-g', '--prefix', standalone, path.join(tmp, broadcastTgz), '--no-audit', '--no-fund'], { env: standaloneEnv });
-  check('broadcast-only global installation registers exactly broadcast and tutorial for both tools', skillSet(standaloneHome, expectedBroadcast) && !fs.existsSync(path.join(standaloneModules, '@jace-s/ineedbetterui')), namesIn(standaloneHome, '.agents'));
-  const tutorialScript = path.join(standaloneHome, '.agents/skills/ineedbetterui-tutorial/tutorial.mjs');
-  const tutorialRun = runStandalone(tutorialScript, []);
+  check('broadcast-only global installation registers exactly the broadcast skill for both tools', skillSet(standaloneHome, expectedBroadcast) && !fs.existsSync(path.join(standaloneModules, '@jace-s/ineedbetterui')), namesIn(standaloneHome, '.agents'));
+  const tutorialRun = runStandalone(standaloneExtension, ['tutorial']);
   let tutorialSession;
   try { tutorialSession = JSON.parse(tutorialRun.stdout); } catch {}
-  check('broadcast-only installed tutorial launches without a local skill or package', tutorialRun.status === 0 && tutorialSession?.folder && tutorialSession?.url, tutorialRun.stdout + tutorialRun.stderr);
+  check('broadcast-only tutorial command launches without a local skill or package', tutorialRun.status === 0 && tutorialSession?.folder && tutorialSession?.url, tutorialRun.stdout + tutorialRun.stderr);
   if (tutorialSession) {
     const reg = JSON.parse(runStandalone(standaloneExtension, ['register', '--model', 'test'], tutorialSession.folder).stdout);
     const opening = runStandalone(standaloneExtension, ['record', 'report', '--text', 'Tutorial start', '--token', reg.token], tutorialSession.folder);
@@ -105,24 +104,23 @@ try {
     runStandalone(standaloneExtension, ['stop'], tutorialSession.folder);
   }
   npm(['install', '-g', '--prefix', standalone, path.join(tmp, coreTgz), '--no-audit', '--no-fund'], { env: standaloneEnv });
-  check('installing local after broadcast produces exactly three skills', skillSet(standaloneHome, expectedBoth), namesIn(standaloneHome, '.agents'));
-  const owners = JSON.parse(fs.readFileSync(path.join(standaloneHome, '.agents/skills/ineedbetterui-tutorial/.ineedbetterui-install.json'), 'utf8')).owners;
-  check('one tutorial directory records both package owners', Object.keys(owners).length === 2 && owners.ineedbetterui && owners['ineedbetterui-broadcast'], owners);
+  check('installing local after broadcast produces exactly both skills', skillSet(standaloneHome, expectedBoth), namesIn(standaloneHome, '.agents'));
   runStandalone(standaloneCli, ['uninstall']);
-  check('removing local skill registration retains broadcast and its tutorial', skillSet(standaloneHome, expectedBroadcast), namesIn(standaloneHome, '.agents'));
-  const retained = JSON.parse(fs.readFileSync(path.join(standaloneHome, '.agents/skills/ineedbetterui-tutorial/.ineedbetterui-install.json'), 'utf8'));
-  check('retained tutorial uses the bundled broadcast runtime', retained.coreRoot.includes('ineedbetterui-broadcast') && fs.existsSync(path.join(retained.coreRoot, 'bin/ineedbetterui.mjs')), retained);
+  check('removing local skill registration retains broadcast', skillSet(standaloneHome, expectedBroadcast), namesIn(standaloneHome, '.agents'));
+  const legacyTutorial = path.join(standaloneHome, '.claude/skills/ineedbetterui-tutorial');
+  fs.mkdirSync(legacyTutorial, { recursive: true });
+  fs.writeFileSync(path.join(legacyTutorial, '.ineedbetterui-install.json'), JSON.stringify({ app: 'ineedbetterui-broadcast' }));
   runStandalone(standaloneExtension, ['uninstall']);
-  check('removing the last owner removes the shared tutorial', skillSet(standaloneHome, []));
+  check('removing the broadcast registration also removes a legacy tutorial skill', skillSet(standaloneHome, []) && !fs.existsSync(legacyTutorial));
 
   npm(['install', '-g', '--prefix', prefix, path.join(tmp, coreTgz), '--no-audit', '--no-fund']);
-  check('local-only global installation registers exactly local and tutorial', skillSet(home, expectedLocal), namesIn(home, '.agents'));
+  check('local-only global installation registers exactly the local skill', skillSet(home, expectedLocal), namesIn(home, '.agents'));
   npm(['install', '-g', '--prefix', prefix, path.join(tmp, broadcastTgz), '--no-audit', '--no-fund']);
-  check('installing broadcast after local produces exactly three skills', skillSet(home, expectedBoth), namesIn(home, '.agents'));
+  check('installing broadcast after local produces exactly both skills', skillSet(home, expectedBoth), namesIn(home, '.agents'));
   const uninstallBroadcast = spawnSync(process.execPath, [extensionScript, 'uninstall'], { encoding: 'utf8', env });
-  check('removing broadcast registration leaves local and the shared tutorial', uninstallBroadcast.status === 0 && skillSet(home, expectedLocal), uninstallBroadcast.stderr);
+  check('removing broadcast registration leaves the local skill', uninstallBroadcast.status === 0 && skillSet(home, expectedLocal), uninstallBroadcast.stderr);
   const installBroadcast = spawnSync(process.execPath, [extensionScript, 'install'], { encoding: 'utf8', env });
-  check('reinstalling broadcast restores three skills without duplicate tutorial', installBroadcast.status === 0 && skillSet(home, expectedBoth), installBroadcast.stderr);
+  check('reinstalling broadcast restores both skills', installBroadcast.status === 0 && skillSet(home, expectedBoth), installBroadcast.stderr);
 
 
   const commandShim = process.platform === 'win32' ? path.join(prefix, 'ineedbetterui-broadcast.cmd') : path.join(prefix, 'bin/ineedbetterui-broadcast');
@@ -139,7 +137,7 @@ try {
   const localHealth = (await api('GET', '/api/health')).data;
   check('installing the broadcast package alone does not enable broadcast', localHealth.mode === 'local' && localHealth.broadcast === false);
   const localHtml = await (await fetch(base + '/')).text();
-  check('local settings show an unversioned install command and ask to restart with the broadcast skill', localHtml.includes('id="broadcast-install"') && localHtml.includes('npm i -g @jace-s/ineedbetterui-broadcast</code>') && localHtml.includes('I Need Better UI Broadcast skill') && !localHtml.includes('ineedbetterui stop') && !localHtml.includes('id="broadcast-toggle"'));
+  check('local settings tell the user to ask the AI to turn on broadcast', localHtml.includes('id="broadcast-install"') && localHtml.includes('ask your AI to turn on broadcast') && !localHtml.includes('npm i -g') &&!localHtml.includes('ineedbetterui stop') && !localHtml.includes('id="broadcast-toggle"'));
   check('installed core has no development switch', !localHtml.includes('dev-mode-switch') && (await api('POST', '/api/dev/mode', { mode: 'broadcast' }, { 'X-Ineedbetterui-Agent': 'user' })).status === 404);
   const q = await api('POST', '/api/entries', { kind: 'question', rawBody: 'preserve this question', cleanedBody: 'preserve this question' });
   const existingToken = Object.keys(JSON.parse(fs.readFileSync(path.join(records, 'project.json'), 'utf8')).agents)[0];

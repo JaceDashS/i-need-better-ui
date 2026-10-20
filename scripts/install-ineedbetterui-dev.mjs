@@ -10,7 +10,6 @@ const devOnly = args.includes('--dev-only');
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 for (const { skillName, sourceRelative, parents } of [
   { skillName: 'ineedbetterui-dev', sourceRelative: '.agents/skills/ineedbetterui-dev', parents: ['.claude'] },
-  { skillName: 'ineedbetterui-tutorial', sourceRelative: 'plugins/ineedbetterui/skills/ineedbetterui-tutorial', parents: ['.agents', '.claude'] },
   { skillName: 'ineedbetterui-broadcast', sourceRelative: 'packages/broadcast/skills/ineedbetterui-broadcast', parents: ['.agents', '.claude'] }
 ]) {
   if (devOnly && skillName !== 'ineedbetterui-dev') continue;
@@ -84,5 +83,12 @@ for (const { skillName, sourceRelative, parents } of [
 
     console.log(`Installed ${skillName}: ${target}`);
   }
+}
+// The tutorial is part of the product skill now; drop copies made by older runs.
+for (const parent of ['.agents', '.claude']) {
+  const legacy = path.join(repositoryRoot, parent, 'skills', 'ineedbetterui-tutorial');
+  if (!fs.existsSync(path.join(legacy, '.ineedbetterui-tutorial-install.json')) || fs.lstatSync(legacy).isSymbolicLink()) continue;
+  fs.rmSync(legacy, { recursive: true, force: true });
+  console.log(`Removed the old tutorial copy: ${legacy}`);
 }
 console.log('Start a new session to load the refreshed skills.');

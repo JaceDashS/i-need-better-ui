@@ -44,14 +44,14 @@
 
 | 파일 | 역할 |
 |---|---|
-| [bin/ineedbetterui.mjs](../bin/ineedbetterui.mjs) | CLI: 설치·제거, 배너, 시작·종료, status, register, record, progress, attach, messages, head 저장소 |
-| [skill-tutorial/tutorial.mjs](../plugins/ineedbetterui/skills/ineedbetterui-tutorial/tutorial.mjs) | 새 임시 폴더에서 튜토리얼 서버(`tutorial: true`)를 분리 실행 |
+| [bin/ineedbetterui.mjs](../bin/ineedbetterui.mjs) | CLI: 설치·제거, 배너, 시작·종료, tutorial, status, register, record, progress, attach, messages, head 저장소 |
+| [tutorial.mjs](../plugins/ineedbetterui/skills/ineedbetterui/tutorial.mjs) | `ineedbetterui tutorial`: 새 임시 폴더에서 튜토리얼 서버(`tutorial: true`)를 분리 실행 |
 | [packages/broadcast/ineedbetterui.mjs](../packages/broadcast/ineedbetterui.mjs) | `ineedbetterui-broadcast` 명령: 코어를 찾고 버전을 확인한 뒤 브로드캐스트 기능으로 시작 |
 | [packages/broadcast/lib/network.mjs](../packages/broadcast/lib/network.mjs) | 브로드캐스트 기능: LAN 바인딩, 토큰, 설정 필드, QR |
 | [packages/broadcast/lib/qr.mjs](../packages/broadcast/lib/qr.mjs) | 의존성 없는 QR 인코더 |
 | [packages/broadcast/ui/](../packages/broadcast/ui/) | 주입되는 설정 HTML, CSS, 토큰 처리 스크립트 |
 | [scripts/dev-tools.mjs](../scripts/dev-tools.mjs) | 체크아웃 전용 개발 스위치: `POST /api/dev/mode`, 페이지 컨트롤, 이전 서버 종료 대기와 포트 인계 |
-| [scripts/install-ineedbetterui-dev.mjs](../scripts/install-ineedbetterui-dev.mjs) | 개발·튜토리얼 스킬을 저장소의 `.claude/`·`.agents/` 스킬 폴더로 복사 |
+| [scripts/install-ineedbetterui-dev.mjs](../scripts/install-ineedbetterui-dev.mjs) | 개발·브로드캐스트 스킬을 저장소의 `.claude/`·`.agents/` 스킬 폴더로 복사하고, 예전 튜토리얼 복사본을 지움 |
 | [scripts/prepare-broadcast.mjs](../scripts/prepare-broadcast.mjs) | 브로드캐스트 패키지의 `prepack`: 코어의 배포 파일을 `packages/broadcast/core/`로 복사 |
 | [scripts/release.mjs](../scripts/release.mjs) | `npm run release`: 버전 확인 후 두 패키지를 순서대로 배포 |
 | [tests/](../tests/) | 테스트 모음. [테스트](testing.md) 참고 |

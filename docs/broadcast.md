@@ -17,15 +17,15 @@ LAN 공유는 코어 패키지에 들어 있지 않습니다. 별도 npm 패키�
 ## 브로드캐스트 없이 실행할 때
 
 - `ineedbetterui --broadcast`는 브로드캐스트 패키지 설치 명령을 안내하며 거부됩니다.
-- 기능이 없으면 `<!--FEATURE_SETTINGS-->` 자리에 `ui/broadcast-install.html`이 들어갑니다. 버전을 붙이지 않은 설치 명령 하나와 브로드캐스트 스킬로 다시 시작하라는 안내입니다.
-- 에이전트는 [references/broadcast.md](../plugins/ineedbetterui/skills/ineedbetterui/references/broadcast.md)를 따릅니다. 설치된 버전을 확인하고, 패키지가 없으면 직접 설치하지 않고 사용자에게 설치 명령을 알려 줍니다.
+- 기능이 없으면 `<!--FEATURE_SETTINGS-->` 자리에 `ui/broadcast-install.html`이 들어갑니다. 사용자가 직접 켤 수 없으니 AI에게 브로드캐스트를 켜 달라고 요청하라는 안내입니다.
+- 에이전트는 [references/broadcast.md](../plugins/ineedbetterui/skills/ineedbetterui/references/broadcast.md)를 따릅니다. 사용자가 브로드캐스트를 켜 달라고 하면 `ineedbetterui-broadcast --broadcast`를 실행하고, 명령이 없으면 그 요청을 설치 요청으로 보고 npm에서 설치한 뒤 다시 실행합니다. 공유 주소를 건넬 때 토큰을 노출하지 말라고 경고합니다. 일부 보안 프로그램이 네트워크 코드를 악성으로 판단하기 때문에 기본 설치에는 넣지 않습니다.
 
-## 독립 설치와 공유 튜토리얼
+## 독립 설치
 
 - 브로드캐스트 패키지의 `prepack`([scripts/prepare-broadcast.mjs](../scripts/prepare-broadcast.mjs))이 코어의 배포 파일을 `packages/broadcast/core/`에 복사합니다. 이 복사본은 Git에서 제외되고 패키징 직전에 다시 만들어집니다.
-- 브로드캐스트 패키지의 전역 `postinstall`은 브로드캐스트·튜토리얼 스킬을, 코어는 로컬·튜토리얼 스킬을 등록합니다. 둘 다 설치하면 스킬은 세 개이고 튜토리얼은 하나를 같이 씁니다.
-- `lib/skill-install.mjs`는 튜토리얼 표식 하나에 소유 패키지를 함께 기록하고, 한쪽을 제거할 때 다른 쪽의 소유는 남겨 둡니다.
-- 생성되는 `references/product.md`와 튜토리얼 실행기는 로컬 스킬이 옆에 있다고 가정하지 않고, 선택된 코어 위치를 찾아 씁니다.
+- 브로드캐스트 패키지의 전역 `postinstall`은 브로드캐스트 스킬을, 코어는 로컬 스킬을 등록합니다. 튜토리얼은 로컬 스킬 안에 있으며, 두 패키지 모두 `ineedbetterui-broadcast tutorial`·`ineedbetterui tutorial`로 실행합니다.
+- 설치와 제거 때 `lib/skill-install.mjs`의 `removeLegacySkills`가 이전 버전이 등록한 `ineedbetterui-tutorial` 스킬을 지웁니다.
+- 생성되는 `references/product.md`는 로컬 스킬이 옆에 있다고 가정하지 않고, 선택된 코어 위치를 찾아 씁니다.
 - 어느 설치 과정도 서버를 시작하거나 LAN 접근을 켜지 않습니다.
 
 소스에서 브로드캐스트를 실행하는 방법은 [개발 환경](development.md#소스에서-실행)을, 배포는 [패키징과 배포](release.md)를 보세요.

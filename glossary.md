@@ -6,7 +6,7 @@
 - Notes: Retains legacy broadcast metadata when replaying an existing transcript.
 
 ## Core package
-- Definition: The `@jace-s/ineedbetterui` npm package: the `ineedbetterui` command, the local and tutorial skills and the local-mode server.
+- Definition: The `@jace-s/ineedbetterui` npm package: the `ineedbetterui` command, the local skill (which includes the tutorial) and the local-mode server.
 - Code: `bin/ineedbetterui.mjs`, `plugins/ineedbetterui/skills/`
 - Notes: Scoped on npm only; the command, skill and records folder names stay unscoped. Replaces the unscoped `ineedbetterui` package (0.3.1 and earlier).
 - Avoid: "npm package" alone, now that the repository publishes two.
@@ -14,11 +14,12 @@
 ## Broadcast package
 - Definition: The separate `@jace-s/ineedbetterui-broadcast` npm package that adds LAN sharing. It bundles a core runtime of the same version and installs the `ineedbetterui-broadcast` command.
 - Code: `packages/broadcast`, `ineedbetterui-broadcast`, `findCore`, `startBroadcastServer`, `createBroadcastFeature`, `ineedbetteruiCoreVersion`
-- Notes: Registers the broadcast and shared tutorial skills on global install. Never installed by the agent unless the user asks. Both modes share project records.
+- Notes: Registers the broadcast skill on global install. Left out of the default install because some security software flags its network code. The agent installs it only when the user asks to turn broadcast on and the command is missing. Both modes share project records.
 - Avoid: "broadcast source package", "broadcast release" (the GitHub source archive it replaces).
 
 ## Broadcast install hint
-- Definition: The settings block shown in place of the broadcast control when the broadcast package is not running, with the install command and an instruction to restart using the broadcast skill.
+- Definition: The settings block shown in place of the broadcast control when the broadcast package is not running, telling the user to ask the AI to turn on broadcast.
+- Notes: The user cannot turn broadcast on from a local page.
 - Code: `ui/broadcast-install.html`, `<!--FEATURE_SETTINGS-->`
 
 ## Development switch
@@ -144,12 +145,17 @@
 - Notes: A safety net only; agents put remarks in a cell, a note column, or under the table. A blank line, a code fence, a heading, a row of another width or a new table header still ends the table.
 
 ## Tutorial
-- Definition: An independent practice session with its own temporary folder, server and transcript, limited to usage lessons. It advances only after the user confirms completion or asks to skip.
-- Code: `ineedbetterui-tutorial`, `scripts/install-ineedbetterui-dev.mjs`
-- Notes: Distributed with the recording skill; distinct from the repository-only development skill.
+- Definition: An independent practice session with its own temporary folder, server, port and transcript, limited to usage lessons, started when the user asks for it while the product skill is active. It advances only after the user confirms completion or asks to skip. While it runs, messages are recorded in its transcript only.
+- Code: `ineedbetterui tutorial`, `tutorial.mjs`, `references/tutorial.md`
+- Notes: Part of the product skill, not a skill of its own; distinct from the repository-only development skill.
+
+## Startup guidance
+- Definition: The short message, in the user's language, given when the product skill is called with no request: the page address, that recording starts with the next message, and how to ask for the tutorial, broadcast on or off, and stopping the server.
+- Code: `SKILL.md` Start section
+- Notes: Leaves out page features and the records location. The access-token warning is given when the shared address is handed over, not here.
 
 ## Tutorial opening
-- Definition: The first report in an empty independent tutorial transcript, recorded before user input in the user's language, taken from their own words, including any typed with the invocation.
+- Definition: The first report in an empty independent tutorial transcript, recorded before user input in the user's language, taken from their own words, including the request that started the tutorial.
 - Code: `tutorialOpening`, `startProjectServer({ tutorial: true })`
 - Notes: Does not fabricate a question; subsequent replies follow normal question/reply ordering.
 
@@ -166,7 +172,7 @@
 ## Skill display name
 - Definition: The spaced title shown by clients that support skill UI metadata, separate from the skill identifier used for invocation.
 - Code: `agents/openai.yaml`, `interface.display_name`
-- Notes: Product, development, and tutorial identifiers remain `ineedbetterui`, `ineedbetterui-dev`, and `ineedbetterui-tutorial`.
+- Notes: Product, development, and broadcast identifiers remain `ineedbetterui`, `ineedbetterui-dev`, and `ineedbetterui-broadcast`.
 
 ## Repository link
 - Definition: The GitHub source link shown beside the contact email in Settings.
@@ -174,14 +180,14 @@
 - Notes: Opens in a separate tab in both local and broadcast views.
 
 ## Broadcast skill
-- Definition: The separately installed LAN-sharing workflow that automatically switches the project server to broadcast mode.
+- Definition: The separately installed LAN-sharing workflow that automatically switches the project server to broadcast mode. The product skill follows the same steps when the user asks to turn broadcast on.
 - Code: `ineedbetterui-broadcast`, `packages/broadcast/skills/ineedbetterui-broadcast`
-- Notes: The local package installs local and tutorial skills; the broadcast package installs broadcast and the same tutorial skill.
+- Notes: The local package installs the local skill; the broadcast package installs the broadcast skill.
 
-## Shared tutorial ownership
-- Definition: Package registrations recorded for the single tutorial directory, so either package can provide it without duplicate skills.
-- Code: `installSkillTargets`, `uninstallSkillTargets`, `.ineedbetterui-install.json.owners`
-- Notes: Removing one owner retains the tutorial for the other owner.
+## Legacy tutorial skill
+- Definition: The separate `ineedbetterui-tutorial` skill that versions up to 0.4.0 registered for both packages. Installing or uninstalling either package removes an owned copy.
+- Code: `removeLegacySkills`, `.ineedbetterui-install.json`
+- Avoid: Calling it "the tutorial"; the tutorial now lives in the product skill.
 
 ## Bundled broadcast core
 - Definition: The publishable local core files packaged inside the broadcast npm archive for standalone use.

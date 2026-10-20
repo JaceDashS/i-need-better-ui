@@ -65,12 +65,13 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `.../lib/api/files.mjs` | Attached files: the upload that copies one into the records folder, and its download |
 | `.../lib/api/local-files.mjs` | Links to project files: opening one in the editor, and reading one for the page viewer |
 | `…/ui/page.html`, `page.css`, `markdown.js`, `diagrams.js`, `entries.js`, `settings.js`, `layout.js`, `transcript.js`, `page.js` | Page shell, styles, Markdown renderer, Mermaid diagrams, entry renderer, settings, layout and transcript-data controllers, and client script, joined into one HTML at server start |
-| `…/ui/broadcast-install.html` | Settings block shown in place of the broadcast control when the broadcast package is not running: the unversioned install command and instruction to restart with the broadcast skill |
+| `…/ui/broadcast-install.html` | Settings block shown in place of the broadcast control when the broadcast package is not running: it tells the user to ask the AI to turn on broadcast, since a local page cannot |
 | `…/SKILL.md` | Instructions the agent follows |
+| `…/references/tutorial.md`, `…/tutorial.mjs` | The tutorial lesson, and its launcher run by `ineedbetterui tutorial` |
 | `…/agents/openai.yaml` | Spaced skill display name and UI description, separate from the invocation identifier |
 | `…/references/reference.md` | This document |
 | `…/references/broadcast.md` | Explicit-request procedure for checking and running the separately installed broadcast package |
-| `…/lib/skill-install.mjs` | Shared skill registration, tutorial ownership, generated product references, and safe unregistration |
+| `…/lib/skill-install.mjs` | Skill registration with ownership markers, generated product references, safe unregistration, and removal of the legacy tutorial skill |
 | `packages/broadcast/` | The `@jace-s/ineedbetterui-broadcast` npm package: LAN runtime, QR encoder and broadcast UI; excluded from this package |
 | `scripts/dev-tools.mjs` | Development switch between local and broadcast servers, loaded only in a source checkout; excluded from npm |
 | `README.md` | npm page |
@@ -137,12 +138,13 @@ Running again in the same folder reuses that project's server in the same mode. 
 | `ineedbetterui progress "…"` | Say what you are doing; not recorded |
 | `ineedbetterui attach <path> [--name N]` | Give the user a file: uploads a copy and returns its download link ([6.8](#68-attached-files)) |
 | `ineedbetterui messages --beforeHead H [--limit N]` | Request one older message batch |
+| `ineedbetterui tutorial` | Create a fresh folder under the OS temporary directory, start an independent tutorial server there on its own port, and print `{ok, purpose, folder, url, pid}` |
 | `ineedbetterui stop` | Stop this folder's server (found through `project.json` and checked through the health session ID), then clear its `server` entry and `open.html` |
 | `ineedbetterui install` | Copy the skill folder (without `*.private.*`) to `~/.agents/skills/ineedbetterui/` (Codex) and `~/.claude/skills/ineedbetterui/` (Claude Code) with a `.ineedbetterui-install.json` marker. A folder without the marker is left alone. Ends with a banner that links the manual |
-| `ineedbetterui uninstall` | Remove this package's marked skill registrations; retain a tutorial owned by the other package. Records stay in each project. Run it before `npm uninstall -g @jace-s/ineedbetterui`, since npm runs no uninstall scripts |
+| `ineedbetterui uninstall` | Remove this package's marked skill registrations and any legacy tutorial skill. Records stay in each project. Run it before `npm uninstall -g @jace-s/ineedbetterui`, since npm runs no uninstall scripts |
 | `ineedbetterui --version`, `--help` | Version, help |
 
-Both packages install their own skill and one shared tutorial through `lib/skill-install.mjs`, whose ownership markers retain a tutorial when one package unregisters. Installed tutorial and broadcast `references/product.md` files point to their owning core runtime. `postinstall` runs `install` for global installs only (`npm_config_global=true`) and never fails the npm install. It ends with the banner, which links the manual. npm captures the output of install scripts, so from `postinstall` the banner is written to the terminal device (`\\.\CONOUT$` on Windows, `/dev/tty` elsewhere) and falls back to standard output where there is no terminal.
+Each package installs its own skill through `lib/skill-install.mjs`; the tutorial is part of the local skill. Install and uninstall also remove an owned `ineedbetterui-tutorial` skill left by versions up to 0.4.0. The installed broadcast skill's `references/product.md` points to its owning core runtime. `postinstall` runs `install` for global installs only (`npm_config_global=true`) and never fails the npm install. It ends with the banner, which links the manual. npm captures the output of install scripts, so from `postinstall` the banner is written to the terminal device (`\\.\CONOUT$` on Windows, `/dev/tty` elsewhere) and falls back to standard output where there is no terminal.
 
 The banner's lettering is drawn with block characters where the console reads UTF-8 (on Windows that is what `chcp` reports, otherwise the terminal environment variables and the locale). Anywhere else the lettering is plain ASCII in a frame, since a block character is drawn full-width on a legacy code page and would break the lines.
 
@@ -502,17 +504,17 @@ A fenced block tagged `mermaid` is drawn as a diagram, in replies and in the pin
 
 ## 8. Broadcast
 
-The local package has no LAN transport. Install the separate broadcast skill with:
+The local package has no LAN transport; the broadcast package is kept separate because some security software flags its network code. The user asks the agent to turn broadcast on, and the agent follows [broadcast.md](broadcast.md): it runs the broadcast command and, when it is missing, installs it first with:
 
 ```text
 npm i -g @jace-s/ineedbetterui-broadcast
 ```
 
-Then restart in broadcast mode using **I Need Better UI Broadcast**. The broadcast package registers its own skill and the shared tutorial, and includes its matching core runtime. The local package registers local and tutorial skills. Both installed together provide three skills, with one tutorial directory and separate ownership records.
+The broadcast package registers the **I Need Better UI Broadcast** skill and includes its matching core runtime.
 
-The broadcast skill starts `ineedbetterui-broadcast --broadcast` from the project folder. Startup automatically replaces a local server, preserves its port, transcript, attachments and registrations, and enables sharing. A broadcast server with sharing already on is reused; a broadcast server with sharing off is replaced when `--broadcast` is requested. No separate stop is needed. Starting the local core similarly returns to local mode.
+The agent (or the broadcast skill) starts `ineedbetterui-broadcast --broadcast` from the project folder. Startup automatically replaces a local server, preserves its port, transcript, attachments and registrations, and enables sharing. A broadcast server with sharing already on is reused; a broadcast server with sharing off is replaced when `--broadcast` is requested. No separate stop is needed. Starting the local core similarly returns to local mode.
 
-The command uses `core/` inside the broadcast package, rebuilt from publishable source files by `scripts/prepare-broadcast.mjs` during `prepack`. Development uses the current checkout; `--core` selects an explicit matching runtime. Recording and management subcommands work through `ineedbetterui-broadcast` too, so no separate local CLI is required. The installed broadcast and tutorial skills' `references/product.md` point to the product skill and core CLI.
+The command uses `core/` inside the broadcast package, rebuilt from publishable source files by `scripts/prepare-broadcast.mjs` during `prepack`. Development uses the current checkout; `--core` selects an explicit matching runtime. Recording and management subcommands work through `ineedbetterui-broadcast` too, so no separate local CLI is required. The installed broadcast skill's `references/product.md` points to the product skill and core CLI.
 
 Sharing is enabled only by explicit request or the local page's settings. The core's installation never fetches broadcast code. See [broadcast.md](broadcast.md) for the skill workflow and [packages/broadcast/README.md](../../../../../packages/broadcast/README.md) for release details.
 

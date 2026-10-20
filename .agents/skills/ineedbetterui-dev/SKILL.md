@@ -48,4 +48,4 @@ The canonical source is `.agents/skills/ineedbetterui-dev/`, which Codex discove
 
 ## Tutorial development
 
-The packaged tutorial lives in `plugins/ineedbetterui/skills/ineedbetterui-tutorial/`. After changing it, run `node scripts/install-ineedbetterui-dev.mjs` to refresh its repository-local copies for Codex and Claude Code, then reread the canonical tutorial. The same script refreshes the development skill. Invoke `$ineedbetterui-tutorial` or `/ineedbetterui-tutorial` in a new session to try the updated lesson. While this development workflow is active, tutorial commands use `node bin/ineedbetterui.mjs` from this checkout.
+The tutorial is part of the product skill: the lesson is `plugins/ineedbetterui/skills/ineedbetterui/references/tutorial.md` and the launcher is `tutorial.mjs` beside the server, started by `node bin/ineedbetterui.mjs tutorial`. After changing the lesson, reread it; to try it, ask for the tutorial in this session. Tutorial recording commands also use `node bin/ineedbetterui.mjs` from this checkout, run from the tutorial folder.

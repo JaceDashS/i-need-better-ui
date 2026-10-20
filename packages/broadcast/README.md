@@ -10,23 +10,25 @@ This package adds the network transport, an access token, a QR code and the **Br
 npm i -g @jace-s/ineedbetterui-broadcast
 ```
 
-Global installation registers **I Need Better UI Broadcast** and **I Need Better UI Tutorial** for Codex and Claude Code. If the local package is also installed, its **I Need Better UI** skill remains and there is one shared tutorial. Installation does not start a server or enable sharing. If install scripts are disabled, run `ineedbetterui-broadcast install`.
+Usually you do not install it yourself: with the **I Need Better UI** skill running, ask your AI to turn on broadcast and it installs this package if needed. It is kept out of the default install because some security software flags its network code.
+
+Global installation registers **I Need Better UI Broadcast** for Codex and Claude Code and removes the separate tutorial skill that earlier versions registered. Installation does not start a server or enable sharing. If install scripts are disabled, run `ineedbetterui-broadcast install`.
 
 ## Use
 
-Ask to restart in broadcast mode using `$ineedbetterui-broadcast` (Codex) or `/ineedbetterui-broadcast` (Claude Code). The skill starts from the project folder and automatically replaces a local server with a broadcast server on the same port, preserving records and registrations.
+Ask your AI to turn on broadcast, or invoke `$ineedbetterui-broadcast` (Codex) or `/ineedbetterui-broadcast` (Claude Code). It starts from the project folder and automatically replaces a local server with a broadcast server on the same port, preserving records and registrations.
 
 Direct CLI startup is `ineedbetterui-broadcast --broadcast`; no separate stop is needed. Without `--broadcast` the command starts with sharing off. Enable it in Settings when ready. The page provides a token address and QR code for the other device.
 
-The command uses its bundled core. Pass `--core <ineedbetterui package directory>` to use an explicit matching core. Recording and management commands are also available through `ineedbetterui-broadcast`, including `stop`, `status`, `register`, `record`, `progress`, `attach`, and `messages`.
+The command uses its bundled core. Pass `--core <ineedbetterui package directory>` to use an explicit matching core. Recording and management commands are also available through `ineedbetterui-broadcast`, including `stop`, `status`, `register`, `record`, `progress`, `attach`, `messages`, and `tutorial`.
 
-`ineedbetterui-broadcast uninstall` removes this package's skill registration and keeps the tutorial when the local package still owns it. Remove the command with `npm uninstall -g @jace-s/ineedbetterui-broadcast` afterward.
+`ineedbetterui-broadcast uninstall` removes this package's skill registration. Remove the command with `npm uninstall -g @jace-s/ineedbetterui-broadcast` afterward.
 
 ## Security
 
 - Other devices need the access token in `?t=` or `X-Ineedbetterui-Token` for every API request. The HTML page contains no transcript data and may load without a token.
 - The token is random, lasts for the server process, and changes on restart. The browser keeps it locally and removes it from the address bar.
-- The shared address is plain HTTP and grants read and write access to anyone who has it. Use it only on a network you trust.
+- The shared address is plain HTTP and grants read and write access to anyone who has it. Use it only on a network you trust, and do not expose it in screen shares, screenshots or chats.
 - Only this computer may switch sharing, reset the transcript, cancel an answer, or open project files in an editor.
 - Sharing is not persisted; a restart without `--broadcast` returns to this computer only.
 

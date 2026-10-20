@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Command-line entry of the ineedbetterui npm package: starts the transcript
 // server and registers the skill for Codex and Claude Code.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { recordsDirFor, sessionIdFor } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs';
 
-import { installSkillTargets, uninstallSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
+import { installSkillTargets, removeLegacySkills, uninstallSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
 
 const APP_NAME = 'ineedbetterui';
 const INSTALL_MARKER = '.ineedbetterui-install.json';
@@ -22,15 +22,22 @@ const serverPath = path.join(skillSource, `${APP_NAME}.mjs`);
 
 function skillTargets() {
   const home = os.homedir();
-  return [APP_NAME, `${APP_NAME}-tutorial`].flatMap(name => [
-    { tool: 'Codex', dir: path.join(home, '.agents', 'skills', name), usage: `$${name}`, source: path.join(packageRoot, 'plugins', APP_NAME, 'skills', name) },
-    { tool: 'Claude Code', dir: path.join(home, '.claude', 'skills', name), usage: `/${name}`, source: path.join(packageRoot, 'plugins', APP_NAME, 'skills', name) }
-  ]);
+  return [
+    { tool: 'Codex', dir: path.join(home, '.agents', 'skills', APP_NAME), usage: `$${APP_NAME}`, source: skillSource },
+    { tool: 'Claude Code', dir: path.join(home, '.claude', 'skills', APP_NAME), usage: `/${APP_NAME}`, source: skillSource }
+  ];
 }
 
 function install() {
   console.log(`${APP_NAME} ${packageJson.version}`);
   installSkillTargets(skillTargets(), { owner: APP_NAME, version: packageJson.version, coreRoot: packageRoot });
+  removeLegacySkills();
+}
+
+// The tutorial runs its own server in a fresh temporary folder, apart from the project.
+function tutorial() {
+  const result = spawnSync(process.execPath, [path.join(skillSource, 'tutorial.mjs')], { stdio: 'inherit', windowsHide: true });
+  process.exitCode = result.status ?? 1;
 }
 
 // Block faces with box-drawing edges, which read as light and shadow.
@@ -99,7 +106,7 @@ function banner(useDevice = false) {
     `${APP_NAME} ${packageJson.version} is installed.`,
     `Manual  ->  ${packageJson.homepage}`,
     `Skill   ->  Codex "$${APP_NAME}", Claude Code "/${APP_NAME}"`,
-    `Tutorial -> Ask your AI to teach you: "$${APP_NAME}-tutorial" or "/${APP_NAME}-tutorial"`
+    `Tutorial -> Start the skill, then ask your AI: "Start the tutorial"`
   ];
   // Colour only where the banner lands on a terminal.
   const out = terminalWriter(useDevice);
@@ -125,6 +132,7 @@ function banner(useDevice = false) {
 
 function uninstall() {
   uninstallSkillTargets(skillTargets(), APP_NAME);
+  removeLegacySkills();
   console.log(`Transcripts were kept in each project's node_modules/.${APP_NAME} folder.`);
   console.log(`\nTo remove the command as well, run: npm uninstall -g ${packageJson.name}`);
 }
@@ -454,6 +462,7 @@ Usage:
   ${APP_NAME} record <kind> ...         Record a question or a reply
   ${APP_NAME} progress "..."            Say what you are doing (not recorded)
   ${APP_NAME} attach <path> [--name N]  Give the user a file: returns a download link for a reply
+  ${APP_NAME} tutorial           Start a practice server in a new temporary folder
   ${APP_NAME} messages --beforeHead H [--limit N] Request an older message batch
   ${APP_NAME} install            Register the skill for Codex and Claude Code
   ${APP_NAME} uninstall          Remove the skill (transcripts stay in each project)
@@ -489,6 +498,8 @@ try {
     await attach(process.argv.slice(3));
   } else if (command === 'messages') {
     await messages(process.argv.slice(3));
+  } else if (command === 'tutorial') {
+    tutorial();
   } else if (command === 'postinstall') {
     // npm runs this after every install. Register skills only for global installs,
     // and never fail the npm install because of it.
@@ -501,7 +512,7 @@ try {
       banner(true);
     }
   } else if (command === undefined || command === 'start' || command.startsWith('--')) {
-    if (process.argv.includes('--broadcast')) throw new Error(`${APP_NAME} provides local mode only. LAN sharing is the separate ${packageJson.name}-broadcast package: install it with "npm i -g ${packageJson.name}-broadcast", then restart in broadcast mode using the ${APP_NAME}-broadcast skill.`);
+    if (process.argv.includes('--broadcast')) throw new Error(`${APP_NAME} provides local mode only. LAN sharing is the separate ${packageJson.name}-broadcast package: install it with "npm i -g ${packageJson.name}-broadcast", or ask your AI to turn on broadcast.`);
     const { startProjectServer } = await import(pathToFileURL(serverPath).href);
     await startProjectServer();
   } else {

@@ -11,7 +11,7 @@ Invoking this skill requests LAN sharing. A question about sharing alone does no
 
 Start `ineedbetterui-broadcast --broadcast` in the background **from the project folder**, sending output to `server.private.log` and `server-error.private.log`. In repository development use `node packages/broadcast/ineedbetterui.mjs --broadcast` instead. Startup switches a local server to broadcast automatically on the same port. Do not ask the user to run a stop command or reset the conversation.
 
-Keep this conversation's existing registration token when switching. Register once for a new conversation. After startup, verify `/api/health` reports `mode: "broadcast"` and `broadcast: true`; read `/api/state` on the loopback address and give the user `broadcast.url`, which includes the access token. Anyone with that address on the network can read and change the conversation.
+Keep this conversation's existing registration token when switching. Register once for a new conversation. After startup, verify `/api/health` reports `mode: "broadcast"` and `broadcast: true`; read `/api/state` on the loopback address and give the user `broadcast.url`, which includes the access token. Warn in the user's language that anyone with that address on the network can read and change the conversation, so they should give it only to the people who will view it and not expose it in screen shares, screenshots or chats.
 
 Record the user's request and progress before switching when the current server is already available. If no server exists yet, start it first, then register and record the exact request. Continue recording every later message and reply through the core CLI path from the reference.
 

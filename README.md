@@ -37,14 +37,12 @@ npm install -g @jace-s/ineedbetterui
 
 The package is published under the `@jace-s` scope; the command it installs is still `ineedbetterui`. If you installed the earlier unscoped `ineedbetterui` package, remove it first with `npm uninstall -g ineedbetterui`, because both provide the same command.
 
-A global install registers the recording and tutorial skills for both agents and prints a banner with the link to this manual:
+A global install registers the skill for both agents and prints a banner with the link to this manual:
 
 | Agent | Skill folder |
 |---|---|
 | Codex | `~/.agents/skills/ineedbetterui/` |
 | Claude Code | `~/.claude/skills/ineedbetterui/` |
-| Codex tutorial | `~/.agents/skills/ineedbetterui-tutorial/` |
-| Claude Code tutorial | `~/.claude/skills/ineedbetterui-tutorial/` |
 
 If your package manager skips install scripts (for example `--ignore-scripts`, pnpm or Bun), run this once:
 
@@ -54,9 +52,11 @@ ineedbetterui install
 
 ### Learn with your AI
 
-After installing, open your project in your AI tool and send `$ineedbetterui-tutorial` in Codex or `/ineedbetterui-tutorial` in Claude Code. You can add "Teach me how to use this." The tutorial starts its own local server and temporary practice transcript, independently of any project server. It handles tutorial exercises and usage questions only; exit it before requesting ordinary project work. It gives one exercise at a time and waits for your reply before continuing: open the page, see a recorded exchange, read the sidebar and its colours, follow an outline, pin and edit an answer, try settings, and learn where LAN sharing comes from. Every step on the page says what to do next. Tell it what went wrong for help, or ask to skip or pause.
+After [starting the skill](#start-recording), ask your AI to start the tutorial, for example "Start the tutorial." Nothing else needs to be installed. The tutorial starts its own local server on a separate port with a temporary practice transcript, independently of the project server, and your messages are recorded there until you end it. It handles tutorial exercises and usage questions only; end it before requesting ordinary project work. It gives one exercise at a time and waits for your reply before continuing: open the page, see a recorded exchange, read the sidebar and its colours, follow an outline, pin and edit an answer, try settings, and learn where LAN sharing comes from. Every step on the page says what to do next. Tell it what went wrong for help, or ask to skip or pause.
 
-Repository development: `node scripts/install-ineedbetterui-dev.mjs` refreshes the development skill and the tutorial copies from local source. Start a new session to load them.
+Upgrading removes the separate `ineedbetterui-tutorial` skill that earlier versions registered.
+
+Repository development: `node scripts/install-ineedbetterui-dev.mjs` refreshes the development skill from local source. Start a new session to load it.
 
 ## Start recording
 
@@ -65,7 +65,7 @@ Repository development: `node scripts/install-ineedbetterui-dev.mjs` refreshes t
    - Codex CLI: `$ineedbetterui`
    - Codex desktop app: type `@`, choose **ineedbetterui** and send
    - Claude Code: `/ineedbetterui`
-3. The agent starts the server (or reuses the one already running) and gives you a URL such as `http://127.0.0.1:52341/`. Open it in your browser.
+3. The agent starts the server (or reuses the one already running) and gives you a URL such as `http://127.0.0.1:52341/`, in your language. Open it in your browser. Called alone, the skill also tells you that recording starts with your next message, and how to ask for the tutorial, broadcast and stopping the server.
 4. Keep talking as usual. Questions and answers appear on the page as soon as the agent records them.
 
 Calling the skill again in a later session continues the same transcript, as long as you are in the same project folder.
@@ -158,25 +158,25 @@ The button at the foot of the sidebar switches the theme, and until you touch it
 
 ## Network access
 
-The `@jace-s/ineedbetterui` package provides **local mode only**. It contains no LAN transport, access-token implementation, QR encoder, or broadcast controls. In their place, Settings shows how to install sharing.
+The `@jace-s/ineedbetterui` package provides **local mode only**. It contains no LAN transport, access-token implementation, QR encoder, or broadcast controls. In their place, Settings tells you to ask your AI for it. The broadcast code is a separate package because some security software flags its network code.
 
-To open the page from your phone or another device, install the broadcast skill:
+To open the page from your phone or another device, ask your AI to turn on broadcast. It starts the broadcast server, and if the package is missing it first installs it:
 
 ```bash
 npm i -g @jace-s/ineedbetterui-broadcast
 ```
 
-Then ask to restart in broadcast mode using **I Need Better UI Broadcast** (`$ineedbetterui-broadcast` or `/ineedbetterui-broadcast`). The skill automatically switches the running project server; no manual stop is needed. Installation registers skills without starting a server or enabling network access.
+The running project server is switched automatically; no manual stop is needed. Ask it to turn broadcast off to return to local mode. Installing the package yourself registers the **I Need Better UI Broadcast** skill (`$ineedbetterui-broadcast` or `/ineedbetterui-broadcast`) without starting a server or enabling network access.
 
 | Installed packages | Skills |
 |---|---|
-| `@jace-s/ineedbetterui` | I Need Better UI, I Need Better UI Tutorial |
-| `@jace-s/ineedbetterui-broadcast` | I Need Better UI Broadcast, I Need Better UI Tutorial |
-| Both | All three; one shared tutorial |
+| `@jace-s/ineedbetterui` | I Need Better UI (with the tutorial) |
+| `@jace-s/ineedbetterui-broadcast` | I Need Better UI Broadcast |
+| Both | Both |
 
-The broadcast package includes its matching core runtime, so the local package is optional. Both install orders keep one tutorial directory. Removing either package's skill registration with its `uninstall` command retains the tutorial for the other package. If npm install scripts are disabled, run the installed package's `install` command to register its skills.
+The broadcast package includes its matching core runtime, so the local package is optional. If npm install scripts are disabled, run the installed package's `install` command to register its skills.
 
-The broadcast page adds **Broadcast access** to Settings, with a QR code, address and copy button. The shared address contains a token; anyone on the network who has it can read and change the transcript over plain HTTP. Only this computer may turn sharing on or off. To return to local mode, start the local skill or run `ineedbetterui` normally; startup switches the server automatically. The transcript and registrations are kept across the switch.
+The broadcast page adds **Broadcast access** to Settings, with a QR code, address and copy button. The shared address contains a token; anyone on the network who has it can read and change the transcript over plain HTTP, so give it only to the people who will view it and keep it out of screen shares, screenshots and chats. Only this computer may turn sharing on or off. To return to local mode, ask your AI to turn broadcast off or run `ineedbetterui` normally; startup switches the server automatically. The transcript and registrations are kept across the switch.
 
 ## Where transcripts are stored
 

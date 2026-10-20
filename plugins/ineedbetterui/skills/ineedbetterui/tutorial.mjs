@@ -3,14 +3,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const skillFolder = path.dirname(fileURLToPath(import.meta.url));
-let coreRoot;
-try { coreRoot = JSON.parse(fs.readFileSync(path.join(skillFolder, '.ineedbetterui-install.json'), 'utf8')).coreRoot; } catch {}
-const productServer = coreRoot ? path.join(coreRoot, 'plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs') : path.resolve(skillFolder, '../ineedbetterui/ineedbetterui.mjs');
-const { startProjectServer } = await import(pathToFileURL(productServer).href);
+// Started by "ineedbetterui tutorial"; the server module sits beside this file.
+const { startProjectServer } = await import(pathToFileURL(path.join(path.dirname(fileURLToPath(import.meta.url)), 'ineedbetterui.mjs')).href);
 
 const script = fileURLToPath(import.meta.url);
 if (process.argv[2] === '--serve') {

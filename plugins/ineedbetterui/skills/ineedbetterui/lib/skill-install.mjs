@@ -24,7 +24,7 @@ function copySkill(dir, source, coreRoot, owners, version) {
   if (relative.startsWith('..') || path.isAbsolute(relative)) throw new Error('Skill destination must stay inside the home folder.');
   if (fs.existsSync(dir)) fs.rmSync(dir, { recursive: true, force: true });
   fs.cpSync(source, dir, { recursive: true, filter: file => !/\.private\./.test(path.basename(file)) });
-  if (path.basename(dir) === 'ineedbetterui-tutorial' || path.basename(dir) === 'ineedbetterui-broadcast') {
+  if (path.basename(dir) === 'ineedbetterui-broadcast') {
     const product = path.join(coreRoot, 'plugins/ineedbetterui/skills/ineedbetterui/SKILL.md').split(path.sep).join('/');
     const cli = path.join(coreRoot, 'bin/ineedbetterui.mjs').split(path.sep).join('/');
     fs.mkdirSync(path.join(dir, 'references'), { recursive: true });
@@ -43,6 +43,21 @@ export function installSkillTargets(targets, { owner, version, coreRoot }) {
   }
 }
 
+function expectedSkillDir(tool, name) {
+  return path.join(os.homedir(), tool === 'Codex' ? '.agents' : '.claude', 'skills', name);
+}
+
+// The tutorial used to be a skill of its own, shared by both packages. It now
+// lives inside the product skill, so an owned registration is removed whole.
+export function removeLegacySkills() {
+  for (const tool of ['Codex', 'Claude Code']) {
+    const dir = expectedSkillDir(tool, 'ineedbetterui-tutorial');
+    if (!fs.existsSync(dir) || fs.lstatSync(dir).isSymbolicLink() || !ownership(readMarker(dir))) continue;
+    fs.rmSync(dir, { recursive: true, force: true });
+    console.log(`${tool}: removed the old tutorial skill ${dir}`);
+  }
+}
+
 export function uninstallSkillTargets(targets, owner) {
   for (const target of targets) {
     if (!fs.existsSync(target.dir)) { console.log(`${target.tool}: not installed`); continue; }
@@ -58,7 +73,7 @@ export function uninstallSkillTargets(targets, owner) {
       fs.writeFileSync(path.join(target.dir, MARKER), JSON.stringify({ ...marker, owners }, null, 2) + '\n');
       console.log(`${target.tool}: kept shared ${target.dir}`);
     } else {
-      const expected = path.join(os.homedir(), target.tool === 'Codex' ? '.agents' : '.claude', 'skills', path.basename(target.dir));
+      const expected = expectedSkillDir(target.tool, path.basename(target.dir));
       if (path.resolve(target.dir) !== path.resolve(expected) || fs.lstatSync(target.dir).isSymbolicLink()) throw new Error('Unexpected skill removal path.');
       fs.rmSync(target.dir, { recursive: true, force: true });
       console.log(`${target.tool}: removed ${target.dir}`);

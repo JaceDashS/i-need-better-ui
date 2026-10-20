@@ -56,17 +56,15 @@ export async function startBroadcastServer(coreRoot, { enabled = false } = {}) {
 
 async function manageSkills(remove = false) {
   const core = findCore();
-  const { installSkillTargets, uninstallSkillTargets } = await import(pathToFileURL(path.join(core.root, 'plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs')).href);
-  const sources = {
-    'ineedbetterui-broadcast': path.join(here, 'skills/ineedbetterui-broadcast'),
-    'ineedbetterui-tutorial': path.join(core.root, 'plugins/ineedbetterui/skills/ineedbetterui-tutorial')
-  };
-  const targets = Object.entries(sources).flatMap(([name, source]) => [
-    { tool: 'Codex', dir: path.join(os.homedir(), '.agents/skills', name), source, usage: `$${name}` },
-    { tool: 'Claude Code', dir: path.join(os.homedir(), '.claude/skills', name), source, usage: `/${name}` }
-  ]);
+  const { installSkillTargets, removeLegacySkills, uninstallSkillTargets } = await import(pathToFileURL(path.join(core.root, 'plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs')).href);
+  const source = path.join(here, 'skills', COMMAND);
+  const targets = [
+    { tool: 'Codex', dir: path.join(os.homedir(), '.agents/skills', COMMAND), source, usage: `$${COMMAND}` },
+    { tool: 'Claude Code', dir: path.join(os.homedir(), '.claude/skills', COMMAND), source, usage: `/${COMMAND}` }
+  ];
   if (remove) uninstallSkillTargets(targets, COMMAND);
   else installSkillTargets(targets, { owner: COMMAND, version: manifest.version, coreRoot: core.root });
+  removeLegacySkills();
 }
 
 function help() {
@@ -80,8 +78,8 @@ Run from the project folder whose conversation ${CORE_NAME} records:
 
 Starting this mode automatically switches the project server.
 
-  ${COMMAND} install      register broadcast and shared tutorial skills
-  ${COMMAND} uninstall    remove its skill registrations
+  ${COMMAND} install      register the broadcast skill
+  ${COMMAND} uninstall    remove its skill registration
   ${COMMAND} stop         stop the project server`);
 }
 
@@ -94,7 +92,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(path.re
     }
   } else if (args[0] === 'install' || args[0] === 'uninstall') {
     await manageSkills(args[0] === 'uninstall');
-  } else if (['stop', 'status', 'register', 'record', 'progress', 'attach', 'messages'].includes(args[0])) {
+  } else if (['stop', 'status', 'register', 'record', 'progress', 'attach', 'messages', 'tutorial'].includes(args[0])) {
     const core = findCore();
     const { spawnSync } = await import('node:child_process');
     const result = spawnSync(process.execPath, [path.join(core.root, 'bin/ineedbetterui.mjs'), ...args], { stdio: 'inherit', windowsHide: true });

@@ -5,12 +5,11 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const launcher = path.join(root, 'plugins/ineedbetterui/skills/ineedbetterui-tutorial/tutorial.mjs');
 const cli = path.join(root, 'bin/ineedbetterui.mjs');
 const sessions = [];
 try {
   for (let i = 0; i < 2; i += 1) {
-    sessions.push(JSON.parse(execFileSync(process.execPath, [launcher], { cwd: root, encoding: 'utf8' })));
+    sessions.push(JSON.parse(execFileSync(process.execPath, [cli, 'tutorial'], { cwd: root, encoding: 'utf8' })));
   }
   assert.notEqual(sessions[0].folder, sessions[1].folder);
   assert.notEqual(sessions[0].url, sessions[1].url);
