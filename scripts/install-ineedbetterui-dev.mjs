@@ -3,12 +3,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+const args = process.argv.slice(2);
+if (args.some(arg => arg !== '--dev-only')) throw new Error('Usage: node scripts/install-ineedbetterui-dev.mjs [--dev-only]');
+const devOnly = args.includes('--dev-only');
+
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 for (const { skillName, sourceRelative, parents } of [
   { skillName: 'ineedbetterui-dev', sourceRelative: '.agents/skills/ineedbetterui-dev', parents: ['.claude'] },
   { skillName: 'ineedbetterui-tutorial', sourceRelative: 'plugins/ineedbetterui/skills/ineedbetterui-tutorial', parents: ['.agents', '.claude'] },
   { skillName: 'ineedbetterui-broadcast', sourceRelative: 'packages/broadcast/skills/ineedbetterui-broadcast', parents: ['.agents', '.claude'] }
 ]) {
+  if (devOnly && skillName !== 'ineedbetterui-dev') continue;
   for (const parent of parents) {
     const source = path.join(repositoryRoot, sourceRelative);
     const targetParent = path.join(repositoryRoot, parent, 'skills');
@@ -80,4 +85,4 @@ for (const { skillName, sourceRelative, parents } of [
     console.log(`Installed ${skillName}: ${target}`);
   }
 }
-console.log('Start a new session to load the refreshed development and tutorial skills.');
+console.log('Start a new session to load the refreshed skills.');

@@ -7,6 +7,8 @@ description: Develop this repository from its current local source and record th
 
 Use the product skill exactly as written, run from this checkout's source, and apply every change you make to the local workflow. Work from the repository root, which contains `bin/ineedbetterui.mjs` and `plugins/ineedbetterui/skills/ineedbetterui/SKILL.md`.
 
+Invoke `$ineedbetterui-dev` in Codex or `/ineedbetterui-dev` in Claude Code from this repository. Start a new session after installing or refreshing the skill.
+
 ## Use the product skill from source
 
 1. Read `plugins/ineedbetterui/skills/ineedbetterui/SKILL.md` and follow all of its rules. Resolve the documents it links under `plugins/ineedbetterui/skills/ineedbetterui/`.
@@ -35,14 +37,14 @@ After each change to this repository, refresh what consumes it and confirm the n
 |---|---|
 | Server, UI or CLI source | Run `node bin/ineedbetterui.mjs stop` and start it again from the repository root, then reload the page and check the change. Restart before your next recording write when the CLI changed, since an older server may refuse what the new CLI sends. |
 | Product skill or references | Reread the edited files in this session. |
-| This development skill | Run `node scripts/install-ineedbetterui-dev.mjs` and reread it. Claude Code loads the refreshed copy in a new session. |
+| This development skill | Run `node scripts/install-ineedbetterui-dev.mjs --dev-only` and reread it. Claude Code loads the refreshed copy in a new session. |
 | Anything else | Run the tests or command that consume it. |
 
 Restarting keeps `node_modules/.ineedbetterui/`.
 
 ## Maintaining this skill
 
-The canonical source is `.agents/skills/ineedbetterui-dev/`, which Codex discovers and `package.json` excludes from the npm package. Claude Code reads a copy at `.claude/skills/ineedbetterui-dev/`. Edit only the canonical source, then run `node scripts/install-ineedbetterui-dev.mjs` to refresh the copy; edits made to the copy are overwritten.
+The canonical source is `.agents/skills/ineedbetterui-dev/`, which Codex discovers and `package.json` excludes from the npm package. Claude Code reads a copy at `.claude/skills/ineedbetterui-dev/`. Edit only the canonical source, then run `node scripts/install-ineedbetterui-dev.mjs --dev-only` to refresh the copy; edits made to the copy are overwritten.
 
 ## Tutorial development
 
