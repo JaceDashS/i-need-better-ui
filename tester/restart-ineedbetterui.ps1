@@ -1,10 +1,7 @@
-param(
-  [switch]$NoBroadcast
-)
-
 $ErrorActionPreference = 'Stop'
 
 $sourcePath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\plugins\ineedbetterui\skills\ineedbetterui\ineedbetterui.mjs'))
+$cliPath = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\bin\ineedbetterui.mjs'))
 # The tester folder is the project, so its records go to tester\node_modules\.ineedbetterui.
 $recordsDir = Join-Path $PSScriptRoot 'node_modules\.ineedbetterui'
 $nodeCommand = Get-Command node -CommandType Application -ErrorAction Stop
@@ -15,52 +12,25 @@ function Get-ProjectInfo {
   try { Get-Content -LiteralPath $projectFile -Raw | ConvertFrom-Json } catch { $null }
 }
 
-function Get-TesterServers {
-  if (-not (Test-Path -LiteralPath $recordsDir)) { return @() }
-  $servers = @()
-  $project = Get-ProjectInfo
-  [int]$projectPort = 0
-  if ([int]::TryParse([string]$project.server.port, [ref]$projectPort) -and $projectPort -ge 1 -and $projectPort -le 65535) {
-    $servers += [pscustomobject]@{ File = $null; Port = $projectPort }
-  }
-  $servers += @(Get-ChildItem -LiteralPath $recordsDir -Filter 'server-*.html' |
-      Where-Object { $_.Name -match '^server-(\d+)\.html$' } |
-      ForEach-Object { [pscustomobject]@{ File = $_.FullName; Port = [int]($_.Name -replace '^server-(\d+)\.html$', '$1') } })
-  @($servers | Sort-Object Port -Unique)
-}
-
 function Get-Health([int]$Port) {
   try { Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/api/health" -f $Port) -TimeoutSec 2 } catch { $null }
 }
 
-# Stop tester servers announced by project.json or an older info file, then
-# remove the older files. The new server replaces project.json's stale entry.
-foreach ($server in Get-TesterServers) {
-  $health = Get-Health $server.Port
-  if ($health -and $health.app -eq 'ineedbetterui') {
-    Write-Host ("Stopping existing tester server (PID {0}, port {1})..." -f $health.pid, $server.Port)
-    Stop-Process -Id $health.pid -Force -ErrorAction SilentlyContinue
-  }
-  if ($server.File) { Remove-Item -LiteralPath $server.File -Force -ErrorAction SilentlyContinue }
-}
-Get-ChildItem -LiteralPath $recordsDir -Filter 'server-*.html' -ErrorAction SilentlyContinue |
-  Where-Object { $_.Name -match '^server-\d+\.html$' } |
-  Remove-Item -Force -ErrorAction SilentlyContinue
+# Stop the tester server the same way the CLI does; it also clears older info files.
+Push-Location $PSScriptRoot
+try { & $nodeCommand.Source $cliPath stop | Out-Null } finally { Pop-Location }
 
 Write-Host ("Starting latest source: {0}" -f $sourcePath)
 Write-Host ("Using tester records folder: {0}" -f $recordsDir)
-$nodeArguments = @(('"{0}"' -f $sourcePath))
-if ($NoBroadcast) {
-  $nodeArguments += '--no-broadcast'
-}
-$process = Start-Process -FilePath $nodeCommand.Source -ArgumentList $nodeArguments -WorkingDirectory $PSScriptRoot -NoNewWindow -PassThru
+$process = Start-Process -FilePath $nodeCommand.Source -ArgumentList @(('"{0}"' -f $sourcePath)) -WorkingDirectory $PSScriptRoot -NoNewWindow -PassThru
 $null = $process.Handle
 
 # Seed one in-progress outline through the API so the sidebar example is visible.
 $port = $null
 for ($attempt = 0; $attempt -lt 50 -and -not $port; $attempt++) {
   Start-Sleep -Milliseconds 200
-  $port = (Get-TesterServers | Where-Object { (Get-Health $_.Port).pid -eq $process.Id } | Select-Object -First 1).Port
+  $candidate = (Get-ProjectInfo).server.port
+  if ($candidate -and (Get-Health $candidate).pid -eq $process.Id) { $port = $candidate }
 }
 if ($port) {
   $state = Invoke-RestMethod -Uri ("http://127.0.0.1:{0}/api/state" -f $port)
