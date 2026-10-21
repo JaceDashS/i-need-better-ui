@@ -76,8 +76,8 @@ Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the wr
 Recording a question opens your answer; recording your reply closes it. **One question gets one reply; never write a second reply to it.**
 
 - The question's response is also your sync. Before answering, account for `sync.unseen`, which carries missed messages in full, and the returned `brief` fields (`replyLimit`, `replyTo`, `outline`). The CLI carries the sync head; always follow `next`.
-- A message is one text entry/bubble, whether it is user input or an agent reply.
-- If more history is needed and `sync.messageBatch.hasMore` is true, request one older message batch with `ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>`. Read `batch.messages` in order and use `batch.nextBeforeHead` for the next older batch. Stop once the context is sufficient or `hasMore` is false; do not fetch more history by default.
+- Every question you read shows the wording the page currently shows: the cleaned version, or the original when the user turned AI-cleaned questions off. Use the returned `body` as it is, not the wording you recorded.
+- A message is one entry, from the user or an agent. If more history is needed and `sync.messageBatch.hasMore` is true, request one older message batch with `ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>`. Read `batch.messages` in order and use `batch.nextBeforeHead` for the next older batch. Stop once the context is sufficient or `hasMore` is false; do not fetch more history by default.
 - If the user sends more before your reply, including after interrupting you, record each message as its own question and give one reply when finished.
 - On a `409` naming another agent, record and reply nothing. Tell the user in the conversation's language that agent is still answering. Retry the original message only if the user asks; do not record the retry request.
 - If a write is refused, follow the error exactly.

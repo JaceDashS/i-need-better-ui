@@ -14,6 +14,18 @@ const ineedbetteruiLayout = (() => {
     const pinned = document.getElementById('pinned');
     const pinnedScroll = document.getElementById('pinned-scroll');
     const pinnedResize = document.getElementById('pinned-resize');
+
+    // A wheel over the pin belongs to the pin, including its empty space.
+    pinned.addEventListener('wheel', event => {
+      if (event.ctrlKey || !event.deltaY) return;
+      for (let element = event.target; element && pinned.contains(element); element = element.parentElement) {
+        const overflow = window.getComputedStyle(element).overflowY;
+        if (!/^(auto|scroll|overlay)$/.test(overflow)) continue;
+        const remaining = element.scrollHeight - element.clientHeight - element.scrollTop;
+        if (event.deltaY < 0 ? element.scrollTop > 0 : remaining > 1) return;
+      }
+      event.preventDefault();
+    }, { passive: false });
     let columns = outlineColumnDefaults.slice();
     try {
       const saved = JSON.parse(read(storage, keys.outlineColumns) || 'null');

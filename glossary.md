@@ -47,9 +47,9 @@
 - Notes: The first marker sets the starting number. Headings, rules, quotes, tables, code blocks, and unordered lists begin a new sequence.
 
 ## Question display mode
-- Definition: Selects whether question messages display the stored AI-cleaned wording or the user's original wording.
+- Definition: Selects whether every question read returns the stored AI-cleaned wording or the user's original wording, matching the browser.
 - Code: `questionMode`, `rawBody`, `cleanedBody`
-- Notes: Apply and Save switch between stored forms without another AI pass and keep the current reading position in place.
+- Notes: Apply and Save switch the project-wide retrieval setting without another AI pass. Loaded browser questions are refetched with the reading position preserved. Agent sync, older batches, status and individual reads return only the selected body. Storage retains both forms and the recording-time mode; missing selected forms fall back to the stored body.
 
 ## Scroll to bottom button
 - Definition: The floating arrow that returns the conversation to its latest message, shown when the page is more than 24 pixels from the bottom.

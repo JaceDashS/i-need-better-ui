@@ -346,7 +346,7 @@ Returns `{ok, batch: {beforeHead, messages, count, hasMore, nextBeforeHead}}`. W
 
 1. `kind` must be a valid kind. Questions need both `rawBody` and `cleanedBody` as strings; other kinds need `body`.
 1. `turn` and `recovered`, which older clients sent to number the user's messages, are accepted and ignored.
-2. A question's `body` is `rawBody` when `questionMode` is `raw`, else `cleanedBody`. An empty body is refused.
+2. A question's stored `body` is `rawBody` when `questionMode` is `raw`, else `cleanedBody`. An empty body is refused.
 3. A known `clientRef` writes nothing and returns the existing entry with `deduplicated:true` (even while an answer is open). A question with no `clientRef` is deduplicated against the questions of the writer's open answer: the same `rawBody` and `cleanedBody` returns the existing one ([6.6](#66-repeated-questions)). A reply is never deduplicated, so a rewritten reply is not mistaken for a retry.
 4. A question while **another agent** is answering is refused with `409`; the agent answering may record as many messages as the user sends before it replies. A reply with no question waiting is refused with `409`: one question takes one reply. A `final` field is refused; recording the reply closes the answer by itself.
 5. While Add reply is on, a non-question is refused and pointed to `POST /api/pin/edit`.
@@ -386,7 +386,9 @@ Everything else stays in `state`. `next` repeats the essentials in words (Add re
 
 The page checkbox sets `questionMode`: checked `cleaned` (default), unchecked `raw`. Each question stores both forms and the mode at the time.
 
-Changing the mode rewrites nothing: the `body` recorded with an entry stays as it was, and that is what agents read. The page holds both forms, so as soon as the setting is applied it redraws every question in the wording the setting now asks for - including the ones already on screen. An entry recorded before both forms were stored falls back to its `body`.
+Every record response selects question wording using the current project `questionMode` at retrieval time, matching the browser: `cleaned` selects `cleanedBody`, `raw` selects `rawBody`. This applies to automatic `sync.unseen`, `GET /api/sync`, older `GET /api/messages` batches, full entry lists, individual entries, CLI `status`/`messages`, new-write responses and deduplicated-write responses. Question responses contain only the selected `body` and current `questionMode`; `rawBody` and `cleanedBody` are write/storage fields, not response fields. Metadata-only entry lists still omit bodies.
+
+Changing the mode rewrites no stored event, hash, ID or pagination cursor. The saved `body` and saved `questionMode` describe recording time; response fields describe retrieval time. Old entries without the selected nonempty form fall back to saved `body` (or an empty string), exactly like the browser. No automatic translation or re-cleaning occurs. Replies and pinned-document patches are unchanged. An already delivered batch cannot be changed retroactively: retrieve it again to use a new setting. The setting is shared by the project, persists across restarts and applies equally in local, broadcast and tutorial servers. The browser refetches loaded questions when the mode changes, retaining the loaded history and restoring the view position; it no longer caches both forms.
 
 A cleaned question keeps the intent, conditions and strength of the request, adds nothing, drops greetings, repetition and meta phrases, and is one sentence or a short paragraph in the conversation's language. Unclear parts are left as questions, not filled in.
 

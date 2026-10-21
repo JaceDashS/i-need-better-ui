@@ -302,7 +302,7 @@ export async function startProjectServer(feature = {}) {
     stateSummary,
     listAgents,
     syncResult,
-    publicEntry
+    publicEntry: (entry, full) => publicEntry(entry, full, runtime.current.questionMode)
   };
 
   const settingsApiContext = {
@@ -339,7 +339,7 @@ export async function startProjectServer(feature = {}) {
     kinds: KINDS,
     readJson,
     requiredText,
-    publicEntry,
+    publicEntry: (entry, full) => publicEntry(entry, full, runtime.current.questionMode),
     writeResponse,
     answerLocked,
     statusError,

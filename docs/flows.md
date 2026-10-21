@@ -73,3 +73,5 @@ sequenceDiagram
 | 초기화 | `POST /api/reset {confirm:true}` |
 | `file:` 링크 | `GET /api/local?path=`(보기, 최대 1 MB 텍스트), `POST /api/local/open {path, line}`(`INEEDBETTERUI_EDITOR`의 편집기, 기본 `code`) |
 | 첨부 파일 | `GET /api/files/:id/:name` |
+
+질문 저장 필드와 API 응답 필드는 다릅니다. 저장은 두 형태와 기록 당시 설정을 유지하고, 모든 응답은 조회 시점 설정으로 선택한 본문 하나만 전달합니다. 전체 규칙과 예외는 [동기화 문서](sync.md#질문-본문-전달-규칙)를 따릅니다.

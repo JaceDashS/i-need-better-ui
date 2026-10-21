@@ -35,7 +35,7 @@ try {
   await second.exited;
 
   const cleaned = await call('POST', '/api/entries', { kind: 'question', rawBody: 'raw text', cleanedBody: 'clean text', clientRef: 'q1' });
-  check('question in cleaned mode uses cleanedBody', cleaned.status === 201 && cleaned.data.entry.body === 'clean text' && cleaned.data.entry.rawBody === 'raw text');
+  check('question in cleaned mode uses cleanedBody', cleaned.status === 201 && cleaned.data.entry.body === 'clean text' && !('rawBody' in cleaned.data.entry) && !('cleanedBody' in cleaned.data.entry));
   const dup = await call('POST', '/api/entries', { kind: 'question', rawBody: 'raw text', cleanedBody: 'clean text', clientRef: 'q1' });
   check('same clientRef is deduplicated, even while the answer is open', dup.status === 200 && dup.data.deduplicated === true && dup.data.state.entryCount === 1);
   check('a question opens the answer', cleaned.data.state.answering.open === true && cleaned.data.state.answering.question === cleaned.data.entry.id, cleaned.data.state.answering);

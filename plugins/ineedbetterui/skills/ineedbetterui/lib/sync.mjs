@@ -10,6 +10,11 @@ const REMINDER_EVERY = 10;
 // stays occasional so the repeated part costs little.
 export const SHORT_REMINDER = 'Record each user message as a question first and each reply you give.';
 
+export function questionBody(entry, mode) {
+  const wanted = mode === 'raw' ? entry.rawBody : entry.cleanedBody;
+  return (typeof wanted === 'string' && wanted) || entry.body || '';
+}
+
 function eventSummary(runtime, { hash, event }) {
   if (!event) return { hash, t: 'invalid' };
   const item = { hash, t: event.t, time: event.time };
@@ -21,7 +26,7 @@ function eventSummary(runtime, { hash, event }) {
     if (event.agent) item.agent = event.agent;
     if (event.revises && event.patch) return Object.assign(item, { revises: event.revises, old: event.patch.old, new: event.patch.new });
     if (event.revises && entryPatches(event).length) return Object.assign(item, { revises: event.revises, edits: entryPatches(event).map(change => ({ old: change.old, new: change.new })) });
-    if (event.kind === 'question') return Object.assign(item, { body: event.body || '', questionMode: event.questionMode });
+    if (event.kind === 'question') return Object.assign(item, { body: questionBody(event, runtime.current.questionMode), questionMode: runtime.current.questionMode });
     return Object.assign(item, { body: event.body || '' });
   }
   if (event.t === 'note') {
@@ -90,7 +95,7 @@ export function messagesBeforeHead(runtime, beforeHead, limit) {
   const selected = limit > 0 ? earlier.slice(-limit) : earlier;
   const messages = selected.map(item => {
     const entry = runtime.current.byId.get(item.event.id);
-    return entry ? { hash: item.hash, ...publicEntry(entry, true) } : null;
+    return entry ? { hash: item.hash, ...publicEntry(entry, true, runtime.current.questionMode) } : null;
   }).filter(Boolean);
   const hasMore = messages.length < earlier.length;
   return {
@@ -153,7 +158,7 @@ export function answerBrief(runtime, sync, replyTarget = null, outlineItem = nul
   return brief;
 }
 
-export function publicEntry(entry, full = false) {
+export function publicEntry(entry, full = false, questionMode = 'cleaned') {
   const result = { id: entry.id, kind: entry.kind, time: entry.time, heading: entry.heading };
   if (entry.replyTo) result.replyTo = entry.replyTo;
   if (entry.revises) result.revises = entry.revises;
@@ -161,15 +166,13 @@ export function publicEntry(entry, full = false) {
   if (entry.agent) result.agent = entry.agent;
   if (entry.cancelled) result.cancelled = true;
   if (!full) return result;
-  result.body = entry.body;
+  result.body = entry.kind === 'question' ? questionBody(entry, questionMode) : entry.body;
   if (entry.patch) result.patch = { ...entry.patch };
   if (entry.patches) result.patches = entry.patches.map(change => ({ ...change }));
   result.notes = entry.notes.map(note => ({ ...note }));
   result.revisions = entry.revisions.map(revision => ({ ...revision }));
   if (entry.kind === 'question') {
-    result.rawBody = entry.rawBody ?? entry.body;
-    result.cleanedBody = entry.cleanedBody ?? entry.body;
-    result.questionMode = entry.questionMode || 'cleaned';
+    result.questionMode = questionMode;
   }
   if (entry.clientRef) result.clientRef = entry.clientRef;
   if (entry.broadcastUrl && entry.qr) {

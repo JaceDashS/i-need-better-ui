@@ -1,3 +1,4 @@
+import { questionBody } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/sync.mjs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -86,13 +87,33 @@ try {
   // ---------- hash sync ----------
   const s0 = await api(P, 'GET', '/api/sync');
   check('sync: empty log, no knownHead -> none with genesis head', s0.data.status === 'none' && s0.data.head === GENESIS && s0.data.eventCount === 0, s0.data);
-  const q = await api(P, 'POST', '/api/entries', { kind: 'question', rawBody: 'raw', cleanedBody: 'clean', knownHead: GENESIS });
+  const q = await api(P, 'POST', '/api/entries', { kind: 'question', rawBody: 'raw', cleanedBody: 'clean', clientRef: 'wording-retry', knownHead: GENESIS });
   check('sync: only own write -> current', q.status === 201 && q.data.sync.status === 'current' && q.data.sync.unseenCount === 0 && q.data.sync.head !== GENESIS && q.data.state.head === q.data.sync.head, q.data.sync);
   let headA = q.data.sync.head;
   await api(P, 'PATCH', '/api/settings', { questionMode: 'raw' }, { 'X-Ineedbetterui-Agent': 'user' });
   const a2 = await api(P, 'POST', '/api/entries', { kind: 'report', body: 'agent A report', knownHead: headA });
   check('sync: a user setting change is state, not an unseen event', a2.data.sync.status === 'current' && a2.data.sync.unseenCount === 0 && a2.data.state.questionMode === 'raw' && a2.data.sync.head !== headA, a2.data.sync);
   headA = a2.data.sync.head;
+
+  check('legacy questions fall back to saved body for either mode', ['raw', 'cleaned'].every(mode => questionBody({ body: 'legacy' }, mode) === 'legacy'));
+  check('empty selected wording falls back without substituting the other form', questionBody({ body: 'saved', rawBody: '', cleanedBody: 'other' }, 'raw') === 'saved' && questionBody({}, 'cleaned') === '');
+  const savedQuestion = fs.readFileSync(path.join(sessionA, 'transcript.jsonl'), 'utf8').split('\n').find(line => line.includes('"rawBody":"raw"'));
+  // Retrieval-time wording must agree across all public record routes.
+  for (const mode of ['raw', 'cleaned', 'raw']) {
+    await api(P, 'PATCH', '/api/settings', { questionMode: mode }, { 'X-Ineedbetterui-Agent': 'user' });
+    const expected = mode === 'raw' ? 'raw' : 'clean';
+    const reads = [
+      (await api(P, 'GET', '/api/sync')).data.unseen.find(entry => entry.id === q.data.entry.id),
+      (await api(P, 'GET', `/api/messages?beforeHead=${a2.data.sync.head}`)).data.batch.messages.find(entry => entry.id === q.data.entry.id),
+      (await api(P, 'GET', '/api/entries?full=1')).data.entries.find(entry => entry.id === q.data.entry.id),
+      (await api(P, 'GET', `/api/entries/${q.data.entry.id}`)).data.entry,
+      (await api(P, 'POST', '/api/entries', { kind: 'question', rawBody: 'raw', cleanedBody: 'clean', clientRef: 'wording-retry' })).data.entry
+    ];
+    check(`question wording: ${mode} selects one form everywhere`, reads.every(entry => entry?.body === expected && entry.questionMode === mode && !('rawBody' in entry) && !('cleanedBody' in entry)), reads);
+  }
+
+
+  check('reading in another mode never rewrites the saved question', fs.readFileSync(path.join(sessionA, 'transcript.jsonl'), 'utf8').split('\n').includes(savedQuestion));
 
   await api(P, 'POST', '/api/entries', { kind: 'question', rawBody: 'long please', cleanedBody: 'Long please.' });
   const longReport = await api(P, 'POST', '/api/entries', { kind: 'report', body: 'r'.repeat(500) });

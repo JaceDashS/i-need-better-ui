@@ -21,12 +21,9 @@ const ineedbetteruiEntries = (() => {
       return (root.dataset.theme === 'dark' ? agentDarkColors : agentColors)[index];
     }
 
-    // A question keeps both wordings, so the page shows whichever the setting
-    // asks for now, not the one that happened to be set when it was recorded.
+    // The server selects question wording using the current project setting.
     function questionText(entry) {
-      if (entry.kind !== 'question') return entry.body || '';
-      const wanted = getState().questionMode === 'raw' ? entry.rawBody : entry.cleanedBody;
-      return (typeof wanted === 'string' && wanted) || entry.body || '';
+      return entry.body || '';
     }
 
     // A reply's trailing memory citation is shown folded under the body. A

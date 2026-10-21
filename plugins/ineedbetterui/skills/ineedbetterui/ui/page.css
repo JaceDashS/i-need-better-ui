@@ -252,6 +252,7 @@ time,.muted{color:var(--muted);font-size:12px}
 .mermaid-figure svg{max-width:100%;height:auto}
 .mermaid-block.rendered:not(.show-source) > pre,.mermaid-block.rendered:not(.show-source) > .code-block-wrap,.mermaid-block.show-source > .mermaid-figure{display:none}
 .mermaid-toggle{position:absolute;top:4px;right:4px;padding:2px 8px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:6px;font-size:11px;opacity:0;transition:opacity .15s}
+.mermaid-block.show-source > .mermaid-toggle{top:6px;right:42px;height:30px}
 .mermaid-block:hover .mermaid-toggle,.mermaid-toggle:focus-visible{opacity:1}
 .mermaid-error{margin:4px 0 0;color:var(--muted);font-size:12px;font-family:ui-monospace,monospace;white-space:pre-wrap;overflow-x:auto}
 .entry hr{margin:14px 0;border:0;border-top:1px solid var(--line)}
@@ -284,7 +285,7 @@ time,.muted{color:var(--muted);font-size:12px}
 .pinned-resize{position:absolute;left:0;right:0;bottom:-5px;height:11px;z-index:1;cursor:ns-resize;touch-action:none}
 .pinned-resize:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .resizing-pinned{user-select:none}
-.pinned-scroll{min-height:0;flex:1 1 auto;overflow:auto;scrollbar-width:none}
+.pinned-scroll{min-height:0;flex:1 1 auto;overflow:auto;overscroll-behavior-y:contain;scrollbar-width:none}
 /* Shrinking the pinned area must not take away what says which message it is:
    its own top line, the time through to the pin, holds at the top while the
    message scrolls under it. The negative margins carry that line out to the
@@ -357,3 +358,9 @@ time,.muted{color:var(--muted);font-size:12px}
 .broadcast-install{margin-top:14px;padding-top:10px;border-top:1px solid var(--line)}
 .broadcast-install-title{font-weight:600}
 .broadcast-install-code{margin:8px 0 0;font-size:12px;white-space:pre;overflow-x:auto}
+
+/* Keep the local-only notice behind opaque message cards. */
+body{isolation:isolate}
+.broadcast-watermark{position:fixed;inset:0;z-index:-1;display:flex;align-items:center;justify-content:center;overflow:hidden;pointer-events:none;user-select:none}
+.broadcast-watermark span{display:block;transform:rotate(-25deg);font-family:Arial,Helvetica,sans-serif;font-size:clamp(40px,9vw,180px);font-weight:900;line-height:1;letter-spacing:-.03em;white-space:nowrap;color:var(--muted);opacity:.16}
+[data-broadcast="on"] .broadcast-watermark{display:none}

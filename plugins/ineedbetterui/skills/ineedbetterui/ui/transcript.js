@@ -27,6 +27,7 @@ const ineedbetteruiTranscript = (() => {
     let needsToken = false;
     let seenHead = null;
     let lastSignature = '';
+    let entriesQuestionMode = null;
     let refreshing = false;
     let refreshAgain = false;
     let loadingOlder = false;
@@ -110,6 +111,14 @@ const ineedbetteruiTranscript = (() => {
           }
         }
         if (reload) await loadLatest();
+        else if (entriesQuestionMode !== next.questionMode) {
+          entries = await Promise.all(entries.map(async entry =>
+            entry.kind === 'question'
+              ? (await fetchJson('/api/entries/' + encodeURIComponent(entry.id), { cache: 'no-store' })).entry
+              : entry));
+          pinnedChanged = true;
+        }
+        entriesQuestionMode = next.questionMode;
         for (const id of touched) {
           const index = entries.findIndex(entry => entry.id === id);
           if (index < 0) continue;

@@ -125,7 +125,7 @@ try {
   const questionFile = path.join(dirs.project, 'question.txt');
   fs.writeFileSync(questionFile, awkward, 'utf8');
   const asked = JSON.parse(run(bin, ['record', 'question', '--rawFile', questionFile, '--cleaned', 'Asking about the path.'], withToken).out);
-  check('record question from a file keeps quotes, backslashes and non-ASCII exactly', asked.entry?.rawBody === awkward, asked.entry);
+  check('record question from a file keeps quotes, backslashes and non-ASCII exactly', asked.entry?.body === 'Asking about the path.' && fs.readFileSync(path.join(dirs.project, 'node_modules', '.ineedbetterui', 'transcript.jsonl'), 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).some(event => event.rawBody === awkward), asked.entry);
   const replyFile = path.join(dirs.project, 'reply.md');
   const replyText = '한 줄\n\n```js\nconst re = /a\\b//;\n```\n';
   fs.writeFileSync(replyFile, replyText, 'utf8');
