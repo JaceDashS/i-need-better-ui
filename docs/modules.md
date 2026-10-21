@@ -30,7 +30,7 @@
 | 파일 | 역할 |
 |---|---|
 | [page.html](../plugins/ineedbetterui/skills/ineedbetterui/ui/page.html) | `/*CSS*/`, `/*JS*/`, `<!--FEATURE_SETTINGS-->` 자리 표시자가 있는 틀 |
-| [broadcast-install.html](../plugins/ineedbetterui/skills/ineedbetterui/ui/broadcast-install.html) | 브로드캐스트 설정을 제공하는 기능이 없을 때 그 자리에 넣는 설정 블록. 설치 명령과 브로드캐스트 스킬로 다시 시작하라는 안내 |
+| [broadcast-install.html](../plugins/ineedbetterui/skills/ineedbetterui/ui/broadcast-install.html) | 브로드캐스트 설정을 제공하는 기능이 없을 때 그 자리에 넣는 설정 블록. AI에게 브로드캐스트를 켜 달라고 요청하라는 안내 |
 | [page.css](../plugins/ineedbetterui/skills/ineedbetterui/ui/page.css) | 모든 스타일(밝은·어두운 테마) |
 | [markdown.js](../plugins/ineedbetterui/skills/ineedbetterui/ui/markdown.js) | Markdown → HTML, 코드 강조 |
 | [diagrams.js](../plugins/ineedbetterui/skills/ineedbetterui/ui/diagrams.js) | Mermaid 다이어그램. 고정된 CDN 버전에서 필요할 때 불러옴 |
@@ -51,7 +51,7 @@
 | [packages/broadcast/lib/qr.mjs](../packages/broadcast/lib/qr.mjs) | 의존성 없는 QR 인코더 |
 | [packages/broadcast/ui/](../packages/broadcast/ui/) | 주입되는 설정 HTML, CSS, 토큰 처리 스크립트 |
 | [scripts/dev-tools.mjs](../scripts/dev-tools.mjs) | 체크아웃 전용 개발 스위치: `POST /api/dev/mode`, 페이지 컨트롤, 이전 서버 종료 대기와 포트 인계 |
-| [scripts/install-ineedbetterui-dev.mjs](../scripts/install-ineedbetterui-dev.mjs) | 개발·브로드캐스트 스킬을 저장소의 `.claude/`·`.agents/` 스킬 폴더로 복사하고, 예전 튜토리얼 복사본을 지움 |
+| [scripts/install-ineedbetterui-dev.mjs](../scripts/install-ineedbetterui-dev.mjs) | 개발·브로드캐스트 스킬을 저장소의 `.claude/`·`.agents/` 스킬 폴더로 복사 |
 | [scripts/prepare-broadcast.mjs](../scripts/prepare-broadcast.mjs) | 브로드캐스트 패키지의 `prepack`: 코어의 배포 파일을 `packages/broadcast/core/`로 복사 |
 | [scripts/release.mjs](../scripts/release.mjs) | `npm run release`: 버전 확인 후 두 패키지를 순서대로 배포 |
 | [tests/](../tests/) | 테스트 모음. [테스트](testing.md) 참고 |
