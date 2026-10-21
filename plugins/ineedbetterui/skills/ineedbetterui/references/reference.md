@@ -390,7 +390,13 @@ Every record response selects question wording using the current project `questi
 
 Changing the mode rewrites no stored event, hash, ID or pagination cursor. The saved `body` and saved `questionMode` describe recording time; response fields describe retrieval time. Old entries without the selected nonempty form fall back to saved `body` (or an empty string), exactly like the browser. No automatic translation or re-cleaning occurs. Replies and pinned-document patches are unchanged. An already delivered batch cannot be changed retroactively: retrieve it again to use a new setting. The setting is shared by the project, persists across restarts and applies equally in local, broadcast and tutorial servers. The browser refetches loaded questions when the mode changes, retaining the loaded history and restoring the view position; it no longer caches both forms.
 
-A cleaned question keeps the intent, conditions and strength of the request, adds nothing, drops greetings, repetition and meta phrases, and is one sentence or a short paragraph in the conversation's language. Unclear parts are left as questions, not filled in.
+A cleaned question is the same request rewritten as clear, correctly spelled text in the conversation's language, one sentence or a short paragraph. It fixes typos, spacing and broken grammar and drops greetings, filler, repetition and meta phrases. It keeps every intent, condition, hedge and degree of force, adds nothing, and leaves unclear parts as questions rather than filling them in. Fixing only the spacing of the user's words is not cleaning; a message that is already clean is kept as it is.
+
+| Original | Cleaned |
+|---|---|
+| `ok so can u check why the tests r failing again?? its the login one i think` | `Check why the tests are failing again; I think it's the login one.` |
+| `hi! quick one — could you maybe rename foo to bar, but only in src, not tests. thx` | `Rename foo to bar in src only, not in tests.` |
+| `What does status show?` | `What does status show?` |
 
 ### 6.2 Reply character limit
 
