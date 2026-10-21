@@ -1,8 +1,6 @@
 *.private.*
-tester/.home/
 tester/codex-project/
 *.tgz
-tester/*.log
 node_modules/
 
 .claude/skills/ineedbetterui-dev/
