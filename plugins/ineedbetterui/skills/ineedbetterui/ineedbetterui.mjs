@@ -137,7 +137,6 @@ export async function startProjectServer(feature = {}) {
       broadcast: serverRuntime.state().broadcastInfo ? { ...serverRuntime.state().broadcastInfo } : null,
       maxResponseChars: current.maxResponseChars,
       messageBatchSize: current.messageBatchSize,
-      maxMessages: current.messageBatchSize, // Legacy alias for existing clients.
       head: runtime.head,
       eventCount: runtime.events.length,
       lastEntry: lastEntry ? { id: lastEntry.id, kind: lastEntry.kind, time: lastEntry.time } : null,

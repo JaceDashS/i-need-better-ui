@@ -59,7 +59,7 @@
 ## Message batch size
 - Definition: The configured maximum number of messages included in one sync response, older-message batch, or CLI status summary. Zero means unlimited.
 - Code: `messageBatchSize`, `syncResult`, `messagesBeforeHead`
-- Notes: Use “messages per batch” in the UI. `maxMessages` and `maxUnseenEvents` are legacy aliases.
+- Notes: Use “messages per batch” in the UI. Older records may store it as `maxUnseenEvents`, which is still read.
 
 ## Message batch
 - Definition: An ordered group of transcript messages returned together, with a hash cursor for requesting the preceding group.

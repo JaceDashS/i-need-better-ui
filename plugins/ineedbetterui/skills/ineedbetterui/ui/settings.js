@@ -24,7 +24,7 @@ const ineedbetteruiSettings = (() => {
         document.getElementById('font-size').value = String(fontSizes[saved] ? saved : 15);
       });
       set('maxResponseChars', () => { document.getElementById('max-response-chars').value = String(state.maxResponseChars ?? 3000); });
-      set('messageBatchSize', () => { document.getElementById('message-count').value = String(state.messageBatchSize ?? state.maxMessages ?? 20); });
+      set('messageBatchSize', () => { document.getElementById('message-count').value = String(state.messageBatchSize ?? 20); });
       feature.syncForm?.(state, set);
       updateDraftUi();
     }

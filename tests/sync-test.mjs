@@ -139,7 +139,7 @@ try {
   check('the pinned original is unchanged', (await api(P, 'GET', `/api/entries/${rId}`)).data.entry.body === 'r'.repeat(500));
   check('GET /api/entries/:id rejects an unknown id', (await api(P, 'GET', '/api/entries/a-99999')).status === 400);
 
-  await api(P, 'PATCH', '/api/settings', { maxMessages: 2 });
+  await api(P, 'PATCH', '/api/settings', { messageBatchSize: 2 });
   const s2 = await api(P, 'GET', `/api/sync?knownHead=${headA}`);
   check('sync: message count keeps the newest 2 messages and marks truncated', s2.data.unseenCount === 4 && s2.data.unseen.length === 2 && s2.data.truncated === true && s2.data.messageBatch.count === 2 && s2.data.messageBatch.hasMore && s2.data.messageBatch.beforeHead === u[2].hash, s2.data);
   const olderBatch = await api(P, 'GET', `/api/messages?beforeHead=${s2.data.messageBatch.beforeHead}`);
@@ -155,7 +155,7 @@ try {
   check('sync: unknown head is treated as knowing nothing and gets the recent log', s5.data.status === 'unknown' && s5.data.unseen.length > 0 && Number.isInteger(s5.data.unseenCount) && s5.data.unseen.at(-1).hash === s5.data.head, s5.data);
   const stateNow = await api(P, 'GET', '/api/state');
   // eventCount counts chain lines only: 6 conversation lines; the settings, pin and Add reply switches are not in the chain.
-  check('state exposes head, eventCount and maxMessages', stateNow.data.head === s5.data.head && stateNow.data.eventCount === 6 && stateNow.data.maxMessages === 2 && stateNow.data.maxUnseenEvents === undefined, stateNow.data);
+  check('state exposes head, eventCount and messageBatchSize', stateNow.data.head === s5.data.head && stateNow.data.eventCount === 6 && stateNow.data.messageBatchSize === 2 && stateNow.data.maxMessages === undefined && stateNow.data.maxUnseenEvents === undefined, stateNow.data);
   const last2 = await api(P, 'GET', '/api/entries?last=2&full=1');
   check('entries?last=2 returns the newest two', last2.data.entries.length === 2 && last2.data.entries.at(-1).id === stateNow.data.lastEntry.id);
 
@@ -252,13 +252,13 @@ try {
   const legacySettings = run(dirE, []);
   await legacySettings.ready;
   const replayedLegacySettings = await api(legacySettings.port(), 'GET', '/api/state');
-  check('a stored maxUnseenEvents setting loads as message count', replayedLegacySettings.data.maxMessages === 7 && replayedLegacySettings.data.maxUnseenEvents === undefined, replayedLegacySettings.data);
-  await api(legacySettings.port(), 'PATCH', '/api/settings', { maxMessages: 9 });
+  check('a stored maxUnseenEvents setting loads as message count', replayedLegacySettings.data.messageBatchSize === 7 && replayedLegacySettings.data.maxUnseenEvents === undefined, replayedLegacySettings.data);
+  await api(legacySettings.port(), 'PATCH', '/api/settings', { messageBatchSize: 9 });
   await stop(legacySettings);
   const migratedSettings = run(dirE, []);
   await migratedSettings.ready;
   const persistedMessageCount = await api(migratedSettings.port(), 'GET', '/api/state');
-  check('the new message count persists after restart over a legacy setting', persistedMessageCount.data.maxMessages === 9, persistedMessageCount.data);
+  check('the new message count persists after restart over a legacy setting', persistedMessageCount.data.messageBatchSize === 9, persistedMessageCount.data);
   await stop(migratedSettings);
 
   // ---------- simultaneous starts: the port is the lock ----------

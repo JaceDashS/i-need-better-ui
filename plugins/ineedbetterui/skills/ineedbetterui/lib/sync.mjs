@@ -40,7 +40,7 @@ function eventSummary(runtime, { hash, event }) {
   if (event.t === 'broadcast') return Object.assign(item, { enabled: event.enabled === true, url: event.url || null, port: event.port || null });
   if (event.t === 'settings') {
     for (const key of ['questionMode', 'maxResponseChars']) if (key in event) item[key] = event[key];
-    const messageBatchSize = [event.messageBatchSize, event.maxMessages, event.maxUnseenEvents]
+    const messageBatchSize = [event.messageBatchSize, event.maxUnseenEvents]
       .find(value => Number.isInteger(value) && value >= 0);
     if (messageBatchSize !== undefined) item.messageBatchSize = messageBatchSize;
   }

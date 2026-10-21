@@ -325,9 +325,7 @@ async function status() {
     try { return await (await fetch(base + route)).json(); } catch { return null; }
   };
   const [state, registry] = await Promise.all([get('/api/state'), get('/api/agents')]);
-  const messageBatchSize = Number.isInteger(state?.messageBatchSize) && state.messageBatchSize >= 0
-    ? state.messageBatchSize
-    : Number.isInteger(state?.maxMessages) && state.maxMessages >= 0 ? state.maxMessages : 20;
+  const messageBatchSize = Number.isInteger(state?.messageBatchSize) && state.messageBatchSize >= 0 ? state.messageBatchSize : 20;
   const recent = await recentEntries(get, messageBatchSize);
   const seen = new Map((registry?.agents || []).map(agent => [agent.name, agent]));
   const agents = registeredAgents().map(agent => ({

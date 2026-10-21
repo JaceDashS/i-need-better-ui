@@ -141,7 +141,7 @@ function applyEvent(current, event) {
   if (event.t === 'settings') {
     if (QUESTION_MODES.has(event.questionMode)) current.questionMode = event.questionMode;
     if (Number.isInteger(event.maxResponseChars) && event.maxResponseChars >= 0) current.maxResponseChars = event.maxResponseChars;
-    const messageBatchSize = [event.messageBatchSize, event.maxMessages, event.maxUnseenEvents]
+    const messageBatchSize = [event.messageBatchSize, event.maxUnseenEvents]
       .find(value => Number.isInteger(value) && value >= 0);
     if (messageBatchSize !== undefined) current.messageBatchSize = messageBatchSize;
   }

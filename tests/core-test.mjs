@@ -77,12 +77,9 @@ try {
   check('local mode refuses broadcast settings', (await call('PATCH', '/api/settings', { broadcast: true })).status === 400);
   const mixed = await call('PATCH', '/api/settings', { broadcast: true, maxResponseChars: -1 });
   check('a settings request with one bad field applies nothing, broadcast included', mixed.status === 400 && (await call('GET', '/api/state')).data.broadcast === null && (await call('GET', '/api/health')).data.broadcast === false, mixed.data);
-  check('negative message count rejected', (await call('PATCH', '/api/settings', { maxMessages: -1 })).status === 400);
-  const legacyMessageCount = await call('PATCH', '/api/settings', { maxUnseenEvents: 3 });
-  check('legacy maxUnseenEvents setting maps to maxMessages', legacyMessageCount.status === 200 && legacyMessageCount.data.state.maxMessages === 3 && legacyMessageCount.data.state.maxUnseenEvents === undefined, legacyMessageCount.data.state);
-  const conflictingMessageCount = await call('PATCH', '/api/settings', { maxMessages: 4, maxUnseenEvents: 4 });
-  check('new and legacy message count fields cannot be sent together', conflictingMessageCount.status === 400);
-  await call('PATCH', '/api/settings', { maxMessages: 20 });
+  check('negative message count rejected', (await call('PATCH', '/api/settings', { messageBatchSize: -1 })).status === 400);
+  check('older message count names are refused as settings', (await call('PATCH', '/api/settings', { maxMessages: 3 })).status === 400 && (await call('PATCH', '/api/settings', { maxUnseenEvents: 3 })).status === 400);
+  await call('PATCH', '/api/settings', { messageBatchSize: 20 });
   await call('PATCH', '/api/settings', { maxResponseChars: 0 });
   check('limit 0 is unlimited', (await call('POST', '/api/entries', { kind: 'report', body: 'x'.repeat(5000) })).status === 201);
 

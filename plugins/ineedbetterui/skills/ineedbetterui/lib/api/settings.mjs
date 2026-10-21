@@ -13,14 +13,11 @@ export async function handleSettingsRoutes(req, res, url, context) {
       if (!Number.isInteger(body.maxResponseChars) || body.maxResponseChars < 0) throw new Error('maxResponseChars must be an integer of 0 or more.');
       event.maxResponseChars = body.maxResponseChars;
     }
-    const messageBatchSizeKeys = ['messageBatchSize', 'maxMessages', 'maxUnseenEvents'].filter(has);
-    if (messageBatchSizeKeys.length > 1) throw new Error('Use messageBatchSize or one legacy message-count field, not multiple.');
-    if (messageBatchSizeKeys.length === 1) {
-      const key = messageBatchSizeKeys[0];
-      if (!Number.isInteger(body[key]) || body[key] < 0) throw new Error(`${key} must be an integer of 0 or more.`);
-      event.messageBatchSize = body[key];
+    if (has('messageBatchSize')) {
+      if (!Number.isInteger(body.messageBatchSize) || body.messageBatchSize < 0) throw new Error('messageBatchSize must be an integer of 0 or more.');
+      event.messageBatchSize = body.messageBatchSize;
     }
-    const allowed = new Set(['questionMode', 'maxResponseChars', 'messageBatchSize', 'maxMessages', 'maxUnseenEvents', 'knownHead', ...(context.settingsFeature?.fields || [])]);
+    const allowed = new Set(['questionMode', 'maxResponseChars', 'messageBatchSize', 'knownHead', ...(context.settingsFeature?.fields || [])]);
     for (const key of Object.keys(body)) {
       if (!allowed.has(key)) throw new Error(`Setting ${key} is unavailable in this server mode.`);
     }
