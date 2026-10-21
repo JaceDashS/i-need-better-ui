@@ -47,13 +47,12 @@ try {
   check('the same agent may record another message before it has answered', stacked.status === 201 && stacked.data.state.answering.open === true && stacked.data.state.answering.question === stacked.data.entry.id, stacked.data.state.answering);
   const resent = await call('POST', '/api/entries', { kind: 'question', rawBody: 'raw 2', cleanedBody: 'clean 2' });
   check('the same question sent again while its answer is open is one entry', resent.status === 200 && resent.data.deduplicated === true && resent.data.entry.id === stacked.data.entry.id && resent.data.state.entryCount === 2, resent.data);
-  const legacy = await call('POST', '/api/entries', { kind: 'question', rawBody: 'raw 3', cleanedBody: 'clean 3', turn: 99, recovered: true });
-  check('turn and recovered from older clients are accepted and ignored', legacy.status === 201 && legacy.data.entry.turn === undefined && legacy.data.entry.missedTurns === undefined, legacy.data);
+  const third = await call('POST', '/api/entries', { kind: 'question', rawBody: 'raw 3', cleanedBody: 'clean 3' });
   await sleep(5);
   const working = await call('POST', '/api/progress', { text: 'reading the outline code' });
   // The lock frees an answer nobody is working on, so saying what you are doing
   // starts its ten minutes again: work that takes longer keeps its answer.
-  check('progress starts the answer clock again', Date.parse(working.data.state.answering.since) > Date.parse(legacy.data.entry.time), { since: working.data.state.answering.since, question: legacy.data.entry.time });
+  check('progress starts the answer clock again', Date.parse(working.data.state.answering.since) > Date.parse(third.data.entry.time), { since: working.data.state.answering.since, question: third.data.entry.time });
   check('progress is shown, not recorded, and keeps the answer open', working.status === 200 && working.data.written === false && working.data.state.answering.progress === 'reading the outline code' && working.data.state.entryCount === 3, working.data);
   check('progress must say something, and cannot be a reply in disguise', (await call('POST', '/api/progress', { text: '' })).status === 400 && (await call('POST', '/api/progress', { text: 'x'.repeat(201) })).status === 400);
   const closing = await call('POST', '/api/entries', { kind: 'report', body: 'done' });

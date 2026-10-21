@@ -162,7 +162,7 @@ ineedbetterui record report --file reply.md  # - reads standard input
 
 - Text comes from `--file`/`--rawFile`/`--cleanedFile` (a path, or `-` for standard input) or from `--text`/`--raw`/`--cleaned`. **A file is the safe one**: a shell mangles quotes and backslashes, and Windows adds an encoding trap.
 - `register` takes `--model`, the model the agent runs as; it is what the agent's name is made from ([6.5](#65-who-wrote-it)).
-- `--heading` and `--clientRef` are optional. `--turn` and `--recovered`, which older instructions sent to number the user's messages, are accepted and ignored.
+- `--heading` and `--clientRef` are optional. Any other option is refused and nothing is saved.
 - Request older history with `ineedbetterui messages --beforeHead <hash> [--limit N]`; `--beforeHead` comes from `sync.messageBatch.beforeHead` or a previous batch's `nextBeforeHead`, and `--limit` overrides the message count for that request ([GET /api/messages](#get-apimessages)).
 - The token comes from `--token`, `INEEDBETTERUI_TOKEN`, or `--agent <name>`, which looks up a registered agent's token by name. With none of them the command refuses the write and says how to get a token: `register` for a new conversation, `status` for one that registered before. It never guesses from the open answer or a single registration, since a new conversation would then be recorded under another agent's name ([6.5](#65-who-wrote-it)).
 - `knownHead` is kept for the agent in `cli-heads.json` next to the transcript and sent automatically, so syncing costs nothing to carry.
@@ -345,7 +345,6 @@ Returns `{ok, batch: {beforeHead, messages, count, hasMore, nextBeforeHead}}`. W
 ~~~
 
 1. `kind` must be a valid kind. Questions need both `rawBody` and `cleanedBody` as strings; other kinds need `body`.
-1. `turn` and `recovered`, which older clients sent to number the user's messages, are accepted and ignored.
 2. A question's stored `body` is `rawBody` when `questionMode` is `raw`, else `cleanedBody`. An empty body is refused.
 3. A known `clientRef` writes nothing and returns the existing entry with `deduplicated:true` (even while an answer is open). A question with no `clientRef` is deduplicated against the questions of the writer's open answer: the same `rawBody` and `cleanedBody` returns the existing one ([6.6](#66-repeated-questions)). A reply is never deduplicated, so a rewritten reply is not mistaken for a retry.
 4. A question while **another agent** is answering is refused with `409`; the agent answering may record as many messages as the user sends before it replies. A reply with no question waiting is refused with `409`: one question takes one reply. A `final` field is refused; recording the reply closes the answer by itself.

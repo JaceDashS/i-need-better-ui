@@ -29,8 +29,6 @@ export async function handleMutationRoutes(req, res, url, context) {
       const sourceBody = body.kind === 'question'
         ? (runtime().current.questionMode === 'raw' ? rawBody : cleanedBody)
         : fallback;
-      // turn and recovered came from older clients that numbered the user's
-      // messages; they are accepted and ignored.
       const clientRef = typeof body.clientRef === 'string' && body.clientRef ? body.clientRef : '';
       context.requiredText(sourceBody, 'body');
       const existing = clientRef

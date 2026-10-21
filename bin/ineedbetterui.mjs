@@ -395,8 +395,9 @@ async function record(argv) {
   const { flags, rest } = readFlags(argv);
   const kind = rest[0];
   if (!kind) throw new Error('record needs a kind: question, report, decision, error, done or other.');
-  // --turn and --recovered came from older instructions that numbered the
-  // user's messages; they are accepted and ignored.
+  const known = new Set(['heading', 'clientRef', 'raw', 'rawFile', 'cleaned', 'cleanedFile', 'text', 'file', 'token', 'agent']);
+  const unknown = Object.keys(flags).filter(name => !known.has(name));
+  if (unknown.length) throw new Error(`record does not take ${unknown.map(name => `--${name}`).join(', ')}. It takes --raw/--rawFile and --cleaned/--cleanedFile for a question, --text/--file for a reply, and --heading, --clientRef, --token and --agent.`);
   const payload = { kind };
   if (typeof flags.heading === 'string') payload.heading = flags.heading;
   if (typeof flags.clientRef === 'string') payload.clientRef = flags.clientRef;

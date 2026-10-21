@@ -134,9 +134,9 @@ try {
   check('attach refuses a path that is not a file', run(bin, ['attach', dirs.project], withToken).code !== 0);
   const olderMessages =JSON.parse(run(bin, ['messages', '--beforeHead', replied.sync.head], withToken).out);
   check('messages CLI fetches earlier text entries by head hash', olderMessages.batch?.count === 1 && olderMessages.batch.messages[0].id === asked.entry.id && olderMessages.batch.messages[0].kind === 'question', olderMessages.batch);
-  // Older instructions still pass --turn and --recovered; they are ignored.
-  const legacy = run(bin, ['record', 'question', '--turn', '7', '--recovered', '--raw', 'old style', '--cleaned', 'Old style.'], withToken);
-  check('--turn and --recovered from older instructions are accepted and ignored', legacy.code === 0 && JSON.parse(legacy.out).entry?.turn === undefined, legacy.out);
+  const unknownFlag = run(bin, ['record', 'question', '--turn', '7', '--raw', 'old style', '--cleaned', 'Old style.'], withToken);
+  check('record refuses an option it does not take and saves nothing', unknownFlag.code !== 0 && /--turn/.test(unknownFlag.out), unknownFlag.out);
+  run(bin, ['record', 'question', '--raw', 'old style', '--cleaned', 'Old style.'], withToken);
   run(bin, ['record', 'report', '--text', 'old style answer'], withToken);
   const refusedReply = run(bin, ['record', 'report', '--text', 'second'], withToken);
   check('a reply with no question waiting is refused with a non-zero exit code', refusedReply.code !== 0 && /No question is waiting/.test(refusedReply.out), refusedReply.out);
