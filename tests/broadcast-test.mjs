@@ -127,6 +127,8 @@ try {
   check('broadcast command prints its version', versionRun.stdout.trim() === version, versionRun.stdout + versionRun.stderr);
   const missingCore = spawnSync(process.execPath, [extensionScript, '--core', home], { encoding: 'utf8', env, cwd: project });
   check('broadcast command refuses a folder that is not the core', missingCore.status === 1 && missingCore.stderr.includes('is not an ineedbetterui package directory'), missingCore.stderr);
+  const unknownOption = spawnSync(process.execPath, [extensionScript, '--no-broadcast'], { encoding: 'utf8', env, cwd: project });
+  check('broadcast command refuses an option it does not know and starts nothing', unknownOption.status === 1 && unknownOption.stdout.includes('--broadcast   start with LAN sharing already on'), unknownOption.stdout + unknownOption.stderr);
 
   const local = startCore();
   await local.ready;

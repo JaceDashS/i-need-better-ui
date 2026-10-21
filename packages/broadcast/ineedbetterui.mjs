@@ -103,6 +103,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(path.re
   } else if (coreIndex >= 0 && (!args[coreIndex + 1] || args[coreIndex + 1].startsWith('--'))) {
     console.error(`Usage: ${COMMAND} [--core <${CORE_NAME} package directory>] [--broadcast]`);
     process.exitCode = 1;
+  } else if (args.some((arg, index) => arg !== '--broadcast' && arg !== '--core' && !(coreIndex >= 0 && index === coreIndex + 1))) {
+    // An option this command does not know is refused rather than ignored.
+    help();
+    process.exitCode = 1;
   } else {
     startBroadcastServer(coreIndex >= 0 ? args[coreIndex + 1] : undefined, { enabled: args.includes('--broadcast') })
       .catch(error => { console.error(error.message); process.exitCode = 1; });
