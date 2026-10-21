@@ -107,7 +107,7 @@ ineedbetterui                                    # the same local mode, when ins
 
 ### 3.1 Options and output
 
-- The npm and installed-skill entrypoints always bind to `127.0.0.1`. `--broadcast` is refused with the command that installs the broadcast package. `--no-broadcast` remains an ignored legacy flag; the port is automatic. The `ineedbetterui-broadcast` command accepts `--core <ineedbetterui package directory>` and `--broadcast` ([8](#8-broadcast)).
+- The npm and installed-skill entrypoints always bind to `127.0.0.1`. `--broadcast` is refused with the command that installs the broadcast package; any other option prints the help and fails. The port is automatic. The `ineedbetterui-broadcast` command accepts `--core <ineedbetterui package directory>` and `--broadcast` ([8](#8-broadcast)).
 
 | Case | Output |
 |---|---|

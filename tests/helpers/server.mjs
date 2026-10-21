@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 const serverScript = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'plugins', 'ineedbetterui', 'skills', 'ineedbetterui', 'ineedbetterui.mjs');
 export const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-export function startServer(cwd, args = ['--no-broadcast'], { env = process.env, children, timeout = 15_000, script = serverScript } = {}) {
+export function startServer(cwd, args = [], { env = process.env, children, timeout = 15_000, script = serverScript } = {}) {
   const child = spawn(process.execPath, [script, ...args], { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
   if (children) children.push(child);
   let text = '';

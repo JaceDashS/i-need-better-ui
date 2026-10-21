@@ -509,8 +509,9 @@ try {
       }
       banner(true);
     }
-  } else if (command === undefined || command === 'start' || command.startsWith('--')) {
-    if (process.argv.includes('--broadcast')) throw new Error(`${APP_NAME} provides local mode only. LAN sharing is the separate ${packageJson.name}-broadcast package: install it with "npm i -g ${packageJson.name}-broadcast", or ask your AI to turn on broadcast.`);
+  } else if (process.argv.includes('--broadcast')) {
+    throw new Error(`${APP_NAME} provides local mode only. LAN sharing is the separate ${packageJson.name}-broadcast package: install it with "npm i -g ${packageJson.name}-broadcast", or ask your AI to turn on broadcast.`);
+  } else if ((command === undefined || command === 'start') && process.argv.length <= 3) {
     const { startProjectServer } = await import(pathToFileURL(serverPath).href);
     await startProjectServer();
   } else {

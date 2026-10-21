@@ -92,12 +92,14 @@ try {
   check('status with no server says so instead of failing', cold.server.running === false && /Start it with/.test(cold.next), cold);
   const noAgent = run(bin, ['record', 'report', '--text', 'x'], { cwd: dirs.project });
   check('recording with no agent registered says to register first', noAgent.code !== 0 && /register --model/.test(noAgent.out), noAgent.out);
+  const unknownOption = run(bin, ['--no-broadcast'], { cwd: dirs.project });
+  check('starting with an unknown option prints the help and fails', unknownOption.code !== 0 && /Usage:/.test(unknownOption.out) && !/listening on/.test(unknownOption.out), unknownOption.out);
 
   // ---------- start and stop through the command ----------
   let output = '';
   server = isWindows
-    ? spawn(`${quote(bin)} --no-broadcast`, { cwd: dirs.project, env: baseEnv, shell: true })
-    : spawn(bin, ['--no-broadcast'], { cwd: dirs.project, env: baseEnv });
+    ? spawn(quote(bin), { cwd: dirs.project, env: baseEnv, shell: true })
+    : spawn(bin, [], { cwd: dirs.project, env: baseEnv });
   server.stdout.on('data', chunk => { output += chunk; });
   server.stderr.on('data', chunk => { output += chunk; });
   for (let attempt = 0; attempt < 100 && !/listening on http:\/\/127\.0\.0\.1:\d+/.test(output); attempt += 1) await sleep(100);

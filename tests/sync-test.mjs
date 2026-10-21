@@ -62,7 +62,7 @@ const dirAShort = path.join(os.tmpdir(), path.relative(fs.realpathSync.native(os
 
 try {
   // ---------- storage in node_modules/.ineedbetterui ----------
-  const first = run(dirA, ['--no-broadcast']);
+  const first = run(dirA, []);
   await first.ready;
   const P = first.port();
   const idA = sessionIdFor(dirA);
@@ -79,7 +79,7 @@ try {
   check('health: app name and session id', health.data.app === 'ineedbetterui' && health.data.sessionId === idA && health.data.broadcast === false, health.data);
 
   // ---------- session reuse ----------
-  const second = run(dirAShort, ['--no-broadcast', '--port', '5', '--data', 'x.jsonl']);
+  const second = run(dirAShort);
   check('second start (short path) reuses the server', (await second.exited) === 0 && second.output().includes(`ineedbetterui already running on http://127.0.0.1:${P}/`), second.output());
   const other = run(dirA, ['--broadcast']);
   check('local entrypoint refuses --broadcast even with a running server', (await other.exited) === 1 && other.output().includes('local mode only'), other.output());
@@ -186,7 +186,7 @@ try {
   // ---------- restart, stale file, same port, stable hashes ----------
   await stop(first);
   check('a forced kill leaves a stale server entry in project.json', recordedPort(sessionA) === P);
-  const again = run(dirA, ['--no-broadcast']);
+  const again = run(dirA, []);
   await again.ready;
   check('restart reuses the recorded port and replaces the stale entry', again.port() === P && serverAt(sessionA, P), again.output());
   const s7 = await api(again.port(), 'GET', `/api/sync?knownHead=${latestHead}`);
@@ -201,14 +201,14 @@ try {
   await stop(again);
 
   // ---------- previous port taken by another program ----------
-  const b1 = run(dirB, ['--no-broadcast']);
+  const b1 = run(dirB, []);
   await b1.ready;
   const takenPort = b1.port();
   const sessionB = recordsDir(dirB);
   await stop(b1);
   const blocker = http.createServer((request, response) => { response.writeHead(404); response.end('other'); });
   await new Promise(resolve => blocker.listen(takenPort, '127.0.0.1', resolve));
-  const b2 = run(dirB, ['--no-broadcast']);
+  const b2 = run(dirB, []);
   await b2.ready;
   check('occupied recorded port: new port, entry replaced', b2.port() !== takenPort && serverAt(sessionB, b2.port()), fs.readdirSync(sessionB));
   await new Promise(resolve => blocker.close(resolve));
@@ -217,7 +217,7 @@ try {
   // ---------- renamed project folder keeps its records ----------
   const dirAMoved = dirA + '-moved';
   fs.renameSync(dirA, dirAMoved);
-  const moved = run(dirAMoved, ['--no-broadcast']);
+  const moved = run(dirAMoved, []);
   await moved.ready;
   const idMoved = sessionIdFor(dirAMoved);
   const movedHealth = await api(moved.port(), 'GET', '/api/health');
@@ -249,13 +249,13 @@ try {
   const legacyTranscript = path.join(recordsDir(dirE), 'transcript.jsonl');
   fs.mkdirSync(recordsDir(dirE), { recursive: true });
   fs.writeFileSync(legacyTranscript, JSON.stringify({ t: 'settings', time: '2026-10-04T00:00:00.000Z', maxUnseenEvents: 7 }) + '\n');
-  const legacySettings = run(dirE, ['--no-broadcast']);
+  const legacySettings = run(dirE, []);
   await legacySettings.ready;
   const replayedLegacySettings = await api(legacySettings.port(), 'GET', '/api/state');
   check('a stored maxUnseenEvents setting loads as message count', replayedLegacySettings.data.maxMessages === 7 && replayedLegacySettings.data.maxUnseenEvents === undefined, replayedLegacySettings.data);
   await api(legacySettings.port(), 'PATCH', '/api/settings', { maxMessages: 9 });
   await stop(legacySettings);
-  const migratedSettings = run(dirE, ['--no-broadcast']);
+  const migratedSettings = run(dirE, []);
   await migratedSettings.ready;
   const persistedMessageCount = await api(migratedSettings.port(), 'GET', '/api/state');
   check('the new message count persists after restart over a legacy setting', persistedMessageCount.data.maxMessages === 9, persistedMessageCount.data);
@@ -268,7 +268,7 @@ try {
       fs.mkdirSync(recordsDir(dir), { recursive: true });
       fs.writeFileSync(path.join(recordsDir(dir), 'server-1.html'), 'stale');
     }
-    const starts = Array.from({ length: 4 }, () => run(dir, ['--no-broadcast']));
+    const starts = Array.from({ length: 4 }, () => run(dir, []));
     await Promise.all(starts.map(start => start.ready));
     const outputs = starts.map(start => start.output());
     const listening = starts.filter(start => /listening on/.test(start.output()));
@@ -286,7 +286,7 @@ try {
   fs.writeFileSync(staleLock, '99999');
   const longAgo = new Date(Date.now() - 60_000);
   fs.utimesSync(staleLock, longAgo, longAgo);
-  const afterStaleLock = run(lockedDir, ['--no-broadcast']);
+  const afterStaleLock = run(lockedDir, []);
   await afterStaleLock.ready;
   check('a stale start.lock is ignored and removed', /listening on/.test(afterStaleLock.output()) && !fs.existsSync(staleLock) && serverAt(recordsDir(lockedDir), afterStaleLock.port()), afterStaleLock.output());
   await stop(afterStaleLock);
@@ -312,7 +312,7 @@ try {
     else candidate.close();
   }
   check('a project port could be held to test a start that finds it taken', Boolean(squatter), 'no candidate port could be listened on');
-  const blockedStarts = squatter ? Array.from({ length: 4 }, () => run(blockedDir, ['--no-broadcast'])) : [];
+  const blockedStarts = squatter ? Array.from({ length: 4 }, () => run(blockedDir, [])) : [];
   await Promise.all(blockedStarts.map(start => start.ready));
   const blockedListening = blockedStarts.filter(start => /listening on/.test(start.output()));
   const blockedPorts = new Set(blockedStarts.map(start => /(?:listening on|already running on) http:\/\/127\.0\.0\.1:(\d+)\//.exec(start.output())?.[1]));
@@ -325,7 +325,7 @@ try {
 
   // ---------- git ignores the records without any node_modules rule ----------
   if (spawnSync('git', ['init', '-q'], { cwd: dirD, encoding: 'utf8' }).status === 0) {
-    const local = run(dirD, ['--no-broadcast']);
+    const local = run(dirD, []);
     await local.ready;
     await api(local.port(), 'POST', '/api/entries', { kind: 'question', rawBody: 'anything', cleanedBody: 'Anything?' });
     await api(local.port(), 'POST', '/api/entries', { kind: 'report', body: 'ignored by git' });
