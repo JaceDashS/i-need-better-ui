@@ -12,7 +12,7 @@ npm i -g @jace-s/ineedbetterui-broadcast
 
 Usually you do not install it yourself: with the **I Need Better UI** skill running, ask your AI to turn on broadcast and it installs this package if needed. It is kept out of the default install because some security software flags its network code.
 
-Global installation registers **I Need Better UI Broadcast** for Codex and Claude Code and removes the separate tutorial skill that earlier versions registered. Installation does not start a server or enable sharing. If install scripts are disabled, run `ineedbetterui-broadcast install`.
+Global installation registers **I Need Better UI Broadcast** for Codex and Claude Code. Installation does not start a server or enable sharing. If install scripts are disabled, run `ineedbetterui-broadcast install`.
 
 ## Use
 

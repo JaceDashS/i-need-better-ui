@@ -71,7 +71,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `…/agents/openai.yaml` | Spaced skill display name and UI description, separate from the invocation identifier |
 | `…/references/reference.md` | This document |
 | `…/references/broadcast.md` | Explicit-request procedure for checking and running the separately installed broadcast package |
-| `…/lib/skill-install.mjs` | Skill registration with ownership markers, generated product references, safe unregistration, and removal of the legacy tutorial skill |
+| `…/lib/skill-install.mjs` | Skill registration with ownership markers, generated product references, safe unregistration |
 | `packages/broadcast/` | The `@jace-s/ineedbetterui-broadcast` npm package: LAN runtime, QR encoder and broadcast UI; excluded from this package |
 | `scripts/dev-tools.mjs` | Development switch between local and broadcast servers, loaded only in a source checkout; excluded from npm |
 | `README.md` | npm page |
@@ -141,10 +141,10 @@ Running again in the same folder reuses that project's server in the same mode. 
 | `ineedbetterui tutorial` | Create a fresh folder under the OS temporary directory, start an independent tutorial server there on its own port, and print `{ok, purpose, folder, url, pid}` |
 | `ineedbetterui stop` | Stop this folder's server (found through `project.json` and checked through the health session ID), then clear its `server` entry and `open.html` |
 | `ineedbetterui install` | Copy the skill folder (without `*.private.*`) to `~/.agents/skills/ineedbetterui/` (Codex) and `~/.claude/skills/ineedbetterui/` (Claude Code) with a `.ineedbetterui-install.json` marker. A folder without the marker is left alone. Ends with a banner that links the manual |
-| `ineedbetterui uninstall` | Remove this package's marked skill registrations and any legacy tutorial skill. Records stay in each project. Run it before `npm uninstall -g @jace-s/ineedbetterui`, since npm runs no uninstall scripts |
+| `ineedbetterui uninstall` | Remove this package's marked skill registrations. Records stay in each project. Run it before `npm uninstall -g @jace-s/ineedbetterui`, since npm runs no uninstall scripts |
 | `ineedbetterui --version`, `--help` | Version, help |
 
-Each package installs its own skill through `lib/skill-install.mjs`; the tutorial is part of the local skill. Install and uninstall also remove an owned `ineedbetterui-tutorial` skill left by versions up to 0.4.0. The installed broadcast skill's `references/product.md` points to its owning core runtime. `postinstall` runs `install` for global installs only (`npm_config_global=true`) and never fails the npm install. It ends with the banner, which links the manual. npm captures the output of install scripts, so from `postinstall` the banner is written to the terminal device (`\\.\CONOUT$` on Windows, `/dev/tty` elsewhere) and falls back to standard output where there is no terminal.
+Each package installs its own skill through `lib/skill-install.mjs`; the tutorial is part of the local skill. The installed broadcast skill's `references/product.md` points to its owning core runtime. `postinstall` runs `install` for global installs only (`npm_config_global=true`) and never fails the npm install. It ends with the banner, which links the manual. npm captures the output of install scripts, so from `postinstall` the banner is written to the terminal device (`\\.\CONOUT$` on Windows, `/dev/tty` elsewhere) and falls back to standard output where there is no terminal.
 
 The banner's lettering is drawn with block characters where the console reads UTF-8 (on Windows that is what `chcp` reports, otherwise the terminal environment variables and the locale). Anywhere else the lettering is plain ASCII in a frame, since a block character is drawn full-width on a legacy code page and would break the lines.
 

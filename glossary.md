@@ -184,11 +184,6 @@
 - Code: `ineedbetterui-broadcast`, `packages/broadcast/skills/ineedbetterui-broadcast`
 - Notes: The local package installs the local skill; the broadcast package installs the broadcast skill.
 
-## Legacy tutorial skill
-- Definition: The separate `ineedbetterui-tutorial` skill that versions up to 0.4.0 registered for both packages. Installing or uninstalling either package removes an owned copy.
-- Code: `removeLegacySkills`, `.ineedbetterui-install.json`
-- Avoid: Calling it "the tutorial"; the tutorial now lives in the product skill.
-
 ## Bundled broadcast core
 - Definition: The publishable local core files packaged inside the broadcast npm archive for standalone use.
 - Code: `scripts/prepare-broadcast.mjs`, `packages/broadcast/core/`

@@ -56,7 +56,7 @@ export async function startBroadcastServer(coreRoot, { enabled = false } = {}) {
 
 async function manageSkills(remove = false) {
   const core = findCore();
-  const { installSkillTargets, removeLegacySkills, uninstallSkillTargets } = await import(pathToFileURL(path.join(core.root, 'plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs')).href);
+  const { installSkillTargets, uninstallSkillTargets } = await import(pathToFileURL(path.join(core.root, 'plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs')).href);
   const source = path.join(here, 'skills', COMMAND);
   const targets = [
     { tool: 'Codex', dir: path.join(os.homedir(), '.agents/skills', COMMAND), source, usage: `$${COMMAND}` },
@@ -64,7 +64,6 @@ async function manageSkills(remove = false) {
   ];
   if (remove) uninstallSkillTargets(targets, COMMAND);
   else installSkillTargets(targets, { owner: COMMAND, version: manifest.version, coreRoot: core.root });
-  removeLegacySkills();
 }
 
 function help() {

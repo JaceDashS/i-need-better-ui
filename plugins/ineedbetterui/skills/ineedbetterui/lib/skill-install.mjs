@@ -47,17 +47,6 @@ function expectedSkillDir(tool, name) {
   return path.join(os.homedir(), tool === 'Codex' ? '.agents' : '.claude', 'skills', name);
 }
 
-// The tutorial used to be a skill of its own, shared by both packages. It now
-// lives inside the product skill, so an owned registration is removed whole.
-export function removeLegacySkills() {
-  for (const tool of ['Codex', 'Claude Code']) {
-    const dir = expectedSkillDir(tool, 'ineedbetterui-tutorial');
-    if (!fs.existsSync(dir) || fs.lstatSync(dir).isSymbolicLink() || !ownership(readMarker(dir))) continue;
-    fs.rmSync(dir, { recursive: true, force: true });
-    console.log(`${tool}: removed the old tutorial skill ${dir}`);
-  }
-}
-
 export function uninstallSkillTargets(targets, owner) {
   for (const target of targets) {
     if (!fs.existsSync(target.dir)) { console.log(`${target.tool}: not installed`); continue; }

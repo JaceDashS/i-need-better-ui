@@ -107,11 +107,8 @@ try {
   check('installing local after broadcast produces exactly both skills', skillSet(standaloneHome, expectedBoth), namesIn(standaloneHome, '.agents'));
   runStandalone(standaloneCli, ['uninstall']);
   check('removing local skill registration retains broadcast', skillSet(standaloneHome, expectedBroadcast), namesIn(standaloneHome, '.agents'));
-  const legacyTutorial = path.join(standaloneHome, '.claude/skills/ineedbetterui-tutorial');
-  fs.mkdirSync(legacyTutorial, { recursive: true });
-  fs.writeFileSync(path.join(legacyTutorial, '.ineedbetterui-install.json'), JSON.stringify({ app: 'ineedbetterui-broadcast' }));
   runStandalone(standaloneExtension, ['uninstall']);
-  check('removing the broadcast registration also removes a legacy tutorial skill', skillSet(standaloneHome, []) && !fs.existsSync(legacyTutorial));
+  check('removing the broadcast registration leaves no skills', skillSet(standaloneHome, []));
 
   npm(['install', '-g', '--prefix', prefix, path.join(tmp, coreTgz), '--no-audit', '--no-fund']);
   check('local-only global installation registers exactly the local skill', skillSet(home, expectedLocal), namesIn(home, '.agents'));

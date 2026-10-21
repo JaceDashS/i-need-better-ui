@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { recordsDirFor, sessionIdFor } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs';
 
-import { installSkillTargets, removeLegacySkills, uninstallSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
+import { installSkillTargets, uninstallSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
 
 const APP_NAME = 'ineedbetterui';
 const INSTALL_MARKER = '.ineedbetterui-install.json';
@@ -31,7 +31,6 @@ function skillTargets() {
 function install() {
   console.log(`${APP_NAME} ${packageJson.version}`);
   installSkillTargets(skillTargets(), { owner: APP_NAME, version: packageJson.version, coreRoot: packageRoot });
-  removeLegacySkills();
 }
 
 // The tutorial runs its own server in a fresh temporary folder, apart from the project.
@@ -132,7 +131,6 @@ function banner(useDevice = false) {
 
 function uninstall() {
   uninstallSkillTargets(skillTargets(), APP_NAME);
-  removeLegacySkills();
   console.log(`Transcripts were kept in each project's node_modules/.${APP_NAME} folder.`);
   console.log(`\nTo remove the command as well, run: npm uninstall -g ${packageJson.name}`);
 }

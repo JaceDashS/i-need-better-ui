@@ -24,7 +24,6 @@ LAN 공유는 코어 패키지에 들어 있지 않습니다. 별도 npm 패키�
 
 - 브로드캐스트 패키지의 `prepack`([scripts/prepare-broadcast.mjs](../scripts/prepare-broadcast.mjs))이 코어의 배포 파일을 `packages/broadcast/core/`에 복사합니다. 이 복사본은 Git에서 제외되고 패키징 직전에 다시 만들어집니다.
 - 브로드캐스트 패키지의 전역 `postinstall`은 브로드캐스트 스킬을, 코어는 로컬 스킬을 등록합니다. 튜토리얼은 로컬 스킬 안에 있으며, 두 패키지 모두 `ineedbetterui-broadcast tutorial`·`ineedbetterui tutorial`로 실행합니다.
-- 설치와 제거 때 `lib/skill-install.mjs`의 `removeLegacySkills`가 이전 버전이 등록한 `ineedbetterui-tutorial` 스킬을 지웁니다.
 - 생성되는 `references/product.md`는 로컬 스킬이 옆에 있다고 가정하지 않고, 선택된 코어 위치를 찾아 씁니다.
 - 어느 설치 과정도 서버를 시작하거나 LAN 접근을 켜지 않습니다.
 

@@ -61,18 +61,11 @@ try {
   check('npm pack creates a tarball', fs.existsSync(tgz), pack.out);
 
   // ---------- global install runs postinstall ----------
-  // A tutorial skill registered by an earlier version, which the install should remove.
-  const tutorialDirs = ['.agents', '.claude'].map(tool => path.join(dirs.home, tool, 'skills', 'ineedbetterui-tutorial'));
-  for (const dir of tutorialDirs) {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, 'SKILL.md'), 'old tutorial');
-    fs.writeFileSync(path.join(dir, '.ineedbetterui-install.json'), JSON.stringify({ app: 'ineedbetterui' }));
-  }
   const install = run('npm', ['install', '-g', '--prefix', dirs.prefix, tgz, '--no-audit', '--no-fund']);
   check('global install succeeds and creates the command', install.code === 0 && fs.existsSync(bin), install.out);
   check('postinstall registers the skill for Codex', fs.existsSync(path.join(codexSkill(dirs.home), 'SKILL.md')) && fs.existsSync(path.join(codexSkill(dirs.home), 'ineedbetterui.mjs')) && fs.existsSync(path.join(codexSkill(dirs.home), '.ineedbetterui-install.json')), install.out);
   check('postinstall registers the skill for Claude Code', fs.existsSync(path.join(claudeSkill(dirs.home), 'SKILL.md')) && fs.existsSync(path.join(claudeSkill(dirs.home), 'references', 'reference.md')), install.out);
-  check('global install removes the legacy tutorial skill and ships the tutorial inside the product skill', tutorialDirs.every(dir => !fs.existsSync(dir)) && fs.existsSync(path.join(codexSkill(dirs.home), 'tutorial.mjs')) && fs.existsSync(path.join(claudeSkill(dirs.home), 'references', 'tutorial.md')), install.out);
+  check('global install ships the tutorial inside the product skill', fs.existsSync(path.join(codexSkill(dirs.home), 'tutorial.mjs')) && fs.existsSync(path.join(claudeSkill(dirs.home), 'references', 'tutorial.md')), install.out);
   check('global install copies UI metadata and excludes the development skill', ['.agents', '.claude'].every(tool => fs.existsSync(path.join(dirs.home, tool, 'skills', 'ineedbetterui', 'agents', 'openai.yaml')) && !fs.existsSync(path.join(dirs.home, tool, 'skills', 'ineedbetterui-dev'))), install.out);
   check('postinstall does not touch the Codex config', !fs.existsSync(path.join(dirs.codex, 'config.toml')));
 

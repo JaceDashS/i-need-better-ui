@@ -84,11 +84,4 @@ for (const { skillName, sourceRelative, parents } of [
     console.log(`Installed ${skillName}: ${target}`);
   }
 }
-// The tutorial is part of the product skill now; drop copies made by older runs.
-for (const parent of ['.agents', '.claude']) {
-  const legacy = path.join(repositoryRoot, parent, 'skills', 'ineedbetterui-tutorial');
-  if (!fs.existsSync(path.join(legacy, '.ineedbetterui-tutorial-install.json')) || fs.lstatSync(legacy).isSymbolicLink()) continue;
-  fs.rmSync(legacy, { recursive: true, force: true });
-  console.log(`Removed the old tutorial copy: ${legacy}`);
-}
 console.log('Start a new session to load the refreshed skills.');
