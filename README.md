@@ -136,7 +136,7 @@ The gear at the foot of the open sidebar.
 | **Text size** | Scales the conversation text, in this browser only. |
 | **Max response chars** | Length limit for a recorded answer; `0` removes it. An answer that does not fit is written shorter, never cut off. |
 | **Messages per batch** | How many messages an agent gets in one batch; if older context is needed, the agent can request another batch. `0` sends everything. |
-| **Reset conversation** | Starts an empty conversation. The transcript file keeps every line. |
+| **Reset conversation** | Starts an empty conversation. The transcript file keeps every line; to remove them for good, stop the server and delete `node_modules/.ineedbetterui/transcript.jsonl`. |
 
 Changes are held until you act on them: **Cancel** discards them, **Apply** keeps the panel open, **Save** applies them and closes it.
 

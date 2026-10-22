@@ -588,6 +588,7 @@ Tests use temporary folders and never touch the real home folder or global npm. 
 | Pinned edits | An edit applies only while Add reply is on; single-click enables one edit; double-click keeps it on across edits |
 | Unrecorded messages | A user message the agent never records leaves nothing behind, so it is not detected. Gaps marked by older versions (`missedTurns`) are no longer shown |
 | Memory | The server keeps the whole transcript and its bytes in memory |
+| Reset | Empties the page, not the file: `transcript.jsonl` keeps every line. To remove past conversations for good, stop the server and delete `transcript.jsonl`; the next start begins an empty one |
 | Attached files | At most 20 MB each, sent as base64 in one request. They are never removed by the server, not even by Reset; delete `files/<id>/` to remove one |
 | Progress | The line an agent is on is not recorded, so it is gone after a restart and cannot be looked back at |
 | Agent names | A write without a token or `--agent` is refused; an agent that registers again instead of recovering its token appears as a second name. Two sessions sharing one registration are recorded as one writer, and a recorded entry is never edited. A name freed after 7 days can be given out again, while old entries keep it |
