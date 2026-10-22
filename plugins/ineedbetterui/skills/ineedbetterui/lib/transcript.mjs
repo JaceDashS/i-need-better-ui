@@ -209,9 +209,6 @@ export function ingestLine(rt, line) {
     current.pin = null;
     current.pinReply = null;
     current.pinReplyPersistent = false;
-    current.questionMode = 'cleaned';
-    current.maxResponseChars = DEFAULT_MAX_RESPONSE_CHARS;
-    current.messageBatchSize = DEFAULT_MESSAGE_BATCH_SIZE;
     current.broadcast = null;
     current.answering = closedAnswer();
     rt.questionCount = new Map();

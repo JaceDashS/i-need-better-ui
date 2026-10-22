@@ -380,10 +380,13 @@ try {
   await call('POST', '/api/entries', { kind: 'question', rawBody: 'wait', cleanedBody: 'wait' });
   check('reset is refused while an answer is open', (await call('POST', '/api/reset', { confirm: true }, asPage)).status === 409);
   await call('POST', '/api/entries', { kind: 'report', body: 'ok' });
+  await call('PATCH', '/api/settings', { messageBatchSize: 7 });
+  const settingsBeforeReset = (await call('GET', '/api/state')).data;
   const linesBeforeReset = fs.readFileSync(dataFile, 'utf8').trim().split('\n').length;
   const reset = await call('POST', '/api/reset', { confirm: true }, asPage);
   const linesAfter = fs.readFileSync(dataFile, 'utf8').trim().split('\n');
   check('reset clears current state', reset.data.state.entryCount === 0 && reset.data.state.pin === null);
+  check('reset keeps settings', ['questionMode', 'maxResponseChars', 'messageBatchSize'].every(key => reset.data.state[key] === settingsBeforeReset[key]) && reset.data.state.messageBatchSize === 7, { before: settingsBeforeReset, after: reset.data.state });
   check('reset appends one line', linesAfter.length === linesBeforeReset + 1 && JSON.parse(linesAfter.at(-1)).t === 'reset');
   const raw = (method, route, headers, body) => new Promise((resolve, reject) => {
     const target = new URL(base + route);

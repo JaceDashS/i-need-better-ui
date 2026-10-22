@@ -215,7 +215,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `outline` | Replaces the outline (an empty `items` means there is none) |
 | `settings` | Applies the valid fields it carries |
 | `broadcast` | Records a broadcast switch ([8](#8-broadcast)) |
-| `reset` | Clears entries, outline, pin, Add reply and broadcast, and restores default settings |
+| `reset` | Clears entries, outline, pin, Add reply and broadcast; question mode, the reply limit and the message batch size stay as they were |
 
 `source` is `user` when the request had the `X-Ineedbetterui-Agent: user` header (the page marks all its requests this way), otherwise `agent`.
 
