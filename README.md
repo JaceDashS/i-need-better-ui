@@ -225,7 +225,7 @@ npm uninstall -g @jace-s/ineedbetterui @jace-s/ineedbetterui-broadcast
 
 **The transcript disappeared.** Something deleted `node_modules` — `npm ci` does. Transcripts live inside it, so they go with it.
 
-**Windows asks about the firewall.** Only when broadcast is on, because the server then listens on the network. Answering "no" keeps it local, which is the default.
+**Windows asks about the firewall.** Only when broadcast is on, because the server then listens on the network. Answering "no" keeps it local, which is the default; another device then cannot open the page, and Settings says so under the QR code. Allow Node.js on private networks in Windows Defender Firewall to share it.
 
 ## Development
 

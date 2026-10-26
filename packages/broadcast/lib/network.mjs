@@ -43,7 +43,8 @@ export function createBroadcastFeature(createServerRuntime, { enabled = false, u
         const { serverPort } = runtime.state();
         if (!broadcastMode || !serverPort) return (broadcastInfo = null);
         const url = `http://${broadcastHostAddress()}:${serverPort}/?t=${accessToken}`;
-        return (broadcastInfo = { enabled: true, url, port: serverPort, qr: makeQrCode(url) });
+        // windows: the page then says where to look when another device cannot connect.
+        return (broadcastInfo = { enabled: true, url, port: serverPort, qr: makeQrCode(url), windows: process.platform === 'win32' });
       }
       async function applyBroadcast(on) {
         try {

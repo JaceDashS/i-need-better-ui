@@ -56,7 +56,7 @@ globalThis.ineedbetteruiFeature = {
       return figure;
     }
     return {
-      labels: { broadcastToggle: 'Broadcast access', broadcastHintOff: 'Off: only this computer can open this page.', broadcastHintOn: 'On: anyone on your network can read and change this transcript. Turns off when the server restarts.', copyUrl: 'Copy address', copied: 'Copied.', copyFailed: 'Copy failed. The address under the QR code is selected: copy it from there.', broadcast: 'Broadcast access', scanBroadcast: 'Scan this QR code to open the broadcast', needToken: 'Open this page from the QR code in the settings on the computer that runs the server.',  },
+      labels: { broadcastToggle: 'Broadcast access', broadcastHintOff: 'Off: only this computer can open this page.', broadcastHintOn: 'On: anyone on your network can read and change this transcript. Turns off when the server restarts.', copyUrl: 'Copy address', copied: 'Copied.', copyFailed: 'Copy failed. The address under the QR code is selected: copy it from there.', firewallHint: 'Another device cannot open it? Allow Node.js on private networks in Windows Defender Firewall.', broadcast: 'Broadcast access', scanBroadcast: 'Scan this QR code to open the broadcast', needToken: 'Open this page from the QR code in the settings on the computer that runs the server.',  },
       withToken,
       hasAccessToken: () => Boolean(accessToken),
       decorateEntry(article, entry) {
@@ -70,7 +70,12 @@ globalThis.ineedbetteruiFeature = {
               document.getElementById('broadcast-row').classList.toggle('is-busy', busy);
               const broadcastBox = document.getElementById('broadcast-box'); broadcastBox.hidden = !broadcastOn || busy;
               const qrHolder = document.getElementById('broadcast-qr'); qrHolder.replaceChildren();
-              if (broadcastOn) { const figure = makeQrFigure(state.broadcast.qr, state.broadcast.url); if (figure) qrHolder.append(figure); }
+              if (broadcastOn) {
+                const figure = makeQrFigure(state.broadcast.qr, state.broadcast.url); if (figure) qrHolder.append(figure);
+                // Windows asks once whether Node.js may use the network; a "no" there
+                // looks from the phone like a dead link, so the page says where to fix it.
+                if (state.broadcast.windows === true) { const hint = document.createElement('p'); hint.className = 'hint firewall-hint'; hint.textContent = labels().firewallHint; qrHolder.append(hint); }
+              }
             },
             syncForm(state, set) { set('broadcast', () => { document.getElementById('broadcast-toggle').checked = Boolean(state.broadcast?.enabled); }); },
             updateDraftUi(busy) { document.getElementById('broadcast-hint').textContent = busy ? labels().applying : (document.getElementById('broadcast-toggle').checked ? labels().broadcastHintOn : labels().broadcastHintOff); },

@@ -169,6 +169,7 @@ try {
   const info = turnedOn.data.state.broadcast;
   check('broadcast switch returns a token URL and QR modules', turnedOn.status === 200 && info?.enabled && /^http:\/\/[\d.]+:\d+\/\?t=[\w-]{16}$/.test(info.url) && info.qr?.modules.length === info.qr.size ** 2, info);
   const afterOn = await retry(() => api('GET', '/api/state'));
+  check('broadcast tells the page whether the server runs on Windows, for the firewall hint', info?.windows === (process.platform === 'win32'), info);
   check('broadcast keeps the same port and transcript entries', new URL(info.url).port === new URL(base).port && afterOn.data.entryCount === 2);
   const sync = await api('GET', `/api/sync?knownHead=${stateBefore.head}`);
   check('broadcast settings do not enter the event hash chain', sync.data.unseen.every(event => event.t !== 'broadcast'));
