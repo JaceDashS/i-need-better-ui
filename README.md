@@ -229,7 +229,7 @@ npm uninstall -g @jace-s/ineedbetterui @jace-s/ineedbetterui-broadcast
 
 ## Development
 
-Developer documentation, written in Korean and split by topic, starts at [docs/README.md](docs/README.md): components, data model, module map, flows, sync, broadcast, development, tests, and packaging and release.
+Developer documentation, written in Korean and split by topic, starts at [docs/00-index.md](docs/00-index.md): components, data model, module map, flows, sync, broadcast, development, tests, and packaging and release.
 
 Open this repository root in Codex or Claude Code to use the repository-local development skill with the current source:
 

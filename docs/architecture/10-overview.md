@@ -1,6 +1,6 @@
-# 구성 요소
+# Overview
 
-[개발 문서 목차](README.md)
+[Documentation Index](../00-index.md)
 
 ```text
  에이전트 (Codex / Claude Code)            브라우저 페이지 (사용자)
@@ -13,16 +13,16 @@
                        transcript.jsonl, project.json, cli-heads.json, files/
 ```
 
-- **CLI** ([bin/ineedbetterui.mjs](../bin/ineedbetterui.mjs)): 스킬을 설치하고, 프로젝트 서버를 시작·종료하고, 쓰기 API(`register`, `record`, `progress`, `attach`, `messages`, `status`)를 감쌉니다. 에이전트는 HTTP를 직접 작성하지 않고 명령 하나로 기록합니다. 서버는 `project.json`으로 찾고 `GET /api/health`의 `sessionId`로 확인합니다.
-- **프로젝트 서버** ([skill/ineedbetterui.mjs](../plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs)): `startProjectServer(feature)`가 이벤트 로그로 런타임을 만들고, 라우트 모듈을 연결하고, 페이지를 제공합니다. 기능(feature) 없이 시작하면 로컬 모드입니다.
+- **CLI** ([bin/ineedbetterui.mjs](../../bin/ineedbetterui.mjs)): 스킬을 설치하고, 프로젝트 서버를 시작·종료하고, 쓰기 API(`register`, `record`, `progress`, `attach`, `messages`, `status`)를 감쌉니다. 에이전트는 HTTP를 직접 작성하지 않고 명령 하나로 기록합니다. 서버는 `project.json`으로 찾고 `GET /api/health`의 `sessionId`로 확인합니다.
+- **프로젝트 서버** ([skill/ineedbetterui.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs)): `startProjectServer(feature)`가 이벤트 로그로 런타임을 만들고, 라우트 모듈을 연결하고, 페이지를 제공합니다. 기능(feature) 없이 시작하면 로컬 모드입니다.
 - **페이지** (`skill/ui/`): 시작할 때 CSS와 JS를 인라인으로 넣어 만든 HTML 파일 하나입니다. 대화 데이터는 담지 않고 모두 API로 불러옵니다.
-- **브로드캐스트 패키지** ([packages/broadcast/](../packages/broadcast/)): 코어와 별개인 npm 패키지 `@jace-s/ineedbetterui-broadcast`입니다. 자세한 내용은 [브로드캐스트](broadcast.md)를 보세요.
-- **개발 도구** ([scripts/dev-tools.mjs](../scripts/dev-tools.mjs)): 스킬 옆에 파일이 있을 때, 즉 소스 체크아웃에서만 코어가 불러옵니다. 로컬·브로드캐스트 전환 스위치를 추가합니다. [개발 환경](development.md#dev-전환-스위치)을 보세요.
+- **브로드캐스트 패키지** ([packages/broadcast/](../../packages/broadcast/)): 코어와 별개인 npm 패키지 `@jace-s/ineedbetterui-broadcast`입니다. 자세한 내용은 [브로드캐스트](60-broadcast.md)를 보세요.
+- **개발 도구** ([scripts/dev-tools.mjs](../../scripts/dev-tools.mjs)): 스킬 옆에 파일이 있을 때, 즉 소스 체크아웃에서만 코어가 불러옵니다. 로컬·브로드캐스트 전환 스위치를 추가합니다. [개발 환경](../guides/10-development.md#dev-switch)을 보세요.
 
-## 프로젝트, 세션, 포트
+## Projects Sessions and Ports
 
-- `sessionIdFor(folder)` ([lib/paths.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs))는 실제 프로젝트 경로(Windows에서는 소문자)의 SHA-256 앞 12자리 16진수입니다. 프로젝트 폴더 하나에 서버 하나입니다.
-- 서버는 `127.0.0.1`에 바인딩합니다. 포트는 다음 순서로 고릅니다([lib/server-runtime.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/server-runtime.mjs)).
+- `sessionIdFor(folder)` ([lib/paths.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs))는 실제 프로젝트 경로(Windows에서는 소문자)의 SHA-256 앞 12자리 16진수입니다. 프로젝트 폴더 하나에 서버 하나입니다.
+- 서버는 `127.0.0.1`에 바인딩합니다. 포트는 다음 순서로 고릅니다([lib/server-runtime.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/server-runtime.mjs)).
   1. `project.json`에 적힌 포트에서 이 서버가 응답하면 그 포트
   2. 그 포트, 또는 프로젝트 포트 `40000 + (sessionId 앞부분 % 20000)`
   3. 아무 빈 포트
@@ -31,14 +31,14 @@
 - `start.lock`(`wx`로 생성, 10초 뒤 만료)이 동시 시작을 직렬화합니다. 시작할 때 health로 프로젝트가 같은지 확인하고, 다른 모드(`local`과 `broadcast`)의 서버는 잠금을 잡은 채 자동으로 교체합니다. 이전 PID가 끝나기를 기다리고 포트는 그대로 씁니다. 명시적인 브로드캐스트 시작은 공유가 꺼진 브로드캐스트 서버도 교체합니다.
 - 시작하면 `project.json.server`(`port`, `pid`, `startedAt`)와 `open.html`(페이지로 이동하는 파일)을 씁니다. 종료할 때 두 값이 아직 자기 PID를 가리키면 지웁니다. Windows에서 종료된 프로세스는 신호를 받지 못하므로, `ineedbetterui stop`은 `/api/health`의 PID를 종료한 뒤 직접 정리합니다.
 
-## 에이전트와 토큰
+## Agents and Tokens
 
-- `POST /api/agents {model}` ([lib/agents.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/agents.mjs))은 `claude-otter` 같은 이름([lib/names.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/names.mjs))과 무작위 토큰을 돌려줍니다. 에이전트는 토큰을 키로 `project.json.agents`에 `lastSeenAt`과 함께 저장됩니다. 7일 동안 보이지 않은 에이전트는 하루에 한 번 정리됩니다.
+- `POST /api/agents {model}` ([lib/agents.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/agents.mjs))은 `claude-otter` 같은 이름([lib/names.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/names.mjs))과 무작위 토큰을 돌려줍니다. 에이전트는 토큰을 키로 `project.json.agents`에 `lastSeenAt`과 함께 저장됩니다. 7일 동안 보이지 않은 에이전트는 하루에 한 번 정리됩니다.
 - `POST /api/agents`를 제외한 모든 GET 외 요청은 `X-Ineedbetterui-Agent`에 에이전트 토큰이나 문자열 `user`를 담아야 합니다. 없으면 `401`입니다. `identify()`가 이 헤더를 작성자 이름(`res.writer`)으로 바꾸고, 작성자가 `user`이면 `res.fromPage`가 참입니다.
 - CLI는 `--token`, `INEEDBETTERUI_TOKEN`, `--agent <name>`(`project.json`에서 조회) 중 하나로 토큰을 받습니다. 신원을 추측하지 않습니다.
 - **head 저장소**: CLI는 `cli-heads.json`(토큰 → 마지막 `sync.head`)을 유지합니다. `send()`가 모든 쓰기에 저장된 head를 `knownHead`로 붙이고 돌아온 `sync.head`를 저장하므로, 에이전트가 head를 직접 들고 다닐 필요가 없습니다. 항목이 100개를 넘으면 등록부 기준으로 정리합니다.
 
-## 요청 가드
+## Request Guards
 
 `requestRefusal()`이 모든 라우트보다 먼저 실행됩니다.
 
@@ -49,8 +49,8 @@
 
 사용자만 할 수 있는 동작은 `res.fromPage && isLoopbackRequest(req)`를 확인합니다. 초기화, 답변 취소, 개요 지우기, 편집기에서 파일 열기, 브로드캐스트 전환이 여기에 해당합니다.
 
-## 서버에서 페이지로
+## Server to Page
 
 - `GET /api/events`는 Server-Sent Events 스트림입니다. `appendEvent()`와 진행 상태 줄이 바뀔 때마다 `notifyWatchers()`가 `{head, state}`(`state`는 `runtime.stateVersion`)를 보냅니다. 25초마다 keepalive 주석을 보냅니다.
-- 페이지([ui/transcript.js](../plugins/ineedbetterui/skills/ineedbetterui/ui/transcript.js))는 받은 head나 state 버전이 바뀌면 새로 고치고, 대비책으로 30초마다 새로 고칩니다. 새로 고침은 `GET /api/state`, 이어서 `GET /api/sync?knownHead=<seen>&limit=0`을 읽습니다. 새 항목은 `GET /api/entries?after=...`로 가져오고, 메모나 수정본이 생기면 해당 항목을 다시 가져옵니다. `sync.unseen`에 초기화가 있거나 head를 모르면 전체를 다시 불러옵니다.
+- 페이지([ui/transcript.js](../../plugins/ineedbetterui/skills/ineedbetterui/ui/transcript.js))는 받은 head나 state 버전이 바뀌면 새로 고치고, 대비책으로 30초마다 새로 고칩니다. 새로 고침은 `GET /api/state`, 이어서 `GET /api/sync?knownHead=<seen>&limit=0`을 읽습니다. 새 항목은 `GET /api/entries?after=...`로 가져오고, 메모나 수정본이 생기면 해당 항목을 다시 가져옵니다. `sync.unseen`에 초기화가 있거나 head를 모르면 전체를 다시 불러옵니다.
 - 페이지의 모든 요청(`ui/page.js`의 `fetchJson`)은 `X-Ineedbetterui-Agent: user`를 보냅니다. 서버는 이것으로 `res.fromPage`를 정합니다. 페이지에는 개요와 브로드캐스트 QR을 포함한 전체 `state`를, 에이전트에는 그것을 뺀 작은 `state`를 돌려줍니다(`responseState()`).

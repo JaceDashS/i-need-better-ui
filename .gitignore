@@ -1,11 +1,18 @@
+# --- Agent work rules ---
+# Private files
 *.private.*
-tester/codex-project/
-*.tgz
+# Temporary files
+tmp/
+# Debugging scripts
+scripts/debug/
+# Agent workspace
+docs/.agent/
+
+# --- Project-specific entries ---
 node_modules/
-
-.claude/skills/ineedbetterui-dev/
-
+*.tgz
+tester/codex-project/
 packages/broadcast/core/
-
+.claude/skills/ineedbetterui-dev/
 .agents/skills/ineedbetterui-broadcast/
 .claude/skills/ineedbetterui-broadcast/

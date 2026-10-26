@@ -1,8 +1,8 @@
-# 데이터 모델
+# Data Model
 
-[개발 문서 목차](README.md)
+[Documentation Index](../00-index.md)
 
-## 기록 폴더
+## Records Folder
 
 `recordsDirFor(project)`는 `<project>/node_modules/.ineedbetterui/`입니다.
 
@@ -16,9 +16,9 @@
 | `start.lock` | 시작 직렬화용. 잠깐만 존재 |
 | `.gitignore` | `*`. `node_modules` 규칙 밖에서도 폴더가 무시되게 함 |
 
-## 이벤트
+## Events
 
-모든 쓰기는 `appendEvent(event)`입니다. 줄을 덧붙인 뒤 `ingestLine()`([lib/transcript.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/transcript.mjs))에 넣습니다. 덧붙이기 전에 파일 바이트를 마지막으로 쓴 바이트(`runtime.fileBytes`)와 비교하고, 다르면 파일 전체를 다시 재생합니다. 손으로 고친 내용이나 다른 프로세스의 쓰기도 이렇게 반영됩니다.
+모든 쓰기는 `appendEvent(event)`입니다. 줄을 덧붙인 뒤 `ingestLine()`([lib/transcript.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/transcript.mjs))에 넣습니다. 덧붙이기 전에 파일 바이트를 마지막으로 쓴 바이트(`runtime.fileBytes`)와 비교하고, 다르면 파일 전체를 다시 재생합니다. 손으로 고친 내용이나 다른 프로세스의 쓰기도 이렇게 반영됩니다.
 
 이벤트 종류(`t`):
 
@@ -30,13 +30,13 @@
 | 체인(이전 형식) | `note`, `revision` | 재생은 되지만 API는 새로 받지 않음 |
 | 상태 전환 | `pin`, `pin-reply`(예전 이름 `reply-target`), `settings`, `outline`, `broadcast` | 현재 값을 바꿈. 해시에 포함되지 않음 |
 
-## 해시 체인과 head
+## Hash Chain and Head
 
 - 체인 이벤트는 head를 늘립니다. `head = sha256(이전 head + "\n" + 줄)`의 앞 16자리 16진수이고, 시작 head는 `0000000000000000`입니다. `hashIndex`는 모든 head를 이벤트 위치에 대응시킵니다.
 - 상태 전환은 head를 바꾸지 않고 `stateVersion`(`outline`이면 `outlineVersion`도)을 올립니다. 이때 `appendEvent()`는 `null`을 돌려주므로 sync에서 제외할 자기 해시가 없습니다.
 - 에이전트의 위치는 마지막으로 본 head(`knownHead`)입니다. 그 뒤의 이벤트는 그 에이전트에게 "안 본" 이벤트입니다.
 
-## 런타임으로 재생하기
+## Replaying Into the Runtime
 
 `loadRuntime(bytes)`는 모든 줄을 `runtime`으로 재생합니다.
 
@@ -47,8 +47,8 @@
 
 질문은 `answering`을 열고, 다른 항목은 닫습니다. 10분 동안 쓰기가 없으면 잠금이 만료되며, `POST /api/progress`가 이 시간을 다시 잽니다.
 
-## 초기화
+## Reset
 
 `reset` 이벤트는 `lastResetIndex`를 정하고 `current`, `questionCount`, `clientRefs`를 비웁니다. 파일의 줄은 모두 남습니다. sync와 메시지 묶음은 `lastResetIndex` 이전을 보지 않습니다. head를 모르는 에이전트는 초기화 이후의 대화를 받고, `GET /api/messages`는 초기화 이전의 `beforeHead`에 `409`로 답합니다. 초기화는 페이지에서만 할 수 있고, 답변이 열려 있으면 거부됩니다.
 
-질문 저장 필드와 API 응답 필드는 다릅니다. 저장은 두 형태와 기록 당시 설정을 유지하고, 모든 응답은 조회 시점 설정으로 선택한 본문 하나만 전달합니다. 전체 규칙과 예외는 [동기화 문서](sync.md#질문-본문-전달-규칙)를 따릅니다.
+질문 저장 필드와 API 응답 필드는 다릅니다. 저장은 두 형태와 기록 당시 설정을 유지하고, 모든 응답은 조회 시점 설정으로 선택한 본문 하나만 전달합니다. 전체 규칙과 예외는 [동기화 문서](50-sync.md#question-body-rules)를 따릅니다.

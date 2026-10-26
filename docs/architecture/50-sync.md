@@ -1,8 +1,8 @@
-# 동기화
+# Sync
 
-[개발 문서 목차](README.md)
+[Documentation Index](../00-index.md)
 
-성공한 모든 쓰기는 `sync = syncResult(runtime, knownHead, {ownHash})`([lib/sync.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/sync.mjs))를 돌려줍니다. `GET /api/sync?knownHead=`는 쓰기 없이 같은 결과를 돌려줍니다.
+성공한 모든 쓰기는 `sync = syncResult(runtime, knownHead, {ownHash})`([lib/sync.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/sync.mjs))를 돌려줍니다. `GET /api/sync?knownHead=`는 쓰기 없이 같은 결과를 돌려줍니다.
 
 - **knownHead**: `hashIndex`에서 찾습니다. 알면 그 뒤의 이벤트를, 모르거나 없으면 `lastResetIndex` 뒤의 이벤트를 돌려줍니다. `status`는 `current`, `behind`, `unknown`(서버가 모르는 head), `none`(head를 보내지 않음) 중 하나입니다.
 - **ownHash 제외**: 요청 자신이 쓴 이벤트는 `unseen`에서 뺍니다. 에이전트가 자기 쓰기를 새 소식으로 보지 않게 합니다.
@@ -15,7 +15,7 @@
 
 이 과정을 싸게 만드는 것은 CLI입니다. head 저장소 덕분에 각 쓰기는 보통 그 에이전트의 이전 쓰기 이후에 일어난 일만 돌려줍니다.
 
-## 질문 본문 전달 규칙
+## Question Body Rules
 
 모든 조회는 **조회 시점 프로젝트 설정**을 사용합니다. `questionMode=cleaned`이면 AI 정리본, `raw`이면 원문을 `body`로 전달하며, `questionMode`도 현재 값을 나타냅니다. 자동 `sync.unseen`, 직접 sync 조회, 이전 배치, 전체/단건 항목 조회, CLI `status`·`messages`, 새 기록 및 중복 기록 응답 모두 같은 규칙입니다. 응답에는 원문과 정리본을 함께 넣지 않습니다. 본문 없는 메타데이터 조회는 그대로입니다.
 
@@ -23,4 +23,4 @@
 
 설정은 프로젝트 전체에서 공유되고 재시작 후에도 유지됩니다. 로컬·브로드캐스트·독립 튜토리얼 서버가 동일한 코어 규칙을 따릅니다. 브라우저도 선택된 본문만 받으며, 설정 변경 시 이미 불러온 질문을 다시 조회합니다. 불러온 과거 항목을 유지하고 화면 위치를 복원합니다. 서로 다른 요청 사이에 설정이 바뀔 수 있으므로 각 응답은 해당 요청을 처리한 시점의 설정을 따릅니다.
 
-구현은 `questionBody()`와 `publicEntry()`로 모읍니다. API 컨텍스트는 현재 런타임 설정을 전달하며, 자동 sync도 같은 선택 함수를 사용합니다. 상세 계약은 [reference.md의 Question mode](../plugins/ineedbetterui/skills/ineedbetterui/references/reference.md#61-question-mode)에 있습니다.
+구현은 `questionBody()`와 `publicEntry()`로 모읍니다. API 컨텍스트는 현재 런타임 설정을 전달하며, 자동 sync도 같은 선택 함수를 사용합니다. 상세 계약은 [reference.md의 Question mode](../../plugins/ineedbetterui/skills/ineedbetterui/references/reference.md#61-question-mode)에 있습니다.

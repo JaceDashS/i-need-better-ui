@@ -1,10 +1,10 @@
-# 개발 환경
+# Development
 
-[개발 문서 목차](README.md)
+[Documentation Index](../00-index.md)
 
 Node.js 22 이상이 필요합니다. 의존성은 없습니다. 테스트는 Node.js 24와 22에서 모두 통과합니다. Node 22로 돌릴 때는 `npx -y -p node@22 node tests/run-all.mjs`처럼 시스템 Node를 바꾸지 않고 실행합니다.
 
-## 소스에서 실행
+## Running From Source
 
 ```sh
 node bin/ineedbetterui.mjs          # 현재 폴더의 서버 시작
@@ -16,7 +16,7 @@ node bin/ineedbetterui.mjs status
 - 페이지는 시작할 때 한 번 조립되므로, 서버나 UI 파일을 바꾸면 다시 시작해야 합니다.
 - 소스에서 브로드캐스트를 실행하려면 프로젝트 폴더에서 `node packages/broadcast/ineedbetterui.mjs --broadcast`를 실행합니다. 현재 체크아웃의 코어를 우선 쓰고, 실행 중인 서버를 자동으로 전환합니다.
 
-## DEV 전환 스위치
+## DEV Switch
 
 소스 체크아웃에서는 코어가 `scripts/dev-tools.mjs`를 불러와, 페이지 오른쪽 가장자리에 **Local**과 **Broadcast** 버튼이 있는 **DEV** 컨트롤을 넣습니다(튜토리얼 서버 제외).
 
@@ -27,6 +27,6 @@ node bin/ineedbetterui.mjs status
 
 npm 패키지에는 `scripts/`가 들어가지 않으므로 설치된 서버에는 이 스위치가 없습니다.
 
-## 개발용 스킬
+## Development Skill
 
-저장소 전용 개발 스킬(Codex의 `$ineedbetterui-dev`, `node scripts/install-ineedbetterui-dev.mjs`를 실행한 뒤 Claude Code의 `/ineedbetterui-dev`)은 이 저장소에서 한 작업을 `node bin/ineedbetterui.mjs`로 기록합니다. 원본은 `.agents/skills/ineedbetterui-dev/`에 있고, 바꾼 뒤에는 설치 스크립트를 다시 실행합니다. 자세한 사용법은 [README의 Development](../README.md#development)를 보세요.
+저장소 전용 개발 스킬(Codex의 `$ineedbetterui-dev`, `node scripts/install-ineedbetterui-dev.mjs`를 실행한 뒤 Claude Code의 `/ineedbetterui-dev`)은 이 저장소에서 한 작업을 `node bin/ineedbetterui.mjs`로 기록합니다. 원본은 `.agents/skills/ineedbetterui-dev/`에 있고, 바꾼 뒤에는 설치 스크립트를 다시 실행합니다. 자세한 사용법은 [README의 Development](../../README.md#development)를 보세요.

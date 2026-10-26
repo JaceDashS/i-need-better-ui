@@ -1,6 +1,6 @@
-# 테스트
+# Test Strategy
 
-[개발 문서 목차](README.md)
+[Documentation Index](../00-index.md)
 
 `npm test`(= `node tests/run-all.mjs`)는 각 테스트 모음을 별도 프로세스로 실행하고 실패한 모음을 알려 줍니다.
 
@@ -18,7 +18,7 @@
 
 `cli-test`와 `broadcast-test`는 물려받은 `npm_config_*` 환경 변수를 지운 뒤 npm을 실행합니다. `npm publish --dry-run`처럼 배포 중에 테스트가 돌 때 그 옵션이 테스트 안의 `npm install`까지 전달되지 않게 하기 위해서입니다.
 
-## docs-test 규칙
+## Docs Test Rules
 
 docs-test는 서버(`ineedbetterui.mjs`와 `lib/**/*.mjs`)와 CLI를 훑어, reference.md에 다음이 모두 적혀 있지 않으면 실패합니다.
 

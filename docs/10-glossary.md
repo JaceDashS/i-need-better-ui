@@ -120,7 +120,7 @@
 - Code: `file:` links, `a.local-link`, `POST /api/local/open`, `GET /api/local`, `createLocalFileRoutes`, `INEEDBETTERUI_EDITOR`
 - Notes: Distinct from an attached file, which is a stored copy for download.
 
-## Scroll-to-bottom button
+## Scroll to bottom button
 - Definition: A floating conversation control shown when the page is more than 24 pixels from its bottom; moves to the latest entry.
 - Code: `#scroll-bottom`, `isAtBottom`, `scrollToLatest`
 - Notes: Hidden near the bottom, where new entries continue to follow automatically.

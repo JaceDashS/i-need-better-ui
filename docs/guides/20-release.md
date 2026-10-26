@@ -1,6 +1,6 @@
-# 패키징과 배포
+# Packaging and Release
 
-[개발 문서 목차](README.md)
+[Documentation Index](../00-index.md)
 
 이 저장소는 npm 패키지 두 개를 만듭니다.
 
@@ -16,7 +16,7 @@
 - `postinstall`은 전역 설치일 때만 스킬을 등록하고(Codex는 `~/.agents/skills/`, Claude Code는 `~/.claude/skills/`, 각각 `.ineedbetterui-install.json` 표식 포함) 배너를 출력합니다.
 - 두 패키지 모두 `prepublishOnly`로 전체 테스트를 실행합니다.
 
-## 배포 순서
+## Release Steps
 
 1. 루트 `package.json`의 `version`, `packages/broadcast/package.json`의 `version`과 `ineedbetteruiCoreVersion`을 같은 값으로 올립니다.
 2. 저장소 루트에서 `npm run release`를 실행합니다.
@@ -27,6 +27,6 @@ npm run release                   # 코어 → 브로드캐스트 순서로 배�
 npm run release -- --otp=<code>   # 옵션은 두 배포에 모두 전달됨
 ```
 
-[scripts/release.mjs](../scripts/release.mjs)는 세 버전이 다르면 아무것도 올리지 않습니다. 코어를 `npm publish`한 뒤, 성공했을 때만 `packages/broadcast`를 배포합니다. 각 배포가 `prepublishOnly`로 테스트를 돌리므로 전체 테스트가 두 번 실행됩니다. 코어만 올라가고 브로드캐스트 배포가 실패했다면 `npm publish ./packages/broadcast`만 다시 실행합니다.
+[scripts/release.mjs](../../scripts/release.mjs)는 세 버전이 다르면 아무것도 올리지 않습니다. 코어를 `npm publish`한 뒤, 성공했을 때만 `packages/broadcast`를 배포합니다. 각 배포가 `prepublishOnly`로 테스트를 돌리므로 전체 테스트가 두 번 실행됩니다. 코어만 올라가고 브로드캐스트 배포가 실패했다면 `npm publish ./packages/broadcast`만 다시 실행합니다.
 
 루트에서 그냥 `npm publish`를 하면 코어만 배포됩니다. 루트에 `workspaces`가 없기 때문입니다. workspaces를 쓰면 루트 `npm install`이 브로드캐스트의 `postinstall`을 실행해 개발자 컴퓨터에 스킬을 등록하므로 쓰지 않습니다.

@@ -1,14 +1,14 @@
-# 주요 흐름
+# Data Flow
 
-[개발 문서 목차](README.md)
+[Documentation Index](../00-index.md)
 
-## 시작과 등록
+## Start and Registration
 
 1. 에이전트가 프로젝트 폴더에서 `ineedbetterui`를 백그라운드로 실행하면 서버가 주소를 출력합니다.
 2. `ineedbetterui register --model <model>` → `POST /api/agents` → `{agent, token}`
 3. 이후 모든 명령은 `--token`(또는 `INEEDBETTERUI_TOKEN`)을 넘깁니다.
 
-## 질문 하나의 처리 과정
+## One Question From Start to Reply
 
 ```mermaid
 sequenceDiagram
@@ -42,23 +42,23 @@ sequenceDiagram
 ```
 
 - **질문**: `rawBody`와 `cleanedBody`를 담은 `POST /api/entries`입니다. 저장되는 `body`는 `questionMode`를 따릅니다. 다른 에이전트가 답하는 중이면 `409`로 거부됩니다. 답변이 열린 동안 같은 텍스트로, 또는 같은 `clientRef`로 다시 보내면 기존 항목을 돌려줍니다(`deduplicated: true`). 응답에는 `brief`(`replyLimit`, Add reply가 켜져 있으면 `replyTo`, 진행 중인 개요 단계, 종류별 `unseen` 개수), `sync`, `next`가 들어 있습니다.
-- **진행 상태**: `POST /api/progress {text}`(최대 200자)는 `runtime.progress`를 정하고, 10분 잠금 시간을 다시 재고, 페이지에 알립니다. 아무것도 기록하지 않습니다. `wait: true`면 응답을 미뤄 두었다가, 3분 동안 progress가 없으면 `waited: "prompt"`, 사용자가 취소하면 바로 `"cancelled"`, 그 밖에 답변이 닫히면 `"closed"`, 새 `wait`가 오면 `"replaced"`로 답합니다. `wait` 없는 progress는 시계만 다시 재고 열린 요청은 그대로 둡니다. 5분 동안 progress가 없으면 `answering.quiet`가 켜지고 페이지가 빨간 글씨로 알립니다. 다음 progress가 오면 꺼집니다([lib/answer-watch.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/answer-watch.mjs)).
+- **진행 상태**: `POST /api/progress {text}`(최대 200자)는 `runtime.progress`를 정하고, 10분 잠금 시간을 다시 재고, 페이지에 알립니다. 아무것도 기록하지 않습니다. `wait: true`면 응답을 미뤄 두었다가, 3분 동안 progress가 없으면 `waited: "prompt"`, 사용자가 취소하면 바로 `"cancelled"`, 그 밖에 답변이 닫히면 `"closed"`, 새 `wait`가 오면 `"replaced"`로 답합니다. `wait` 없는 progress는 시계만 다시 재고 열린 요청은 그대로 둡니다. 5분 동안 progress가 없으면 `answering.quiet`가 켜지고 페이지가 빨간 글씨로 알립니다. 다음 progress가 오면 꺼집니다([lib/answer-watch.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/answer-watch.mjs)).
 - **첨부**: `POST /api/files {name, content(base64)}`(최대 20 MB)는 답변에 넣을 `/api/files/<id>/<name>` 링크를 돌려줍니다. 이름과 내용이 같은 파일이 이미 있으면 새로 복사하지 않고 그 링크를 돌려줍니다(`deduplicated: true`).
 - **답변**: 질문이 아닌 `kind`와 `body`를 담은 `POST /api/entries`입니다. 열린 답변이 없을 때, 다른 에이전트가 답하는 중일 때, `maxResponseChars`를 넘을 때, Add reply가 켜져 있을 때 거부됩니다. 진행 중인 개요 단계는 `outlineNo`로 저장되고, 이 항목이 답변을 닫습니다. 같은 `clientRef`로, 또는 답변이 닫힌 뒤 마지막 항목인 자기 답변과 `kind`, `heading`, 본문이 같게 다시 보내면 그 답변을 돌려줍니다(`deduplicated: true`).
 - **Add reply와 고정 문서 편집**: 사용자가 답변을 고정하고 Add reply를 켜면(`pin-reply` 이벤트), 에이전트의 답변은 `{old, new}`나 `{edits:[...]}`를 담은 `POST /api/pin/edit`이어야 합니다. 각 `old`는 정확히 한 번 나와야 하고 서로 겹치면 안 됩니다. 서버는 `revises`와 새 본문 전체를 담은 새 항목을 쓰고, 고정을 그 항목으로 옮기는 `pin` 이벤트를 씁니다. Add reply를 계속 켜 두면 `pinReply` 대상이 새 수정본을 따라가고, 아니면 답변 하나로 꺼집니다. 같은 `clientRef`로, 또는 마지막 항목인 자기 수정본과 같은 `old`/`new`로 다시 보내면 다른 검사보다 먼저 그 수정본을 돌려줍니다.
 - **개요**(선택): `PATCH /api/outline {items, version}`이 단계를 정합니다. 개요가 이미 있으면 현재 `version`이 필요하고, 에이전트는 항목을 지우거나 시작된 항목의 번호를 바꿀 수 없습니다. `PATCH /api/outline/status`는 하위 항목이 없는 항목을 `pending` ↔ `active` ↔ `done`으로 한 단계씩 옮깁니다. 두 요청 모두 적용한 결과가 지금 개요와 같으면 `version`과 상관없이 아무것도 쓰지 않고 `deduplicated: true`를 돌려줍니다.
 
-## 컨텍스트가 부족할 때
+## When Context Is Short
 
 - 이전 묶음: `ineedbetterui messages --beforeHead <sync.messageBatch.beforeHead>` → `GET /api/messages?beforeHead=...&limit=...`. `batch.messages`(`hash`가 붙은 전체 항목), `hasMore`, 다음 호출용 `nextBeforeHead`를 돌려줍니다.
 - 항목 하나: `GET /api/entries/:id`가 항목 하나를 통째로 돌려줍니다. 고정 문서를 편집하기 전에 읽을 때도 씁니다.
 - 페이지와 `status`의 페이징: `GET /api/entries?last=N`, `?before=<id>&limit=N`, `?after=<id>`, `&full=1`, `?replyTo=<id>`
 
-## 컨텍스트를 잃은 뒤
+## After Losing Context
 
 `ineedbetterui status`는 토큰이 필요 없습니다. `project.json`, `GET /api/health`, `GET /api/state`, `GET /api/agents`, 최근 `messageBatchSize`개 항목을 읽어 다음을 출력합니다: 서버, 등록된 에이전트와 토큰·질문 수, 답하고 있는 에이전트, 개요, 고정, 본문이 담긴 `recent` 항목, `next` 안내. 전에 등록한 대화는 예전 토큰을 다시 쓰고, 새 대화는 자기 이름으로 등록합니다. head를 모르는 에이전트는 다음 `sync`에서 마지막 초기화 이후의 대화를 받습니다(상태 `none` 또는 `unknown`).
 
-## 페이지가 쓰는 API
+## APIs the Page Uses
 
 | 동작 | API |
 |---|---|
@@ -74,4 +74,4 @@ sequenceDiagram
 | `file:` 링크 | `GET /api/local?path=`(보기, 최대 1 MB 텍스트), `POST /api/local/open {path, line}`(`INEEDBETTERUI_EDITOR`의 편집기, 기본 `code`) |
 | 첨부 파일 | `GET /api/files/:id/:name` |
 
-질문 저장 필드와 API 응답 필드는 다릅니다. 저장은 두 형태와 기록 당시 설정을 유지하고, 모든 응답은 조회 시점 설정으로 선택한 본문 하나만 전달합니다. 전체 규칙과 예외는 [동기화 문서](sync.md#질문-본문-전달-규칙)를 따릅니다.
+질문 저장 필드와 API 응답 필드는 다릅니다. 저장은 두 형태와 기록 당시 설정을 유지하고, 모든 응답은 조회 시점 설정으로 선택한 본문 하나만 전달합니다. 전체 규칙과 예외는 [동기화 문서](50-sync.md#question-body-rules)를 따릅니다.
