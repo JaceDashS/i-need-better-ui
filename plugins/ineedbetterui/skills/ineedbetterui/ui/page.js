@@ -242,7 +242,7 @@
       ? (overdue ? L().answerNoProgress : (transcript.state.answering.progress || L().working))
       : L().answerQuiet;
     const cancelButton = document.getElementById('answer-cancel');
-    cancelButton.hidden = !answering;
+    cancelButton.hidden = !cancelTarget();
     cancelButton.textContent = L().cancelAnswer;
     cancelButton.disabled = cancelBusy || !isThisComputer();
     cancelButton.title = isThisComputer() ? '' : L().cancelAnswerLocalOnly;
@@ -309,12 +309,20 @@
   function answerOpen() { return Boolean(transcript.state.answering && transcript.state.answering.open); }
   function isThisComputer() { return ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname); }
   let cancelBusy = false;
+  // The question the Cancel button ends: the open answer's, or after the
+  // 10-minute lock the question left waiting.
+  function cancelTarget() {
+    if (answerOpen()) return transcript.state.answering.question;
+    const lastEntry = transcript.entries[transcript.entries.length - 1];
+    return transcript.loaded && lastEntry && lastEntry.kind === 'question' && !lastEntry.cancelled ? lastEntry.id : null;
+  }
   // The user's way out of an answer the agent stopped giving.
   async function cancelAnswer() {
-    if (cancelBusy || !answerOpen() || !isThisComputer() || !window.confirm(L().cancelAnswerConfirm)) return;
+    const question = cancelTarget();
+    if (cancelBusy || !question || !isThisComputer() || !window.confirm(L().cancelAnswerConfirm)) return;
     cancelBusy = true; render();
     try {
-      const result = await fetchJson('/api/answer/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' }, body: JSON.stringify({}) });
+      const result = await fetchJson('/api/answer/cancel', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' }, body: JSON.stringify({ question }) });
       transcript.setState(result.state); transcript.scheduleRefresh();
     } catch (error) {
       window.alert(error.message);

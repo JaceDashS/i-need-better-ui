@@ -246,8 +246,14 @@ export async function handleMutationRoutes(req, res, url, context) {
       if (!res.fromPage || !context.isLoopbackRequest(req)) {
         throw new Error('Only the user cancels an answer, with the button under the conversation on this computer. Record your reply instead, or tell the user the answer can be cancelled there.');
       }
-      if (!context.answerLocked()) throw context.statusError(409, 'No question is waiting for a reply, so there is nothing to cancel.');
+      // Also past the 10-minute lock: an answer nobody gave is what Cancel is
+      // for. What the page asked to cancel must still be the open answer,
+      // though, so an answer another agent has taken since is not ended.
       const { answering } = runtime().current;
+      if (!answering.open) throw context.statusError(409, 'No question is waiting for a reply, so there is nothing to cancel.');
+      if (body.question !== undefined && body.question !== answering.question) {
+        throw context.statusError(409, `${answering.agent || 'Another agent'} is answering ${answering.question} now, so ${body.question} was not cancelled. The page shows the current answer.`);
+      }
       const ownHash = context.appendEvent({
         t: 'cancel',
         time: context.nowIso(),

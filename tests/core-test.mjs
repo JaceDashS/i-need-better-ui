@@ -380,7 +380,18 @@ try {
   check('the cancellation is on the chain, so agents see it in sync', fs.readFileSync(dataFile, 'utf8').includes('"t":"cancel"'));
   const afterCancel = await call('POST', '/api/entries', { kind: 'question', rawBody: 'next one', cleanedBody: 'Next one.' });
   check('the next question is accepted after a cancelled answer', afterCancel.status === 201);
+  const taken = await call('POST', '/api/answer/cancel', { question: abandoned.data.entry.id }, asPage);
+  check('a cancel for a question the answer has moved on from is refused', taken.status === 409 && taken.data.error.includes(afterCancel.data.entry.id) && (await call('GET', '/api/state')).data.answering.open === true, taken.data);
   await call('POST', '/api/entries', { kind: 'report', body: 'answer' });
+  // A question left waiting longer than the lock: written straight into the
+  // transcript with an old time, then read back by a restarted server.
+  const staleId = 'a-900';
+  fs.appendFileSync(dataFile, JSON.stringify({ t: 'entry', id: staleId, kind: 'question', time: new Date(Date.now() - 20 * 60 * 1000).toISOString(), heading: '', body: 'still there?', rawBody: 'still there?', cleanedBody: 'still there?', questionMode: 'cleaned', agent: afterCancel.data.entry.agent }) + '\n');
+  await stopServer(server);
+  server = runServer(); await server.ready; base = server.url();
+  check('past the lock the answer no longer shows as open', (await call('GET', '/api/state')).data.answering.open === false);
+  const lateCancel = await call('POST', '/api/answer/cancel', { question: staleId }, asPage);
+  check('the user can still cancel an answer past the 10-minute lock', lateCancel.status === 200 && lateCancel.data.state.answering.cancelled === staleId, lateCancel.data);
 
   // ---------- links to project files ----------
   fs.mkdirSync(path.join(dir, 'src'), { recursive: true });

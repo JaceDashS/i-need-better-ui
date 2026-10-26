@@ -101,7 +101,7 @@
 - Avoid: "turn", "turn lock", "turn number" — the transcript no longer numbers the user's messages; `turn` remains only in older records and is ignored.
 
 ## Cancel answer
-- Definition: The user ending an open answer from the page; the question stays, marked cancelled, and the agent must not reply to it.
+- Definition: The user ending an open answer from the page, also once the 10-minute lock has passed; the question stays, marked cancelled, and the agent must not reply to it. A cancel for a question whose answer another agent has taken since is refused.
 - Code: `POST /api/answer/cancel`, `cancel` event, `answering.cancelled`
 - Notes: Older records store the same event as `{"t":"turn","open":false}`; `/api/turn/cancel` answers with the new path.
 
