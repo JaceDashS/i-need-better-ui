@@ -206,7 +206,13 @@ try {
   check('with no active step a reply adds no outline hint', !/outline step|none is active/.test(idleReply.data.next), idleReply.data.next);
 
   const version = (await call('GET', '/api/outline')).data.version;
-  check('an edit at the wrong version is refused', (await call('PATCH', '/api/outline', { version: version - 1, items })).status === 409);
+  check('an edit at the wrong version is refused', (await call('PATCH', '/api/outline', { version: version - 1, items: [...items, { no: '5', title: 'Extra', type: 'report' }] })).status === 409);
+  const resentOutline = await call('PATCH', '/api/outline', { version: version - 1, items });
+  check('an edit that changes nothing writes nothing, whatever its version', resentOutline.status === 200 && resentOutline.data.deduplicated === true && resentOutline.data.written === false && (await call('GET', '/api/outline')).data.version === version, resentOutline.data);
+  const outlineNow = (await call('GET', '/api/outline')).data.items.find(item => item.no === '1');
+  const resentStatus = await call('PATCH', '/api/outline/status', { version: version - 1, items: [{ no: '1', status: outlineNow.status }] });
+  check('a status move sent again after the version moved on writes nothing', resentStatus.status === 200 && resentStatus.data.deduplicated === true && (await call('GET', '/api/outline')).data.version === version, resentStatus.data);
+  check('a status move that changes something still needs the current version', (await call('PATCH', '/api/outline/status', { version: version - 1, items: [{ no: '3', status: 'active' }] })).status === 409);
   const renamed = await call('PATCH', '/api/outline', { version, items: [...items.slice(0, 2), { no: '2-1', title: 'Mix in noise', type: 'report' }, { no: '2-2', title: 'Predict noise', type: 'report' }, { no: '4', title: 'Sampling', type: 'report' }] });
   const editedItems = (await call('GET', '/api/outline')).data.items;
   check('an edit renames, adds and renumbers while keeping the statuses it had', renamed.status === 200 && editedItems.map(item => item.no).join() === '1,2,2-1,2-2,4' && editedItems[2].title === 'Mix in noise' && editedItems[2].status === 'done' && editedItems[4].status === 'pending', editedItems);

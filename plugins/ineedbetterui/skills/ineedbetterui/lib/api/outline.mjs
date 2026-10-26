@@ -1,6 +1,31 @@
+function sameOutline(a, b) {
+  return a.length === b.length && a.every((item, index) => ['no', 'title', 'type', 'status'].every(key => item[key] === b[index][key]));
+}
+
 export async function handleOutlineRoutes(req, res, url, context) {
   if (url.pathname !== '/api/outline' && url.pathname !== '/api/outline/status') return false;
   const runtime = context.runtime();
+  const stale = () => context.errorResponse(res, 409, `The outline is at version ${runtime.outlineVersion}. Read it again with GET /api/outline and send that version.`);
+
+  // A request that leaves the outline as it is - a retry after a lost response,
+  // whose version has since moved on - writes nothing. Only a request that
+  // would change something needs the current version.
+  function apply(body, existing, change) {
+    const current = body.version === runtime.outlineVersion;
+    let items;
+    try {
+      items = change();
+    } catch (error) {
+      if (!current) { stale(); return null; }
+      throw error;
+    }
+    if (sameOutline(items, existing)) {
+      context.writeResponse(res, 200, { written: false, deduplicated: true }, body.knownHead, null);
+      return null;
+    }
+    if (!current) { stale(); return null; }
+    return items;
+  }
 
   if (req.method === 'GET' && url.pathname === '/api/outline') {
     const { outline } = runtime.current;
@@ -15,11 +40,9 @@ export async function handleOutlineRoutes(req, res, url, context) {
       const existing = runtime.current.outline.items;
       let items = context.readOutlineInput(body.items);
       if (existing.length) {
-        if (body.version !== runtime.outlineVersion) {
-          context.errorResponse(res, 409, `The outline is at version ${runtime.outlineVersion}. Read it again with GET /api/outline and send that version.`);
-          return true;
-        }
-        items = context.mergeOutlineEdit(existing, items);
+        const incoming = items;
+        items = apply(body, existing, () => context.mergeOutlineEdit(existing, incoming));
+        if (!items) return true;
       }
       const ownHash = context.appendEvent({ t: 'outline', time: context.nowIso(), items });
       context.writeResponse(res, 200, { written: true }, body.knownHead, ownHash);
@@ -33,11 +56,8 @@ export async function handleOutlineRoutes(req, res, url, context) {
       const body = await context.readJson(req);
       const existing = runtime.current.outline.items;
       if (!existing.length) throw new Error('There is no outline. Make one with PATCH /api/outline.');
-      if (body.version !== undefined && body.version !== runtime.outlineVersion) {
-        context.errorResponse(res, 409, `The outline is at version ${runtime.outlineVersion}. Read it again with GET /api/outline and send that version.`);
-        return true;
-      }
-      const items = context.stepOutlineStatus(existing, body.items);
+      const items = apply({ ...body, version: body.version === undefined ? runtime.outlineVersion : body.version }, existing, () => context.stepOutlineStatus(existing, body.items));
+      if (!items) return true;
       const ownHash = context.appendEvent({ t: 'outline', time: context.nowIso(), items });
       context.writeResponse(res, 200, { written: true }, body.knownHead, ownHash);
     } catch (error) {

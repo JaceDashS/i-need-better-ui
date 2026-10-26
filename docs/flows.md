@@ -46,7 +46,7 @@ sequenceDiagram
 - **첨부**: `POST /api/files {name, content(base64)}`(최대 20 MB)는 답변에 넣을 `/api/files/<id>/<name>` 링크를 돌려줍니다. 이름과 내용이 같은 파일이 이미 있으면 새로 복사하지 않고 그 링크를 돌려줍니다(`deduplicated: true`).
 - **답변**: 질문이 아닌 `kind`와 `body`를 담은 `POST /api/entries`입니다. 열린 답변이 없을 때, 다른 에이전트가 답하는 중일 때, `maxResponseChars`를 넘을 때, Add reply가 켜져 있을 때 거부됩니다. 진행 중인 개요 단계는 `outlineNo`로 저장되고, 이 항목이 답변을 닫습니다. 같은 `clientRef`로, 또는 답변이 닫힌 뒤 마지막 항목인 자기 답변과 `kind`, `heading`, 본문이 같게 다시 보내면 그 답변을 돌려줍니다(`deduplicated: true`).
 - **Add reply와 고정 문서 편집**: 사용자가 답변을 고정하고 Add reply를 켜면(`pin-reply` 이벤트), 에이전트의 답변은 `{old, new}`나 `{edits:[...]}`를 담은 `POST /api/pin/edit`이어야 합니다. 각 `old`는 정확히 한 번 나와야 하고 서로 겹치면 안 됩니다. 서버는 `revises`와 새 본문 전체를 담은 새 항목을 쓰고, 고정을 그 항목으로 옮기는 `pin` 이벤트를 씁니다. Add reply를 계속 켜 두면 `pinReply` 대상이 새 수정본을 따라가고, 아니면 답변 하나로 꺼집니다. 같은 `clientRef`로, 또는 마지막 항목인 자기 수정본과 같은 `old`/`new`로 다시 보내면 다른 검사보다 먼저 그 수정본을 돌려줍니다.
-- **개요**(선택): `PATCH /api/outline {items, version}`이 단계를 정합니다. 개요가 이미 있으면 현재 `version`이 필요하고, 에이전트는 항목을 지우거나 시작된 항목의 번호를 바꿀 수 없습니다. `PATCH /api/outline/status`는 하위 항목이 없는 항목을 `pending` ↔ `active` ↔ `done`으로 한 단계씩 옮깁니다.
+- **개요**(선택): `PATCH /api/outline {items, version}`이 단계를 정합니다. 개요가 이미 있으면 현재 `version`이 필요하고, 에이전트는 항목을 지우거나 시작된 항목의 번호를 바꿀 수 없습니다. `PATCH /api/outline/status`는 하위 항목이 없는 항목을 `pending` ↔ `active` ↔ `done`으로 한 단계씩 옮깁니다. 두 요청 모두 적용한 결과가 지금 개요와 같으면 `version`과 상관없이 아무것도 쓰지 않고 `deduplicated: true`를 돌려줍니다.
 
 ## 컨텍스트가 부족할 때
 
