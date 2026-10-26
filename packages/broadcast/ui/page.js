@@ -14,6 +14,19 @@ globalThis.ineedbetteruiFeature = {
       }
     } catch {}
     const withToken = url => accessToken ? url + (url.includes('?') ? '&' : '?') + 't=' + encodeURIComponent(accessToken) : url;
+    function copyWithCommand(text) {
+      const field = document.createElement('textarea');
+      field.value = text; field.setAttribute('readonly', ''); field.style.position = 'fixed'; field.style.left = '-9999px';
+      document.body.append(field);
+      try { field.select(); return typeof document.execCommand === 'function' && document.execCommand('copy'); } catch { return false; } finally { field.remove(); }
+    }
+    function selectAddress() {
+      const link = document.querySelector('#broadcast-qr .qr-card a');
+      const selection = window.getSelection && window.getSelection();
+      if (!link || !selection) return;
+      const range = document.createRange(); range.selectNodeContents(link);
+      selection.removeAllRanges(); selection.addRange(range);
+    }
     function makeQrFigure(qr, address) {
       const size = Number(qr?.size);
       const modules = typeof qr?.modules === 'string' ? qr.modules : '';
@@ -43,7 +56,7 @@ globalThis.ineedbetteruiFeature = {
       return figure;
     }
     return {
-      labels: { broadcastToggle: 'Broadcast access', broadcastHintOff: 'Off: only this computer can open this page.', broadcastHintOn: 'On: anyone on your network can read and change this transcript. Turns off when the server restarts.', copyUrl: 'Copy address', copied: 'Copied.', copyFailed: 'Copy failed. Select the address and copy it.', broadcast: 'Broadcast access', scanBroadcast: 'Scan this QR code to open the broadcast', needToken: 'Open this page from the QR code in the settings on the computer that runs the server.',  },
+      labels: { broadcastToggle: 'Broadcast access', broadcastHintOff: 'Off: only this computer can open this page.', broadcastHintOn: 'On: anyone on your network can read and change this transcript. Turns off when the server restarts.', copyUrl: 'Copy address', copied: 'Copied.', copyFailed: 'Copy failed. The address under the QR code is selected: copy it from there.', broadcast: 'Broadcast access', scanBroadcast: 'Scan this QR code to open the broadcast', needToken: 'Open this page from the QR code in the settings on the computer that runs the server.',  },
       withToken,
       hasAccessToken: () => Boolean(accessToken),
       decorateEntry(article, entry) {
@@ -69,8 +82,12 @@ globalThis.ineedbetteruiFeature = {
           if (!address) return;
           const status = document.getElementById('copy-status');
           let copied = false;
-          // navigator.clipboard is unavailable over plain http on other devices.
+          // navigator.clipboard is unavailable over plain http on other devices,
+          // so an older copy command is tried next, and failing that the address
+          // under the QR code is selected for the user to copy by hand.
           try { if (isSecureContext && navigator.clipboard) { await navigator.clipboard.writeText(address); copied = true; } } catch {}
+          if (!copied) copied = copyWithCommand(address);
+          if (!copied) selectAddress();
           status.hidden = false; status.textContent = copied ? labels().copied : labels().copyFailed;
         });
       }

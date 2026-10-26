@@ -625,7 +625,7 @@ Tests use temporary folders and never touch the real home folder or global npm. 
 | Non-JS projects | Recording creates a `node_modules` folder |
 | Simultaneous starts | Resolved by `start.lock`: checked with four starts at once, fresh, with an older info file, and with the project port held by another program. A start that dies holding the lock delays the next start by up to 10 seconds |
 | Stopping | Without npm, stop the process yourself; on Windows `stop` kills it |
-| Broadcast | Only the access token, over plain HTTP; open connections drop when switching; the link uses the first IPv4 of a physical adapter, trying adapters named like WSL, Hyper-V, VirtualBox, VMware, Docker or a VPN only last, so a VPN or virtual adapter under another name can still be chosen; copying the address fails over plain `http` |
+| Broadcast | Only the access token, over plain HTTP; open connections drop when switching; the link uses the first IPv4 of a physical adapter, trying adapters named like WSL, Hyper-V, VirtualBox, VMware, Docker or a VPN only last, so a VPN or virtual adapter under another name can still be chosen; over plain `http` on another device the Clipboard API is missing, so Copy address falls back to the older copy command and, if the browser refuses that too, selects the address under the QR code for copying by hand |
 | Moving folders | Protected only on Windows |
 | npm | Where install scripts do not run, run `ineedbetterui install`; pnpm and Bun unchecked; only Node 24 and Windows fully checked |
 
