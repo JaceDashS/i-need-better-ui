@@ -19,6 +19,19 @@ export function fileUrl(id, name) {
   return `/api/files/${id}/${encodeURIComponent(name).replace(/\(/g, '%28').replace(/\)/g, '%29')}`;
 }
 
+function attachedCopy(filesDir, name, bytes) {
+  let ids = [];
+  try { ids = fs.readdirSync(filesDir); } catch { return null; }
+  for (const id of ids) {
+    if (!ID_PATTERN.test(id)) continue;
+    const file = path.join(filesDir, id, name);
+    try {
+      if (fs.statSync(file).size === bytes.length && fs.readFileSync(file).equals(bytes)) return id;
+    } catch {}
+  }
+  return null;
+}
+
 // Files the agent hands to the user. Each upload is copied under the records
 // folder at that moment, so the link keeps working however the original
 // changes, and only what an agent chose to attach can ever be downloaded.
@@ -32,13 +45,19 @@ export async function handleFileRoutes(req, res, url, context) {
       if (typeof body.content !== 'string') throw new Error('content must be the file bytes in base64.');
       const bytes = Buffer.from(body.content, 'base64');
       if (bytes.length > MAX_FILE_BYTES) throw new Error(`A file can be at most ${MAX_FILE_BYTES} bytes.`);
-      const id = randomBytes(6).toString('hex');
-      fs.mkdirSync(path.join(filesDir, id), { recursive: true });
-      fs.writeFileSync(path.join(filesDir, id, name), bytes);
+      // The same name and bytes again - a retry after a lost response - get the
+      // copy already made instead of another one.
+      const existing = attachedCopy(filesDir, name, bytes);
+      const id = existing || randomBytes(6).toString('hex');
+      if (!existing) {
+        fs.mkdirSync(path.join(filesDir, id), { recursive: true });
+        fs.writeFileSync(path.join(filesDir, id, name), bytes);
+      }
       const link = fileUrl(id, name);
-      context.jsonResponse(res, 201, {
+      context.jsonResponse(res, existing ? 200 : 201, {
         ok: true,
-        written: true,
+        written: !existing,
+        ...(existing ? { deduplicated: true } : {}),
         file: { id, name, size: bytes.length, url: link, markdown: `[${name.replace(/[[\]]/g, '')}](${link})` },
         next: 'Put file.markdown in your reply, or in a pinned-document edit, where the user should download it. The link works on this page only.'
       });

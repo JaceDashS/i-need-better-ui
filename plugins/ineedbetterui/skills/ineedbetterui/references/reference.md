@@ -263,15 +263,15 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `GET` | `/api/sync` | Events after a head | `200` |
 | `GET` | `/api/entries` | Entry list | `200` |
 | `GET` | `/api/entries/:id` | One entry in full | `200` |
-| `POST` | `/api/entries` | Add an entry | `201`; `200` for a duplicate `clientRef` |
-| `POST` | `/api/pin/edit` | Edit the pinned document with `old`/`new`; recorded as a new reply | `201` |
+| `POST` | `/api/entries` | Add an entry | `201`; `200` for a retry ([6.6](#66-repeated-writes)) |
+| `POST` | `/api/pin/edit` | Edit the pinned document with `old`/`new`; recorded as a new reply | `201`; `200` for a retry |
 | `POST` | `/api/entries/:id/notes`, `/api/entries/:id/revisions` | Always refused: recorded replies are not edited | `400` |
 | `PATCH` | `/api/settings` | Question mode, character limit, message count; broadcast only in the broadcast package | `200` |
 | `GET` | `/api/messages` | An older message batch selected by a head-hash cursor | `200`, `400`, `409` |
 | `GET` | `/api/agents` | Who is registered, how far each one got, and who is answering | `200` |
 | `POST` | `/api/agents` | Register and get a name and a token | `201` |
 | `POST` | `/api/progress` | Say what you are doing while answering. Shown to the user, never recorded | `200`, `409` |
-| `POST` | `/api/files` | Attach a file: `{name, content}` with the bytes in base64, up to 20 MB. Returns its download link | `201`, `400` |
+| `POST` | `/api/files` | Attach a file: `{name, content}` with the bytes in base64, up to 20 MB. Returns its download link | `201`; `200` for a file already attached; `400` |
 | `GET` | `/api/files/:id/:name` | Download an attached file, always as an attachment | `200`, `404` |
 | `POST` | `/api/local/open` | Open a linked project file in the editor (`{path, line?}`). The page on this computer only | `200`, `400`, `404` |
 | `GET` | `/api/local` | Read a linked project file for the page viewer; query `path` is the project-relative path | `200`, `400`, `404` |
@@ -346,7 +346,7 @@ Returns `{ok, batch: {beforeHead, messages, count, hasMore, nextBeforeHead}}`. W
 
 1. `kind` must be a valid kind. Questions need both `rawBody` and `cleanedBody` as strings; other kinds need `body`.
 2. A question's stored `body` is `rawBody` when `questionMode` is `raw`, else `cleanedBody`. An empty body is refused.
-3. A known `clientRef` writes nothing and returns the existing entry with `deduplicated:true` (even while an answer is open). A question with no `clientRef` is deduplicated against the questions of the writer's open answer: the same `rawBody` and `cleanedBody` returns the existing one ([6.6](#66-repeated-questions)). A reply is never deduplicated, so a rewritten reply is not mistaken for a retry.
+3. A known `clientRef` writes nothing and returns the existing entry with `deduplicated:true` (even while an answer is open). A question with no `clientRef` is deduplicated against the questions of the writer's open answer: the same `rawBody` and `cleanedBody` returns the existing one. A reply with no `clientRef` is deduplicated only once it has closed the answer and is still the last entry: the same agent, `kind`, `heading` and `body` returns it ([6.6](#66-repeated-writes)). These checks come before every refusal below, so a retry of a write that was saved never looks failed.
 4. A question while **another agent** is answering is refused with `409`; the agent answering may record as many messages as the user sends before it replies. A reply with no question waiting is refused with `409`: one question takes one reply. A `final` field is refused; recording the reply closes the answer by itself.
 5. While Add reply is on, a non-question is refused and pointed to `POST /api/pin/edit`.
 6. Non-questions are checked against the character limit, close the answer, and are stamped with the active outline step as `outlineNo`. A reply that does not fit the limit is written shorter, never split in two.
@@ -366,7 +366,7 @@ Everything else stays in `state`. `next` repeats the essentials in words (Add re
 
 | Endpoint | Body and rules |
 |---|---|
-| `POST /api/pin/edit` | `{old, new, heading?}`, or `{edits: [{old, new}, ...], heading?}` for several places, while Add reply is on, and while answering: this edit is the reply, so it closes the answer. Each `old` (non-empty) must occur exactly once in the pinned document as it was before the request and is replaced by its `new` (may be empty to delete); two `old`s may not overlap, and sending `old`/`new` together with `edits` is refused. One bad edit refuses the whole request. A `body` is refused: send only what changes. The `new` texts together are checked against the character limit. The whole resulting document is recorded as a new reply with `revises` and `patch` (one change) or `patches` (several); the pin moves to it and Add reply turns off unless persistent mode is on; the earlier version is unchanged |
+| `POST /api/pin/edit` | `{old, new, heading?, clientRef?}`, or `{edits: [{old, new}, ...], heading?, clientRef?}` for several places, while Add reply is on, and while answering: this edit is the reply, so it closes the answer. Each `old` (non-empty) must occur exactly once in the pinned document as it was before the request and is replaced by its `new` (may be empty to delete); two `old`s may not overlap, and sending `old`/`new` together with `edits` is refused. One bad edit refuses the whole request. A `body` is refused: send only what changes. The `new` texts together are checked against the character limit. The whole resulting document is recorded as a new reply with `revises` and `patch` (one change) or `patches` (several); the pin moves to it and Add reply turns off unless persistent mode is on; the earlier version is unchanged. A retry is checked before anything else and returns the version it made ([6.6](#66-repeated-writes)) |
 | `POST /api/entries/:id/notes`, `POST /api/entries/:id/revisions` | Refused with a message: to correct a reply, say so in a new reply; to work on it as a document, pin it and use Add reply |
 | `PATCH /api/settings` | Any of `questionMode` (`cleaned`/`raw`), `maxResponseChars`, `messageBatchSize` (integer ≥ 0), and, only in the broadcast package, `broadcast` (boolean, this computer only, [8](#8-broadcast)). Every field is checked first, so a request applies whole or not at all. Unknown settings and broadcast settings in local mode are refused. The first three are kept across restarts; `broadcast` is not |
 | `POST /api/agents` | `{model}`, the model the agent runs as, or nothing. Returns `{agent, token}`. Needs no identity of its own |
@@ -444,9 +444,24 @@ At most `messageBatchSize` (or `limit`) message entries are included, plus later
 - The names are not secrets and are not meant to be: everything happens over loopback, where the access token already stands between the transcript and anything outside ([8](#8-broadcast)).
 - **An answer belongs to the agent that recorded the question.** Only that agent may reply, edit the pinned document as its reply, or report progress; anyone else is refused with `409` and told who is answering. The page shows each writer's name on its entries, in a colour of its own, bold where that name first appears.
 
-### 6.6 Repeated questions
+### 6.6 Repeated writes
 
-A question sent again while its answer is still open — a retry after a lost response — is the same message. When it carries no `clientRef`, the server compares it with the questions the same agent recorded since the last reply: one with the same `rawBody` and `cleanedBody` comes back with `deduplicated:true` and nothing is written. The same words after a reply are a new question.
+A write sent again after its response was lost — the server restarted, the command was stopped — is the same write. It writes nothing and comes back with `200`, `written:false`, `deduplicated:true` and what the first one made, so an agent never takes a saved write for a failed one.
+
+| Write | Counts as the same write |
+|---|---|
+| Any entry or pin edit with `clientRef` | An entry with that `clientRef` since the last reset, also after a restart |
+| Question | While its answer is open, a question of the same agent since the last reply with the same `rawBody` and `cleanedBody`. The same words after a reply are a new question |
+| Reply | No answer is open and the last entry is the same agent's reply with the same `kind`, `heading` and `body` |
+| Pin edit | No answer is open and the last entry is the same agent's version with the same `old`/`new` (every one of `edits`, in order) and, when sent, `heading` |
+| Attached file | A file with the same name and bytes is already under `files/`, attached by any agent: its link comes back |
+
+Only the last entry is compared for replies and pin edits, so the same text after any other entry is new and refused as usual. `POST /api/pin`, `POST /api/pin/reply`, `PATCH /api/settings` and `POST /api/progress` set a value, so sending one again leaves the same state and needs no check.
+
+Scenario: the server restarts just after saving a reply.
+- Input: `record done --file reply.md` saves `a-12`, and the response is lost.
+- Steps: the agent sends the same reply again → no answer is open, the last entry is its own `done` with the same body.
+- Result: `200` with `a-12` and `deduplicated:true`; still one reply, and no `409`.
 
 The server does not number the user's messages. An agent that never records a message leaves no request behind, so it cannot be detected; the instructions, the `reminder` line on every response and the fuller reminder in `next` are what keep it recording.
 
@@ -472,6 +487,7 @@ ineedbetterui attach out/report.pdf            # or --name to download it under 
 - The command uploads the bytes to `POST /api/files` (`{name, content}`, base64, at most 20 MB, an agent token required). The server copies them to `files/<id>/<name>` in the records folder and returns `file`: `{id, name, size, url, markdown}`. The copy is what is downloaded, so the link keeps working whatever later happens to the original, and only what an agent chose to attach can be downloaded at all.
 - `file.markdown` is a ready link, `[name](/api/files/<id>/<name>)`. Put it in a reply or in a pinned-document edit; the page draws it as a download link (with a ↓) in the conversation and in the pinned area alike.
 - `GET /api/files/:id/:name` always answers as a download (`Content-Disposition: attachment`, `application/octet-stream`, `nosniff`), so an attached `.html` never runs as the page. Another device needs the access token like any API call; the page adds the one it kept when the link is clicked.
+- The same name and bytes attached again return the first copy's link with `200` and `deduplicated:true`; other bytes under the same name are a new copy.
 - `name` is a plain file name, up to 120 characters, with no folders; the command uses the file's own name unless `--name` gives another. An unknown id or name is `404`.
 
 ### 6.9 Links to project files

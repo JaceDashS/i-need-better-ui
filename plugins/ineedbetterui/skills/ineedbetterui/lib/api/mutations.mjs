@@ -1,3 +1,5 @@
+import { entryPatches } from '../checks.mjs';
+
 export async function handleMutationRoutes(req, res, url, context) {
   const runtime = () => context.runtime();
   const parts = url.pathname.split('/').filter(Boolean);
@@ -12,6 +14,23 @@ export async function handleMutationRoutes(req, res, url, context) {
       if (entry.agent === writer && entry.rawBody === rawBody && entry.cleanedBody === cleanedBody) return entry;
     }
     return null;
+  }
+
+  // A reply or pin edit sent again after it closed the answer - a retry after
+  // a lost response - is the last entry, from the same agent with the same
+  // content. Anything recorded after it makes the same text a new write.
+  function repeatedReply(writer, same) {
+    const { answering, entries } = runtime().current;
+    const last = entries[entries.length - 1];
+    if (answering.open || !last || last.kind === 'question' || last.agent !== writer) return null;
+    return same(last) ? last : null;
+  }
+
+  function sameEdits(entry, body) {
+    const sent = body.old !== undefined || body.new !== undefined ? [{ old: body.old, new: body.new }] : body.edits;
+    const saved = entryPatches(entry);
+    return Array.isArray(sent) && sent.length === saved.length
+      && sent.every((edit, index) => edit && edit.old === saved[index].old && edit.new === saved[index].new);
   }
 
   if (req.method === 'POST' && url.pathname === '/api/entries') {
@@ -31,9 +50,12 @@ export async function handleMutationRoutes(req, res, url, context) {
         : fallback;
       const clientRef = typeof body.clientRef === 'string' && body.clientRef ? body.clientRef : '';
       context.requiredText(sourceBody, 'body');
+      const heading = typeof body.heading === 'string' ? body.heading : '';
       const existing = clientRef
         ? runtime().clientRefs.get(clientRef)
-        : (body.kind === 'question' ? repeatedQuestion(res.writer, rawBody, cleanedBody) : null);
+        : (body.kind === 'question'
+          ? repeatedQuestion(res.writer, rawBody, cleanedBody)
+          : repeatedReply(res.writer, last => !last.revises && last.kind === body.kind && last.heading === heading && last.body === sourceBody));
       if (existing) {
         context.writeResponse(res, 200, { written: false, deduplicated: true, entry: context.publicEntry(existing, true) }, body.knownHead, null, { brief: existing.kind === 'question' });
         return true;
@@ -60,7 +82,7 @@ export async function handleMutationRoutes(req, res, url, context) {
         id,
         kind: body.kind,
         time: context.nowIso(),
-        heading: typeof body.heading === 'string' ? body.heading : '',
+        heading,
         body: sourceBody
       };
       if (res.writer) event.agent = res.writer;
@@ -85,6 +107,17 @@ export async function handleMutationRoutes(req, res, url, context) {
   if (req.method === 'POST' && url.pathname === '/api/pin/edit') {
     try {
       const body = await context.readJson(req);
+      const clientRef = typeof body.clientRef === 'string' && body.clientRef ? body.clientRef : '';
+      // Checked first: the edit being retried has already closed the answer and
+      // may have turned Add reply off.
+      const existing = clientRef
+        ? runtime().clientRefs.get(clientRef)
+        : repeatedReply(res.writer, last => Boolean(last.revises) && sameEdits(last, body)
+          && (typeof body.heading !== 'string' || body.heading === last.heading));
+      if (existing) {
+        context.writeResponse(res, 200, { written: false, deduplicated: true, entry: context.publicEntry(existing, true) }, body.knownHead, null);
+        return true;
+      }
       const pinned = context.activeReplyTarget();
       if (!pinned) throw new Error('Add reply is off, so the pinned document cannot be edited. Do not edit it another way: reply to the user asking them to pin the reply and turn on Add reply, then make the edit when they write next.');
       if (body.body !== undefined) throw new Error('A pinned document is edited only with old and new, or edits for several places; send only the parts that change.');
@@ -103,6 +136,7 @@ export async function handleMutationRoutes(req, res, url, context) {
       if (res.writer) event.agent = res.writer;
       const step = context.currentOutlineNo();
       if (step) event.outlineNo = step;
+      if (clientRef) event.clientRef = clientRef;
       const ownHash = context.appendEvent(event);
       context.appendEvent({ t: 'pin', time: context.nowIso(), target: id, source: 'agent' });
       context.writeResponse(res, 201, { written: true, entry: context.publicEntry(runtime().current.byId.get(id), true) }, body.knownHead, ownHash);
