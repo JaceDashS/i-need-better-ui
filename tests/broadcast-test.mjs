@@ -12,6 +12,7 @@ import { createApiClient } from './helpers/api-client.mjs';
 import { createResults } from './helpers/results.mjs';
 import { sleep, startServer, stopServer } from './helpers/server.mjs';
 import { removeTemp } from './helpers/temp.mjs';
+import { pickBroadcastAddress } from '../packages/broadcast/lib/network.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const broadcastSource = path.join(repo, 'packages/broadcast');
@@ -66,6 +67,11 @@ const waitForMode = async (url, mode) => {
 };
 
 try {
+  const ipv4 = (address, internal = false) => ({ address, family: 'IPv4', internal });
+  check('the broadcast link skips a WSL adapter listed before Wi-Fi', pickBroadcastAddress({ 'vEthernet (WSL (Hyper-V firewall))': [ipv4('172.20.176.1')], 'Wi-Fi': [ipv4('192.168.0.12')] }) === '192.168.0.12');
+  check('the broadcast link skips VPN, container and VM adapters', pickBroadcastAddress({ Tailscale: [ipv4('100.101.1.2')], docker0: [ipv4('172.17.0.1')], 'VirtualBox Host-Only Network': [ipv4('192.168.56.1')], en0: [ipv4('10.0.0.5')] }) === '10.0.0.5');
+  check('a machine with only a virtual adapter still gets its address', pickBroadcastAddress({ lo: [ipv4('127.0.0.1', true)], 'vEthernet (Default Switch)': [ipv4('172.30.0.1')] }) === '172.30.0.1');
+  check('loopback, link-local and IPv6 addresses are never used', pickBroadcastAddress({ Ethernet: [{ address: 'fe80::1', family: 'IPv6', internal: false }, ipv4('169.254.3.4')], lo: [ipv4('127.0.0.1', true)] }) === '127.0.0.1');
   check('broadcast package version follows the core', broadcastManifest.version === version && broadcastManifest.ineedbetteruiCoreVersion === version, broadcastManifest);
   check('broadcast package registers skills through postinstall', broadcastManifest.bin?.['ineedbetterui-broadcast'] === 'ineedbetterui.mjs' && !broadcastManifest.private && broadcastManifest.scripts.postinstall === 'node ineedbetterui.mjs postinstall', broadcastManifest);
 

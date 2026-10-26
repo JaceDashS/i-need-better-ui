@@ -2,6 +2,20 @@ import { randomBytes } from 'node:crypto';
 import os from 'node:os';
 import { makeQrCode } from './qr.mjs';
 
+// Adapters another device on the LAN usually cannot reach: WSL, Hyper-V and
+// other virtual machines, containers and VPNs. Matched by name, so they are
+// only tried last, never left out: a machine with nothing else still gets one.
+const VIRTUAL_ADAPTER = /vethernet|wsl|hyper-v|virtualbox|vmware|docker|tailscale|zerotier|vpn|^(veth|br-|virbr|vboxnet|vmnet|utun|tun|tap)/i;
+
+// The address to put in the broadcast link: the first reachable IPv4,
+// preferring physical adapters (Wi-Fi, Ethernet) over virtual ones.
+export function pickBroadcastAddress(interfaces) {
+  const candidates = Object.entries(interfaces).flatMap(([name, list]) => (list || []).map(info => ({ name, info })))
+    .filter(({ info }) => (info.family === 4 || info.family === 'IPv4') && !info.internal && !info.address.startsWith('169.254.'));
+  const physical = candidates.find(({ name }) => !VIRTUAL_ADAPTER.test(name));
+  return (physical || candidates[0])?.info.address || '127.0.0.1';
+}
+
 export function createBroadcastFeature(createServerRuntime, { enabled = false, ui = {} } = {}) {
   return {
     ui,
@@ -11,8 +25,7 @@ export function createBroadcastFeature(createServerRuntime, { enabled = false, u
       let broadcastInfo = null;
       const accessToken = randomBytes(12).toString('base64url');
       function broadcastHostAddress() {
-        const addresses = Object.values(os.networkInterfaces()).flatMap(list => list || []);
-        return addresses.find(info => (info.family === 4 || info.family === 'IPv4') && !info.internal && !info.address.startsWith('169.254.'))?.address || '127.0.0.1';
+        return pickBroadcastAddress(os.networkInterfaces());
       }
       const runtime = createServerRuntime({
         ...options,

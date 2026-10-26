@@ -10,6 +10,7 @@ LAN 공유는 코어 패키지에 들어 있지 않습니다. 별도 npm 패키�
 
 - 브로드캐스트가 켜져 있으면 `0.0.0.0`에 바인딩하고, 전환되면(`PATCH /api/settings {broadcast}`, 이 컴퓨터에서만) 같은 포트로 다시 바인딩하며 `broadcast` 이벤트를 씁니다.
 - 프로세스마다 접근 토큰을 만들고, 공유 주소 `http://<lan-ip>:<port>/?t=<token>`과 그 QR 코드([qr.mjs](../packages/broadcast/lib/qr.mjs))를 만듭니다.
+- `<lan-ip>`은 `pickBroadcastAddress`([network.mjs](../packages/broadcast/lib/network.mjs))가 고릅니다. 루프백, `169.254.*`, IPv6를 빼고, 이름이 WSL, Hyper-V(`vEthernet`), VirtualBox, VMware, Docker, VPN 같은 가상 어댑터는 맨 나중에 씁니다. 예: `vEthernet (WSL) 172.20.176.1`이 `Wi-Fi 192.168.0.12`보다 먼저 나와도 `192.168.0.12`를 씁니다. 가상 어댑터밖에 없으면 그 주소를 씁니다.
 - 페이지에 `globalThis.ineedbetteruiFeature`를 주입합니다. 페이지는 토큰을 `localStorage`에 보관하고, 주소 표시줄에서 지우고, 모든 요청에 붙입니다(`withToken`).
 
 브로드캐스트 상태는 저장되지 않습니다. 일반적으로 다시 시작하면 로컬 모드입니다.
