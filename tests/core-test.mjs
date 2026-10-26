@@ -366,11 +366,14 @@ try {
   // An answer the agent stops giving: the user ends it from the page, and the
   // question keeps the mark so the conversation does not read as finished.
   const abandoned = await call('POST', '/api/entries', { kind: 'question', rawBody: 'are you there?', cleanedBody: 'Are you there?' });
+  const waitingAtCancel = call('POST', '/api/progress', { text: 'checking', wait: true });
   check('an agent cannot cancel an answer itself', (await call('POST', '/api/answer/cancel', {})).status === 400);
   check('the old cancel endpoint says where it went', (await call('POST', '/api/turn/cancel', {}, asPage)).data.error?.includes('/api/answer/cancel'));
   const cancelled = await call('POST', '/api/answer/cancel', {}, asPage);
   check('the user cancels the open answer from the page', cancelled.status === 200 && cancelled.data.state.answering.open === false && cancelled.data.state.answering.cancelled === abandoned.data.entry.id, cancelled.data.state.answering);
   check('the cancel response says the question takes no reply', /takes no reply/.test(cancelled.data.next), cancelled.data.next);
+  const toldCancelled = (await waitingAtCancel).data;
+  check('an open wait ends at once with the cancellation, telling the agent to stop', toldCancelled.waited === 'cancelled' && toldCancelled.next.includes(abandoned.data.entry.id) && /Stop working/.test(toldCancelled.next), toldCancelled);
   check('cancelling with no open answer is refused', (await call('POST', '/api/answer/cancel', {}, asPage)).status === 409);
   const late = await call('POST', '/api/entries', { kind: 'report', body: 'sorry, here it is' });
   check('a reply to a cancelled question is refused and told why', late.status === 409 && /cancelled the answer/.test(late.data.error), late.data.error);

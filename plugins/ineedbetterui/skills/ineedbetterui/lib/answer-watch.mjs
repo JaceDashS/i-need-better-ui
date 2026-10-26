@@ -31,7 +31,9 @@ export function createAnswerWatch({ answering, locked, notifyWatchers, bumpState
   function check() {
     const current = answering();
     if (waiter) {
-      if (!locked() || current.agent !== waiter.agent) {
+      if (!current.open && current.cancelled) {
+        finish('cancelled', `The user cancelled the answer to question ${current.cancelled} from the page. Stop working on it, do not record a reply or progress for it, and wait for the user's next message.`);
+      } else if (!locked() || current.agent !== waiter.agent) {
         finish('closed', 'The answer is closed, so there is nothing to wait for. Record the user\'s next message as a question first.');
       } else if (silentFor() >= promptMs) {
         finish('prompt', `No progress for ${Math.round(promptMs / 60000)} minutes. If you are still working, send progress --wait "<what you are doing now>" in the background again right away. If you have finished, record your reply.`);

@@ -12,7 +12,7 @@ Calling this skill is the request to start recording. Apply it only in the sessi
 This applies to every message for the rest of the conversation, not only the one that called the skill. The only exception is a call of the skill with no request, covered under [Start](#start). While the tutorial runs, these steps go to its own transcript instead, as [references/tutorial.md](references/tutorial.md) describes.
 
 1. **Record it as `question` as your first action**, before you read a file, run a command or plan the answer. Short questions are no exception.
-2. Send `progress` saying what you will do first. If your tool tells you when a background command ends (Claude Code does), send this one as `ineedbetterui progress --wait "…"` in the background: it ends only when progress is overdue or the answer closes. When it ends with `waited: "prompt"`, start it again the same way.
+2. Send `progress` saying what you will do first. If your tool tells you when a background command ends (Claude Code does), send this one as `ineedbetterui progress --wait "…"` in the background: it ends only when progress is overdue or the answer closes. When it ends with `waited: "prompt"`, start it again the same way; with `waited: "cancelled"`, the user cancelled the answer: stop and record nothing for it.
 3. Do the work.
 4. Record your reply.
 
