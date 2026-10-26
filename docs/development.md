@@ -2,7 +2,7 @@
 
 [개발 문서 목차](README.md)
 
-Node.js 24 이상이 필요합니다. 의존성은 없습니다.
+Node.js 22 이상이 필요합니다. 의존성은 없습니다. 테스트는 Node.js 24와 22에서 모두 통과합니다. Node 22로 돌릴 때는 `npx -y -p node@22 node tests/run-all.mjs`처럼 시스템 Node를 바꾸지 않고 실행합니다.
 
 ## 소스에서 실행
 

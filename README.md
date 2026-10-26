@@ -26,7 +26,7 @@ I Need Better UI (`ineedbetterui`) is a skill for **Codex** and **Claude Code**.
 
 ## Requirements
 
-- Node.js 24 or later (tested on Node.js 24 on Windows 11)
+- Node.js 22 or later (tested on Node.js 24 and 22 on Windows 11)
 - Codex (CLI or desktop app) and/or Claude Code
 
 ## Install
