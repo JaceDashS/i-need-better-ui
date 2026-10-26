@@ -30,7 +30,8 @@ const records = path.join(project, 'node_modules/.ineedbetterui');
 // The core's postinstall registers skills in the home folder, so it is a temporary one.
 // npm publish passes its options, such as --dry-run, to scripts as npm_config_*; the test's own npm runs must not inherit them.
 const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^npm_config_/i.test(key)));
-const env = { ...inherited, HOME: home, USERPROFILE: home, npm_config_cache: path.join(tmp, 'npm-cache') };
+// No newer-npm notice: it can land after JSON output that a check parses.
+const env = { ...inherited, HOME: home, USERPROFILE: home, npm_config_cache: path.join(tmp, 'npm-cache'), npm_config_update_notifier: 'false' };
 delete env.INEEDBETTERUI_TOKEN;
 const npmCli = process.env.npm_execpath || path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
 const npm = (args, options = {}) => {

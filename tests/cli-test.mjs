@@ -21,7 +21,9 @@ for (const dir of Object.values(dirs)) fs.mkdirSync(dir, { recursive: true });
 
 // npm publish passes its options, such as --dry-run, to scripts as npm_config_*; the test's own npm runs must not inherit them.
 const inherited = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^npm_config_/i.test(key)));
-const baseEnv = { ...inherited, USERPROFILE: dirs.home, HOME: dirs.home, CODEX_HOME: dirs.codex, npm_config_cache: path.join(tmp, 'npm-cache') };
+// A fresh npm cache makes npm check for a newer npm; when that check wins the
+// race it prints a notice after the JSON of `npm pack --json`, which then fails to parse.
+const baseEnv = { ...inherited, USERPROFILE: dirs.home, HOME: dirs.home, CODEX_HOME: dirs.codex, npm_config_cache: path.join(tmp, 'npm-cache'), npm_config_update_notifier: 'false' };
 // A token from the shell running the tests would make every "no token" case pass as an agent.
 delete baseEnv.INEEDBETTERUI_TOKEN;
 const quote = value => (/[\s"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
