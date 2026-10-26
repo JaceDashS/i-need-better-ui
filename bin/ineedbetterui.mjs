@@ -431,9 +431,18 @@ async function attach(argv) {
 
 async function progress(argv) {
   const { flags, rest } = readFlags(argv);
-  const text = readContent(flags, 'text', 'file') ?? rest.join(' ');
+  // --wait takes no value, so in `progress --wait "reading"` the text lands on it.
+  const waitText = typeof flags.wait === 'string' ? flags.wait : '';
+  const text = readContent(flags, 'text', 'file') ?? [waitText, ...rest].filter(Boolean).join(' ');
   if (!text.trim()) throw new Error('progress needs what you are doing: progress "reading the outline code".');
-  await send('/api/progress', { text }, agentIdentity(flags));
+  if (!flags.wait) return send('/api/progress', { text }, agentIdentity(flags));
+  try {
+    await send('/api/progress', { text, wait: true }, agentIdentity(flags));
+  } catch (error) {
+    // A restarted server drops the open request; say what to do instead of a stack.
+    console.log(JSON.stringify({ ok: false, waited: 'lost', error: error.message, next: 'The wait ended without an answer (the server stopped or restarted). If you are still working, send progress --wait again in the background.' }, null, 2));
+    process.exitCode = 1;
+  }
 }
 
 async function messages(argv) {
@@ -458,6 +467,7 @@ Usage:
   ${APP_NAME} register --model M         Get an agent name and token for this session
   ${APP_NAME} record <kind> ...         Record a question or a reply
   ${APP_NAME} progress "..."            Say what you are doing (not recorded)
+  ${APP_NAME} progress --wait "..."     The same, then wait in the background until progress is due
   ${APP_NAME} attach <path> [--name N]  Give the user a file: returns a download link for a reply
   ${APP_NAME} tutorial           Start a practice server in a new temporary folder
   ${APP_NAME} messages --beforeHead H [--limit N] Request an older message batch

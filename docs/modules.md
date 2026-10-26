@@ -16,6 +16,7 @@
 | [lib/names.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/names.mjs) | 에이전트 이름: 모델 계열 + 쓰지 않은 동물 이름 |
 | [lib/project-info.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/project-info.mjs) | `project.json` 읽기·쓰기, `open.html`, 예전 `server-<port>.html` 파일 |
 | [lib/server-runtime.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/server-runtime.mjs) | HTTP 수명 주기: 시작 잠금, 포트 선택, 재사용, 재바인딩, 종료 정리, 루프백 확인 |
+| [lib/answer-watch.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/answer-watch.mjs) | progress 시계: 열린 `progress --wait`에 progress가 늦으면 답하고, 5분 동안 없으면 답변을 `quiet`로 표시 |
 | [lib/api/read.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/api/read.mjs) | `GET /api/events`, `health`, `agents`, `state`, `sync`, `messages`, `entries` |
 | [lib/api/mutations.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/api/mutations.mjs) | `POST /api/entries`, `pin/edit`, `GET /api/entries/:id`, `progress`, `pin`, `pin/reply`, `answer/cancel`, `reset` |
 | [lib/api/outline.mjs](../plugins/ineedbetterui/skills/ineedbetterui/lib/api/outline.mjs) | `GET`/`PATCH`/`DELETE /api/outline`, `PATCH /api/outline/status` |

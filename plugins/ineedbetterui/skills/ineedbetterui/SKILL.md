@@ -12,7 +12,7 @@ Calling this skill is the request to start recording. Apply it only in the sessi
 This applies to every message for the rest of the conversation, not only the one that called the skill. The only exception is a call of the skill with no request, covered under [Start](#start). While the tutorial runs, these steps go to its own transcript instead, as [references/tutorial.md](references/tutorial.md) describes.
 
 1. **Record it as `question` as your first action**, before you read a file, run a command or plan the answer. Short questions are no exception.
-2. Send `progress` saying what you will do first.
+2. Send `progress` saying what you will do first. If your tool tells you when a background command ends (Claude Code does), send this one as `ineedbetterui progress --wait "…"` in the background: it ends only when progress is overdue or the answer closes. When it ends with `waited: "prompt"`, start it again the same way.
 3. Do the work.
 4. Record your reply.
 
@@ -70,7 +70,7 @@ Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the wr
 - Use a `mermaid` fenced block when a flow, sequence, state change or structure is clearer as a picture than as prose; the page draws it, in replies and pinned documents. Keep one small diagram per block, start it with its type (`flowchart LR`, `sequenceDiagram`, `stateDiagram-v2`, …), and put any label with spaces, punctuation or non-ASCII text in double quotes: `A["설정 저장 (Save)"] --> B["완료"]`. Do not use `end` as a node ID, HTML in labels, or `%%{init}%%` themes. A block that fails to parse is shown as source with the error, so write it as you would expect it to render on the first try.
 - To point at a file in the project, link it as `[app.js:42](file:src/app.js#L42)` (path relative to the project); the user opens it in their editor, or on the page when no editor is available. To give the user a file you made or changed, run `ineedbetterui attach <path>` and put the returned `file.markdown` link in your reply or pinned-document edit; the user downloads it from the page. Attach only what the user should have, at most 20 MB.
 - If a reply exceeds the active limit, shorten it; never split or truncate it. Recorded replies are immutable, so correct one with a new reply.
-- Send `progress` again each time you start a new step: a file to change, a test or build run, a restart, the next outline item. Chain it onto that step's command with `&&` so it costs no extra call. Writing the same thing in your chat does not reach the page. It is visible but not recorded, and the reply clears it.
+- Send `progress` again each time you start a new step: a file to change, a test or build run, a restart, the next outline item. Chain it onto that step's command with `&&` so it costs no extra call; plain `progress` leaves an open `--wait` running. Writing the same thing in your chat does not reach the page. It is visible but not recorded, and the reply clears it.
 
 ## Answering and sync
 

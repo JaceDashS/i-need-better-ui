@@ -18,6 +18,9 @@ const { check, finish } = createResults();
 
 // Opening a linked file must never start a real editor during the tests.
 process.env.INEEDBETTERUI_EDITOR = 'none';
+// The progress clock runs in milliseconds here, not minutes.
+process.env.INEEDBETTERUI_PROGRESS_PROMPT_MS = '600';
+process.env.INEEDBETTERUI_PROGRESS_QUIET_MS = '1200';
 const runServer = () => startServer(dir);
 let server = runServer();
 await server.ready;
@@ -55,7 +58,26 @@ try {
   check('progress starts the answer clock again', Date.parse(working.data.state.answering.since) > Date.parse(third.data.entry.time), { since: working.data.state.answering.since, question: third.data.entry.time });
   check('progress is shown, not recorded, and keeps the answer open', working.status === 200 && working.data.written === false && working.data.state.answering.progress === 'reading the outline code' && working.data.state.entryCount === 3, working.data);
   check('progress must say something, and cannot be a reply in disguise', (await call('POST', '/api/progress', { text: '' })).status === 400 && (await call('POST', '/api/progress', { text: 'x'.repeat(201) })).status === 400);
+  // progress --wait: an open request the server answers when progress is overdue.
+  const firstWait = call('POST', '/api/progress', { text: 'running a long job', wait: true });
+  await sleep(150);
+  const steady = await call('POST', '/api/progress', { text: 'still on the long job' });
+  check('a wait stays open while progress keeps coming', steady.status === 200 && steady.data.state.answering.waiting === true, steady.data.state.answering);
+  const prompted = await firstWait;
+  check('an open wait is answered once progress is overdue, asking for progress', prompted.status === 200 && prompted.data.waited === 'prompt' && /progress --wait/.test(prompted.data.next) && prompted.data.state.answering.waiting === false, prompted.data);
+  check('progress reminders happen only while progress is overdue', Date.now() - Date.parse(steady.data.state.answering.since) >= 600);
+  await sleep(800);
+  check('long enough without progress, the answer is marked quiet', (await call('GET', '/api/state')).data.answering.quiet === true);
+  const revived = await call('POST', '/api/progress', { text: 'back at it' });
+  check('the next progress clears the quiet mark', revived.data.state.answering.quiet === false, revived.data.state.answering);
+  const olderWait = call('POST', '/api/progress', { text: 'first wait', wait: true });
+  await sleep(50);
+  const newerWait = call('POST', '/api/progress', { text: 'second wait', wait: true });
+  check('a newer wait ends the older one quietly', (await olderWait).data.waited === 'replaced');
+  check('wait must be a boolean', (await call('POST', '/api/progress', { text: 'x', wait: 'yes' })).status === 400);
   const closing = await call('POST', '/api/entries', { kind: 'report', body: 'done' });
+  const closedWait = await newerWait;
+  check('recording the reply ends the open wait', closedWait.data.waited === 'closed' && closedWait.data.state.answering.open === false, closedWait.data);
   check('the reply closes the answer and clears the progress line', closing.data.state.answering.open === false && closing.data.state.answering.progress === null && closing.data.next.includes("record it as a question") && closing.data.next.includes('before any other step'), closing.data);
   check('a second reply to the same question is refused', (await call('POST', '/api/entries', { kind: 'report', body: 'more' })).status === 409);
   const resentReply = await call('POST', '/api/entries', { kind: 'report', body: 'done' });

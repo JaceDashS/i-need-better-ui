@@ -179,10 +179,18 @@ export async function handleMutationRoutes(req, res, url, context) {
       // The lock is there to free an answer nobody is working on. A progress
       // line is the agent saying it still is, so it starts the clock again: the
       // answer opens up only after ten minutes of silence, not ten minutes of work.
+      if (body.wait !== undefined && typeof body.wait !== 'boolean') throw new Error('wait must be true or false.');
       answering.since = context.nowIso();
       runtime().progress = body.text.trim();
       runtime().stateVersion += 1;
       context.notifyWatchers();
+      context.answerWatch.check();
+      if (body.wait) {
+        // Answered later, by the answer watch: when progress stops coming, when
+        // the answer closes, or when a newer wait takes over.
+        context.answerWatch.hold(answering.agent, res, result => context.jsonResponse(res, 200, { ok: true, written: false, ...result, state: context.responseState(res) }));
+        return true;
+      }
       context.jsonResponse(res, 200, { ok: true, written: false, state: context.responseState(res), next: 'Keep working; record your reply when you give it.' });
     } catch (error) {
       context.errorResponse(res, error.status || 400, error.message);

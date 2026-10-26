@@ -96,8 +96,8 @@
 - Notes: Independent writers need separate tokens; a resumed writer recovers its existing identity with `status`.
 
 ## Answering
-- Definition: The state from the moment an agent records a user's question until it records its one reply. Only that agent may reply or report progress meanwhile; other agents' questions are refused. It unlocks after ten minutes without a sign of life.
-- Code: `state.answering`, `answerLocked`, `refuseOtherAnswer`, `answerBrief`, `brief`
+- Definition: The state from the moment an agent records a user's question until it records its one reply. Only that agent may reply or report progress meanwhile; other agents' questions are refused. It unlocks after ten minutes without a sign of life. After five minutes without progress it is marked quiet and the page says so in red until the next progress.
+- Code: `state.answering`, `answerLocked`, `refuseOtherAnswer`, `answerBrief`, `brief`, `createAnswerWatch`, `answering.quiet`
 - Avoid: "turn", "turn lock", "turn number" — the transcript no longer numbers the user's messages; `turn` remains only in older records and is ignored.
 
 ## Cancel answer

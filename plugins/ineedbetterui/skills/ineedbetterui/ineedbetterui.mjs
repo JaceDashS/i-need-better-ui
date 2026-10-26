@@ -17,6 +17,7 @@ import { createLocalFileRoutes } from './lib/api/local-files.mjs';
 import { createAgentRegistry, USER_NAME } from './lib/agents.mjs';
 import { createProjectInfoStore } from './lib/project-info.mjs';
 import { createServerRuntime } from './lib/server-runtime.mjs';
+import { createAnswerWatch, PROMPT_MS, QUIET_MS } from './lib/answer-watch.mjs';
 
 export async function startProjectServer(feature = {}) {
   const MAX_REQUEST_BYTES = 2_000_000;
@@ -72,6 +73,7 @@ export async function startProjectServer(feature = {}) {
     clearProgress(event);
     runtime.fileBytes = Buffer.concat([runtime.fileBytes, bytes]);
     notifyWatchers();
+    answerWatch?.check();
     // A state switch adds no hash, so there is no own event to leave out of sync.
     return runtime.head === headBefore ? null : runtime.head;
   }
@@ -242,6 +244,17 @@ export async function startProjectServer(feature = {}) {
     return answering.open && Date.now() - Date.parse(answering.since) < ANSWER_LOCK_MS;
   }
 
+  // The test suites shorten the progress clock; nothing else sets these.
+  const clockMs = (name, fallback) => Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback;
+  const answerWatch = createAnswerWatch({
+    answering: () => runtime.current.answering,
+    locked: answerLocked,
+    notifyWatchers,
+    bumpState: () => { runtime.stateVersion += 1; },
+    promptMs: clockMs('INEEDBETTERUI_PROGRESS_PROMPT_MS', PROMPT_MS),
+    quietMs: clockMs('INEEDBETTERUI_PROGRESS_QUIET_MS', QUIET_MS)
+  });
+
   function answeringSummary() {
     const { answering } = runtime.current;
     const locked = answerLocked();
@@ -251,6 +264,8 @@ export async function startProjectServer(feature = {}) {
       agent: locked ? answering.agent : null,
       question: locked ? answering.question : null,
       progress: locked ? runtime.progress : null,
+      quiet: locked && answerWatch.quiet(),
+      waiting: locked && answerWatch.waiting(),
       cancelled: answering.cancelled ?? null
     };
   }
@@ -355,6 +370,7 @@ export async function startProjectServer(feature = {}) {
     jsonResponse,
     notifyWatchers,
     responseState,
+    answerWatch,
     pinEntry,
     isLoopbackRequest: serverRuntime.isLoopbackRequest
   };
