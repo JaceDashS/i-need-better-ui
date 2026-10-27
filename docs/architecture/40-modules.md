@@ -10,7 +10,7 @@
 | [lib/paths.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs) | 실제 프로젝트 경로, 세션 ID, 기록 폴더(CLI와 공유) |
 | [lib/transcript.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/transcript.mjs) | 이벤트 재생: 해시 체인, `current` 상태, 초기화 |
 | [lib/sync.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/sync.mjs) | `syncResult`, `messagesBeforeHead`, `nextHint`, `answerBrief`, `publicEntry` |
-| [lib/checks.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/checks.mjs) | 입력 검사: 필수 텍스트, 답변 길이 제한, 고정 문서 편집용 `applyPatch` |
+| [lib/checks.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/checks.mjs) | 입력 검사: 필수 텍스트, 답변 길이 제한, 고정 문서 편집용 `applyPatch`, 깨진 텍스트 검사 `brokenTextPath`(CLI와 공유) |
 | [lib/outline.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/outline.mjs) | 개요 검증, 병합, 상태 단계, 상위 항목 상태 계산, 개요 안내 |
 | [lib/agents.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/agents.mjs) | `project.json`의 에이전트 등록부: 등록, 식별, 목록, 만료 정리 |
 | [lib/names.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/names.mjs) | 에이전트 이름: 모델 계열 + 쓰지 않은 동물 이름 |
@@ -45,7 +45,7 @@
 
 | 파일 | 역할 |
 |---|---|
-| [bin/ineedbetterui.mjs](../../bin/ineedbetterui.mjs) | CLI: 설치·제거, 배너, 시작·종료, tutorial, status, register, record, progress, attach, messages, head 저장소 |
+| [bin/ineedbetterui.mjs](../../bin/ineedbetterui.mjs) | CLI: 설치·제거, 배너, 시작·종료, tutorial, status, register, record, progress, attach, messages, head 저장소, 인수 텍스트 검사 `argumentText` |
 | [tutorial.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/tutorial.mjs) | `ineedbetterui tutorial`: 새 임시 폴더에서 튜토리얼 서버(`tutorial: true`)를 분리 실행 |
 | [packages/broadcast/ineedbetterui.mjs](../../packages/broadcast/ineedbetterui.mjs) | `ineedbetterui-broadcast` 명령: 코어를 찾고 버전을 확인한 뒤 브로드캐스트 기능으로 시작 |
 | [packages/broadcast/lib/network.mjs](../../packages/broadcast/lib/network.mjs) | 브로드캐스트 기능: LAN 바인딩, 토큰, 설정 필드, QR |

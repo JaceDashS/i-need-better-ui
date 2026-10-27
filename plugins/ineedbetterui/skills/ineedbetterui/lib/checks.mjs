@@ -7,6 +7,21 @@ export function requiredText(value, name) {
   return value;
 }
 
+// Text re-encoded on its way in, such as a non-ASCII argument a Windows shell
+// passed through its ANSI code page, can keep a lone UTF-16 surrogate, which
+// real text never has. Returns where the first one is ('' for value itself).
+export function brokenTextPath(value, where = '') {
+  if (typeof value === 'string') return value.isWellFormed() ? null : where;
+  if (!value || typeof value !== 'object') return null;
+  for (const [key, item] of Object.entries(value)) {
+    const found = brokenTextPath(item, Array.isArray(value) ? `${where}[${key}]` : (where ? `${where}.${key}` : key));
+    if (found !== null) return found;
+  }
+  return null;
+}
+
+export const BROKEN_TEXT_HINT = 'Its encoding broke before it was sent, often a shell re-encoding non-ASCII text in an argument. Send the text through a file or standard input instead, for example --file - with a heredoc, and do not judge the encoding by how the terminal shows it.';
+
 export function enforceResponseLimit(value, maxResponseChars) {
   if (maxResponseChars === 0) return;
   const count = Array.from(value).length;

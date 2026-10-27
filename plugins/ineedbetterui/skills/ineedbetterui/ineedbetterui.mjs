@@ -7,7 +7,7 @@ import { APP_NAME, realProjectPath, recordsDirFor, sessionIdFor } from './lib/pa
 import { ingestLine, loadRuntime, QUESTION_MODES } from './lib/transcript.mjs';
 import { answerBrief, nextHint, publicEntry, SHORT_REMINDER, syncResult } from './lib/sync.mjs';
 import { activeOutlineItem, derivedOutline, mergeOutlineEdit, readOutlineInput, stepOutlineStatus } from './lib/outline.mjs';
-import { applyPatch, enforceResponseLimit, refuseFinal, requiredText, statusError } from './lib/checks.mjs';
+import { applyPatch, BROKEN_TEXT_HINT, brokenTextPath, enforceResponseLimit, refuseFinal, requiredText, statusError } from './lib/checks.mjs';
 import { handleReadRoutes } from './lib/api/read.mjs';
 import { handleSettingsRoutes } from './lib/api/settings.mjs';
 import { handleOutlineRoutes } from './lib/api/outline.mjs';
@@ -205,11 +205,15 @@ export async function startProjectServer(feature = {}) {
       });
       req.on('end', () => {
         if (!chunks.length) return resolve({});
+        let body;
         try {
-          resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+          body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
         } catch {
-          reject(new Error('The request body is not valid JSON.'));
+          return reject(new Error('The request body is not valid JSON.'));
         }
+        const broken = brokenTextPath(body);
+        if (broken !== null) return reject(new Error(`${broken || 'The body'} has a lone surrogate, so it was not saved. ${BROKEN_TEXT_HINT}`));
+        resolve(body);
       });
       req.on('error', reject);
     });

@@ -55,7 +55,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `.../lib/sync.mjs` | Agent synchronization results, next hints and public entry views |
 | `.../lib/answer-watch.mjs` | The progress clock: answers an open `progress --wait` when progress is overdue, and marks the answer `quiet` ([6.4](#64-answers-and-the-pinned-document)) |
 | `.../lib/outline.mjs` | Outline validation, editing and derived status calculation |
-| `.../lib/checks.mjs` | Reply limits and exact text-patch validation |
+| `.../lib/checks.mjs` | Reply limits, exact text-patch validation and broken-text detection (`brokenTextPath`, shared with the command) |
 | `.../lib/project-info.mjs` | Atomic project.json updates, open.html and legacy server files |
 | `.../lib/server-runtime.mjs` | Port selection, start locking, server reuse and caller-supplied transport hooks |
 | `.../lib/agents.mjs` | Persistent agent registration, identity and expiry |
@@ -163,7 +163,15 @@ ineedbetterui progress --wait "running the tests"   # in the background: ends wh
 ineedbetterui record report --file reply.md  # - reads standard input
 ```
 
-- Text comes from `--file`/`--rawFile`/`--cleanedFile` (a path, or `-` for standard input) or from `--text`/`--raw`/`--cleaned`. **A file is the safe one**: a shell mangles quotes and backslashes, and Windows adds an encoding trap.
+- Text comes from `--file`/`--rawFile`/`--cleanedFile` (a path, or `-` for standard input) or from `--text`/`--raw`/`--cleaned`. **A file is the safe one**: a shell mangles quotes and backslashes, and Windows adds an encoding trap. Text given as an argument (including `progress` text and `--heading`) is checked first: a lone UTF-16 surrogate or U+FFFD means a shell re-encoded it, so the command sends nothing, names the first code points and exits non-zero. Send it again from standard input, which reaches the command as the bytes written:
+
+  ```bash
+  ineedbetterui progress --file - <<'EOF' && npm test
+  테스트 실행 중
+  EOF
+  ```
+
+  A terminal on a legacy code page can show correct text as broken, so compare code points, not what is shown.
 - `register` takes `--model`, the model the agent runs as; it is what the agent's name is made from ([6.5](#65-who-wrote-it)).
 - `--heading` and `--clientRef` are optional. Any other option is refused and nothing is saved.
 - `progress --wait` sends `wait:true` and prints the response when it finally comes ([5.8](#58-other-writes)). Its `waited` says why it ended: `prompt` (progress is overdue: send `progress --wait` again if still working), `cancelled` (the user cancelled the answer: stop, record nothing for it), `closed`, `replaced` (a newer wait took over) or `lost` (the server stopped or restarted). It is meant for tools that tell the agent when a background command ends, such as Claude Code; elsewhere use plain `progress`.
@@ -250,7 +258,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 - Every request is refused with `403` unless the Host is `127.0.0.1`, `localhost`, `[::1]` or the broadcast LAN address (against DNS rebinding). Writes (`POST`, `PATCH`) also need `Content-Type: application/json` and, if an `Origin` is sent, the same origin as the Host (against cross-site requests).
 - Every write body accepts `knownHead` ([6.3](#63-sync)). Error messages are English and say what to fix.
 
-**Errors**: `{"ok":false,"error":"...","written":false}` with `400` (validation, bad JSON, too large, unknown target, over the character limit, an edit that cannot apply), `403` (a Host, token or cross-origin refusal), `404` (unknown path) or `409` (a question while another agent is answering, [6.4](#64-answers-and-the-pinned-document)).
+**Errors**: `{"ok":false,"error":"...","written":false}` with `400` (validation, bad JSON, a string anywhere in the body with a lone UTF-16 surrogate, too large, unknown target, over the character limit, an edit that cannot apply), `403` (a Host, token or cross-origin refusal), `404` (unknown path) or `409` (a question while another agent is answering, [6.4](#64-answers-and-the-pinned-document)).
 
 **Successful writes** return `ok`, `written` (whether a line or switch was stored), `state`, `outlineVersion` (only while there is an outline), `sync` ([5.3](#53-the-sync-object)), `next` (a one-line hint for the agent) and, for entry APIs, `entry`. Recording a question also returns `brief` ([5.7](#57-post-apientries)). For agents `state` is `GET /api/state` without `outline` and the broadcast QR code, since it comes back with every write; requests from the page (`X-Ineedbetterui-Agent: user`) get the full state. Authenticated API error responses carry the same `state` and `outlineVersion`. Every JSON response that is not for the page, reads included, also carries `reminder`, one line with the core recording rule; the page's responses never do. Transport refusals (Host, Origin, content type or LAN token) return only `ok`, `error` and `written`, without transcript state, shared URLs or `reminder`.
 

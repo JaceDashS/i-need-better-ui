@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { recordsDirFor, sessionIdFor } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/paths.mjs';
+import { BROKEN_TEXT_HINT } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/checks.mjs';
 
 import { installSkillTargets, uninstallSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
 
@@ -218,9 +219,19 @@ function readStdin() {
   }
 }
 
+// Text given as an argument is checked before it is sent: a shell that
+// re-encoded it leaves a lone surrogate (Windows) or U+FFFD (elsewhere).
+// A file or standard input reaches the command as the bytes written.
+function argumentText(value, name) {
+  if (typeof value === 'string' && (!value.isWellFormed() || value.includes('�'))) {
+    throw new Error(`${name} arrived broken (${[...value].slice(0, 3).map(char => `U+${char.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}`).join(' ')} ...), so nothing was sent. ${BROKEN_TEXT_HINT}`);
+  }
+  return value;
+}
+
 // A flag is either text (--text "...") or a file (--file reply.md, - for stdin).
 function readContent(flags, textName, fileName) {
-  if (typeof flags[textName] === 'string') return flags[textName];
+  if (typeof flags[textName] === 'string') return argumentText(flags[textName], `--${textName}`);
   const source = flags[fileName];
   if (source === undefined) return undefined;
   if (source === true) throw new Error(`--${fileName} needs a path, or - for standard input.`);
@@ -397,7 +408,7 @@ async function record(argv) {
   const unknown = Object.keys(flags).filter(name => !known.has(name));
   if (unknown.length) throw new Error(`record does not take ${unknown.map(name => `--${name}`).join(', ')}. It takes --raw/--rawFile and --cleaned/--cleanedFile for a question, --text/--file for a reply, and --heading, --clientRef, --token and --agent.`);
   const payload = { kind };
-  if (typeof flags.heading === 'string') payload.heading = flags.heading;
+  if (typeof flags.heading === 'string') payload.heading = argumentText(flags.heading, '--heading');
   if (typeof flags.clientRef === 'string') payload.clientRef = flags.clientRef;
   if (kind === 'question') {
     const raw = readContent(flags, 'raw', 'rawFile');
@@ -408,7 +419,7 @@ async function record(argv) {
     payload.rawBody = raw;
     payload.cleanedBody = cleaned;
   } else {
-    const body = readContent(flags, 'text', 'file') ?? (rest.length > 1 ? rest.slice(1).join(' ') : undefined);
+    const body = readContent(flags, 'text', 'file') ?? (rest.length > 1 ? argumentText(rest.slice(1).join(' '), 'The reply') : undefined);
     if (body === undefined) throw new Error('A reply needs --file <path> (- for standard input) or --text "...".');
     payload.body = body;
   }
@@ -433,7 +444,7 @@ async function progress(argv) {
   const { flags, rest } = readFlags(argv);
   // --wait takes no value, so in `progress --wait "reading"` the text lands on it.
   const waitText = typeof flags.wait === 'string' ? flags.wait : '';
-  const text = readContent(flags, 'text', 'file') ?? [waitText, ...rest].filter(Boolean).join(' ');
+  const text = readContent(flags, 'text', 'file') ?? argumentText([waitText, ...rest].filter(Boolean).join(' '), 'The progress text');
   if (!text.trim()) throw new Error('progress needs what you are doing: progress "reading the outline code".');
   if (!flags.wait) return send('/api/progress', { text }, agentIdentity(flags));
   try {

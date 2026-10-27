@@ -74,6 +74,11 @@ try {
   await sleep(50);
   const newerWait = call('POST', '/api/progress', { text: 'second wait', wait: true });
   check('a newer wait ends the older one quietly', (await olderWait).data.waited === 'replaced');
+  // What a Windows shell left of "한글" passed as an argument: a lone surrogate first.
+  const broken = await call('POST', '/api/progress', { text: '\udced占 reading' });
+  check('text with a lone surrogate is refused with how to resend it, and not shown', broken.status === 400 && /^text has a lone surrogate/.test(broken.data.error) && /--file -/.test(broken.data.error) && broken.data.state?.answering?.progress !== '\udced占 reading', broken.data);
+  const brokenEntry = await call('POST', '/api/entries', { kind: 'report', body: 'ok', heading: 'x\udced' });
+  check('a lone surrogate anywhere in the body is refused, with where it is', brokenEntry.status === 400 && /^heading has a lone surrogate/.test(brokenEntry.data.error), brokenEntry.data);
   check('wait must be a boolean', (await call('POST', '/api/progress', { text: 'x', wait: 'yes' })).status === 400);
   const closing = await call('POST', '/api/entries', { kind: 'report', body: 'done' });
   const closedWait = await newerWait;

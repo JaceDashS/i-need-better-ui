@@ -188,3 +188,8 @@
 - Definition: The publishable local core files packaged inside the broadcast npm archive for standalone use.
 - Code: `scripts/prepare-broadcast.mjs`, `packages/broadcast/core/`
 - Notes: Does not register the local skill or enable LAN sharing at install time.
+
+## Broken text
+- Definition: Text whose encoding broke before it reached the command or the server, such as a non-ASCII argument a Windows shell re-encoded. It is refused, never shown or recorded.
+- Code: `brokenTextPath`, `BROKEN_TEXT_HINT`, `argumentText`
+- Notes: Judged by code points (a lone UTF-16 surrogate; U+FFFD as well for command arguments), never by how a terminal displays it. Mojibake that is still valid text cannot be detected.

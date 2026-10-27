@@ -127,6 +127,12 @@ try {
   const replyText = '한 줄\n\n```js\nconst re = /a\\b//;\n```\n';
   fs.writeFileSync(replyFile, replyText, 'utf8');
   check('progress is sent for the open answer and not recorded', JSON.parse(run(bin, ['progress', '읽는 중입니다'], withToken).out).written === false);
+  // A shell that re-encoded an argument leaves U+FFFD (or a lone surrogate on
+  // Windows); the command says so instead of showing the user a broken line.
+  const brokenProgress = run(bin, ['progress', '�� 중입니다'], withToken);
+  check('progress with a broken argument sends nothing and says to use --file -', brokenProgress.code !== 0 && /arrived broken \(U\+FFFD U\+FFFD/.test(brokenProgress.out) && /--file -/.test(brokenProgress.out), brokenProgress.out);
+  const pipedProgress = run(bin, ['progress', '--file', '-'], { ...withToken, input: '테스트 실행 중' });
+  check('progress from standard input keeps non-ASCII exactly', JSON.parse(pipedProgress.out).state?.answering?.progress === '테스트 실행 중', pipedProgress.out);
   const replied = JSON.parse(run(bin, ['record', 'report', '--file', replyFile], withToken).out);
   check('record report takes the body from a file, unchanged', replied.entry?.body === replyText, replied.entry);
   const attachedOut = run(bin, ['attach', replyFile, '--name', '결과.md'], withToken);
