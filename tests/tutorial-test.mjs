@@ -35,8 +35,12 @@ try {
   const infoPath = path.join(root, 'node_modules/.ineedbetterui/project.json');
   if (fs.existsSync(infoPath)) {
     const info = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
-    if (info.server?.port) {
-      const health = await (await fetch(`http://127.0.0.1:${info.server.port}/api/health`)).json();
+    // project.json keeps the port of a server that has since stopped, so the
+    // check runs only while this folder's own server is up.
+    const health = info.server?.port
+      ? await fetch(`http://127.0.0.1:${info.server.port}/api/health`).then(response => response.json(), () => null)
+      : null;
+    if (health) {
       assert.equal(health.sessionId, info.sessionId);
       assert.ok(sessions.every(session => session.url !== `http://127.0.0.1:${info.server.port}/`));
     }
