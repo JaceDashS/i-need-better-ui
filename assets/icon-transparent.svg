@@ -1,0 +1,21 @@
+<svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- Clean Card Base (Transparent background, respects theme card fill and line) -->
+  <rect x="4.5" y="5.5" width="15" height="15.5" rx="3" fill="var(--card, #ffffff)" stroke="currentColor" stroke-width="1.6" stroke-opacity="0.8"/>
+  
+  <!-- Content Lines -->
+  <line x1="8" y1="12" x2="16" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.6"/>
+  <line x1="8" y1="15.5" x2="13.5" y2="15.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-opacity="0.4"/>
+  
+  <!-- Bold Red Pushpin -->
+  <g id="pin">
+    <!-- Needle -->
+    <path d="M12 5V8.5" stroke="#64748b" stroke-width="1.4" stroke-linecap="round"/>
+    <ellipse cx="12" cy="5.8" rx="1.5" ry="0.8" fill="#000000" fill-opacity="0.25"/>
+    <!-- Pin Body -->
+    <path d="M9.8 2.6C9.8 4 11 4.8 11 5.8H13C13 4.8 14.2 4 14.2 2.6Z" fill="#E11D48"/>
+    <!-- Pin Cap -->
+    <ellipse cx="12" cy="2.6" rx="2.6" ry="1.2" fill="#F43F5E"/>
+    <!-- Highlight -->
+    <circle cx="11.5" cy="2.4" r="0.6" fill="#FDA4AF"/>
+  </g>
+</svg>

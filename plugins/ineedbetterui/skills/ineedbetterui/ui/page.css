@@ -38,6 +38,8 @@ button:disabled{cursor:not-allowed;opacity:.55}
    travelling over them. */
 .sidebar-heading{display:flex;align-items:center;min-width:200px;height:36px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--t-fade) ease,visibility 0s linear var(--t)}
 .sidebar.open .sidebar-heading{opacity:1;visibility:visible;pointer-events:auto;transition-delay:var(--t-lead),0s}
+.sidebar-heading .app-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:22px;height:22px;margin-right:8px}
+.sidebar-heading .app-icon svg,.sidebar-heading .app-icon img{width:100%;height:100%;object-fit:contain;display:block}.sidebar-heading .app-icon .icon-dark{display:none}[data-theme="dark"] .sidebar-heading .app-icon .icon-dark{display:block}[data-theme="dark"] .sidebar-heading .app-icon .icon-light{display:none}
 .sidebar-top h1{font-size:18px;line-height:1.2;margin:0;white-space:nowrap}
 .sidebar-toggle{display:grid;place-items:center;width:36px;height:36px;padding:0;margin:0;box-shadow:0 2px 8px var(--shadow-2)}
 .sidebar .sidebar-toggle{position:absolute;top:12px;left:10px;z-index:2;transition:transform var(--t) cubic-bezier(.2,.8,.2,1)}
