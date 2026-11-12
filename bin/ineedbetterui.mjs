@@ -25,7 +25,8 @@ function skillTargets() {
   const home = os.homedir();
   return [
     { tool: 'Codex', dir: path.join(home, '.agents', 'skills', APP_NAME), usage: `$${APP_NAME}`, source: skillSource },
-    { tool: 'Claude Code', dir: path.join(home, '.claude', 'skills', APP_NAME), usage: `/${APP_NAME}`, source: skillSource }
+    { tool: 'Claude Code', dir: path.join(home, '.claude', 'skills', APP_NAME), usage: `/${APP_NAME}`, source: skillSource },
+    { tool: 'Antigravity', dir: path.join(home, '.gemini', 'config', 'skills', APP_NAME), usage: `/${APP_NAME}`, source: skillSource }
   ];
 }
 
@@ -105,7 +106,7 @@ function banner(useDevice = false) {
   const words = [
     `${APP_NAME} ${packageJson.version} is installed.`,
     `Manual  ->  ${packageJson.homepage}`,
-    `Skill   ->  Codex "$${APP_NAME}", Claude Code "/${APP_NAME}"`,
+    `Skill   ->  Codex "$${APP_NAME}", Claude Code "/${APP_NAME}", Antigravity "/${APP_NAME}"`,
     `Tutorial -> Start the skill, then ask your AI: "Start the tutorial"`
   ];
   // Colour only where the banner lands on a terminal.
@@ -482,12 +483,12 @@ Usage:
   ${APP_NAME} attach <path> [--name N]  Give the user a file: returns a download link for a reply
   ${APP_NAME} tutorial           Start a practice server in a new temporary folder
   ${APP_NAME} messages --beforeHead H [--limit N] Request an older message batch
-  ${APP_NAME} install            Register the skill for Codex and Claude Code
+  ${APP_NAME} install            Register the skill for Codex, Claude Code, and Antigravity
   ${APP_NAME} uninstall          Remove the skill (transcripts stay in each project)
   ${APP_NAME} --version | --help
 
 Transcripts are kept in <project>/node_modules/.${APP_NAME}/.
-Use the skill in an agent session: Codex "$${APP_NAME}", Claude Code "/${APP_NAME}".`);
+Use the skill in an agent session: Codex "$${APP_NAME}", Claude Code "/${APP_NAME}", Antigravity "/${APP_NAME}".`);
 }
 
 const [command] = process.argv.slice(2);

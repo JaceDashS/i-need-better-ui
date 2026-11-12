@@ -3,7 +3,7 @@
 [Documentation Index](../00-index.md)
 
 ```text
- 에이전트 (Codex / Claude Code)            브라우저 페이지 (사용자)
+ 에이전트 (Codex / Claude Code / Antigravity)    브라우저 페이지 (사용자)
         |  셸                                  |  fetch + EventSource
         v                                      v
  bin/ineedbetterui.mjs  --HTTP-->  skill/ineedbetterui.mjs  (프로젝트마다 서버 하나)

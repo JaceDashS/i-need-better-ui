@@ -44,7 +44,9 @@ export function installSkillTargets(targets, { owner, version, coreRoot }) {
 }
 
 function expectedSkillDir(tool, name) {
-  return path.join(os.homedir(), tool === 'Codex' ? '.agents' : '.claude', 'skills', name);
+  if (tool === 'Codex') return path.join(os.homedir(), '.agents', 'skills', name);
+  if (tool === 'Antigravity' || tool === 'Gemini Antigravity') return path.join(os.homedir(), '.gemini', 'config', 'skills', name);
+  return path.join(os.homedir(), '.claude', 'skills', name);
 }
 
 export function uninstallSkillTargets(targets, owner) {

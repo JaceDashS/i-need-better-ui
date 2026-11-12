@@ -60,7 +60,8 @@ async function manageSkills(remove = false) {
   const source = path.join(here, 'skills', COMMAND);
   const targets = [
     { tool: 'Codex', dir: path.join(os.homedir(), '.agents/skills', COMMAND), source, usage: `$${COMMAND}` },
-    { tool: 'Claude Code', dir: path.join(os.homedir(), '.claude/skills', COMMAND), source, usage: `/${COMMAND}` }
+    { tool: 'Claude Code', dir: path.join(os.homedir(), '.claude/skills', COMMAND), source, usage: `/${COMMAND}` },
+    { tool: 'Antigravity', dir: path.join(os.homedir(), '.gemini/config/skills', COMMAND), source, usage: `/${COMMAND}` }
   ];
   if (remove) uninstallSkillTargets(targets, COMMAND);
   else installSkillTargets(targets, { owner: COMMAND, version: manifest.version, coreRoot: core.root });

@@ -12,11 +12,11 @@ npm i -g @jace-s/ineedbetterui-broadcast
 
 Usually you do not install it yourself: with the **I Need Better UI** skill running, ask your AI to turn on broadcast and it installs this package if needed. It is kept out of the default install because some security software flags its network code.
 
-Global installation registers **I Need Better UI Broadcast** for Codex and Claude Code. Installation does not start a server or enable sharing. If install scripts are disabled, run `ineedbetterui-broadcast install`.
+Global installation registers **I Need Better UI Broadcast** for Codex, Claude Code, and Antigravity. Installation does not start a server or enable sharing. If install scripts are disabled, run `ineedbetterui-broadcast install`.
 
 ## Use
 
-Ask your AI to turn on broadcast, or invoke `$ineedbetterui-broadcast` (Codex) or `/ineedbetterui-broadcast` (Claude Code). It starts from the project folder and automatically replaces a local server with a broadcast server on the same port, preserving records and registrations.
+Ask your AI to turn on broadcast, or invoke `$ineedbetterui-broadcast` (Codex) or `/ineedbetterui-broadcast` (Claude Code / Antigravity). It starts from the project folder and automatically replaces a local server with a broadcast server on the same port, preserving records and registrations.
 
 Direct CLI startup is `ineedbetterui-broadcast --broadcast`; no separate stop is needed. Without `--broadcast` the command starts with sharing off. Enable it in Settings when ready. The page provides a token address and QR code for the other device.
 

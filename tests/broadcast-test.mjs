@@ -85,11 +85,15 @@ try {
 
   const coreTgz = npm(['pack', '--pack-destination', tmp, '--silent'], { cwd: repo }).trim().split(/\r?\n/).at(-1);
   const broadcastTgz = npm(['pack', '--pack-destination', tmp, '--silent'], { cwd: broadcastSource }).trim().split(/\r?\n/).at(-1);
-  const namesIn = (folder, tool) => fs.existsSync(path.join(folder, tool, 'skills')) ? fs.readdirSync(path.join(folder, tool, 'skills')).filter(name => !name.startsWith('.')).sort() : [];
+  const namesIn = (folder, ...toolParts) => fs.existsSync(path.join(folder, ...toolParts, 'skills')) ? fs.readdirSync(path.join(folder, ...toolParts, 'skills')).filter(name => !name.startsWith('.')).sort() : [];
   const expectedLocal = ['ineedbetterui'];
   const expectedBroadcast = ['ineedbetterui-broadcast'];
   const expectedBoth = ['ineedbetterui', 'ineedbetterui-broadcast'];
-  const skillSet = (folder, expected) => ['.agents', '.claude'].every(tool => JSON.stringify(namesIn(folder, tool)) === JSON.stringify(expected));
+  const skillSet = (folder, expected) => [
+    ['.agents'],
+    ['.claude'],
+    ['.gemini', 'config']
+  ].every(tool => JSON.stringify(namesIn(folder, ...tool)) === JSON.stringify(expected));
   const standalone = path.join(tmp, 'standalone');
   const standaloneHome = path.join(tmp, 'standalone-home');
   fs.mkdirSync(standaloneHome);
@@ -99,7 +103,7 @@ try {
   const standaloneCli = path.join(standaloneModules, '@jace-s/ineedbetterui/bin/ineedbetterui.mjs');
   const runStandalone = (script, args, cwd = project) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', env: standaloneEnv, cwd });
   npm(['install', '-g', '--prefix', standalone, path.join(tmp, broadcastTgz), '--no-audit', '--no-fund'], { env: standaloneEnv });
-  check('broadcast-only global installation registers exactly the broadcast skill for both tools', skillSet(standaloneHome, expectedBroadcast) && !fs.existsSync(path.join(standaloneModules, '@jace-s/ineedbetterui')), namesIn(standaloneHome, '.agents'));
+  check('broadcast-only global installation registers exactly the broadcast skill for all tools', skillSet(standaloneHome, expectedBroadcast) && !fs.existsSync(path.join(standaloneModules, '@jace-s/ineedbetterui')), namesIn(standaloneHome, '.agents'));
   const tutorialRun = runStandalone(standaloneExtension, ['tutorial']);
   let tutorialSession;
   try { tutorialSession = JSON.parse(tutorialRun.stdout); } catch {}

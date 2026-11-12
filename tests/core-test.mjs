@@ -314,7 +314,9 @@ try {
   const asAgent = async (token, method, url, body) => call(method, url, body, { 'X-Ineedbetterui-Agent': token });
   const one = (await register('claude-opus-5')).data;
   const two = (await register('claude-opus-5')).data;
+  const geminiAgent = (await register('gemini-3.8-flash')).data;
   check('registering gives a name from the model and an animal', /^claude-[a-z]+$/.test(one.agent), one);
+  check('registering gemini model gives gemini family and animal', /^gemini-[a-z]+$/.test(geminiAgent.agent), geminiAgent);
   check('a second agent of the same model gets a different name and token', two.agent !== one.agent && two.token !== one.token, two);
   check('a write with no identity is refused with 401', (await fetch(base + '/api/entries', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ kind: 'question', rawBody: 'x', cleanedBody: 'x' }) })).status === 401);
   check('an unknown token is refused', (await asAgent('nope', 'POST', '/api/entries', { kind: 'question', rawBody: 'x', cleanedBody: 'x' })).status === 401);

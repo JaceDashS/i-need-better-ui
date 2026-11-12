@@ -142,7 +142,7 @@ Running again in the same folder reuses that project's server in the same mode. 
 | `ineedbetterui messages --beforeHead H [--limit N]` | Request one older message batch |
 | `ineedbetterui tutorial` | Create a fresh folder under the OS temporary directory, start an independent tutorial server there on its own port, and print `{ok, purpose, folder, url, pid}` |
 | `ineedbetterui stop` | Stop this folder's server (found through `project.json` and checked through the health session ID), then clear its `server` entry and `open.html` |
-| `ineedbetterui install` | Copy the skill folder (without `*.private.*`) to `~/.agents/skills/ineedbetterui/` (Codex) and `~/.claude/skills/ineedbetterui/` (Claude Code) with a `.ineedbetterui-install.json` marker. A folder without the marker is left alone. Ends with a banner that links the manual |
+| `ineedbetterui install` | Copy the skill folder (without `*.private.*`) to `~/.agents/skills/ineedbetterui/` (Codex), `~/.claude/skills/ineedbetterui/` (Claude Code), and `~/.gemini/config/skills/ineedbetterui/` (Antigravity) with a `.ineedbetterui-install.json` marker. A folder without the marker is left alone. Ends with a banner that links the manual |
 | `ineedbetterui uninstall` | Remove this package's marked skill registrations. Records stay in each project. Run it before `npm uninstall -g @jace-s/ineedbetterui`, since npm runs no uninstall scripts |
 | `ineedbetterui --version`, `--help` | Version, help |
 
@@ -456,7 +456,7 @@ At most `messageBatchSize` (or `limit`) message entries are included, plus later
 ### 6.5 Who wrote it
 
 - **Every write says who it is from**, in the `X-Ineedbetterui-Agent` header: the literal `user` from the page, or the token an agent was given. A write without it, or with a token the server does not know, is refused with `401`. Reads need nothing.
-- An agent registers once, with `POST /api/agents` and the model it runs as, and is given a name and a token. The name is the model's family and an animal that nobody in this project holds: `claude-otter`, `codex-lynx`. Once the animals run out the same ones come back numbered (`claude-otter-2`).
+- An agent registers once, with `POST /api/agents` and the model it runs as, and is given a name and a token. The name is the model's family and an animal that nobody in this project holds: `claude-otter`, `codex-lynx`, `gemini-otter`. Once the animals run out the same ones come back numbered (`claude-otter-2`).
 - The token is what the agent sends; it never needs to remember the name, which comes back on every write in the entry it wrote. An agent that registers again is a new agent with a new name, including after a restart: names are never re-used while their agent is known.
 - Registrations live in `project.json`, not the transcript: they say who is connected, not what was said, and keeping them there lets a name outlive a restart. Each write stamps `lastSeenAt`. Once a day (on the day's first request, so a server that was off at midnight still does it) agents unheard from for 7 days are forgotten and their animals freed.
 - The names are not secrets and are not meant to be: everything happens over loopback, where the access token already stands between the transcript and anything outside ([8](#8-broadcast)).
@@ -592,6 +592,8 @@ Send-Entry @{ kind = 'question'; rawBody = 'original question'; cleanedBody = 'c
 `Invoke-RestMethod` throws on `4xx`; the error body is in the exception's `ErrorDetails.Message`.
 
 **Codex**: the same skill folder works in OpenAI Codex (`$ineedbetterui`; skills in `.agents/skills/` or `~/.agents/skills/`). The records folder is inside the working directory, so the `workspace-write` sandbox can write it; if writes are blocked, the user starts the server from a normal terminal. Checked on 2026-09-14 with Codex CLI 0.154.0 on Windows; a real Codex session since the records moved into `node_modules` has not been checked.
+
+**Antigravity**: the skill works in Google Antigravity (`/ineedbetterui`; global skills in `~/.gemini/config/skills/` or workspace skills in `.agents/skills/`). The model family resolves automatically (e.g. `gemini` for Gemini models), and records reside within `node_modules/.ineedbetterui/`.
 
 ## 10. Tests
 

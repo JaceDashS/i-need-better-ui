@@ -1,8 +1,12 @@
-# I Need Better UI
+<p align="center">
+  <img src="assets/icon.png" width="96" height="96" alt="I Need Better UI App Icon">
+</p>
+
+# <picture><source media="(prefers-color-scheme: dark)" srcset="assets/icon-transparent-dark.png"><source media="(prefers-color-scheme: light)" srcset="assets/icon-transparent-light.png"><img src="assets/icon-transparent-light.png" width="32" height="32" alt="I Need Better UI" align="absmiddle"></picture> I Need Better UI
 
 Read your conversations with AI coding agents in a better UI.
 
-I Need Better UI (`ineedbetterui`) is a skill for **Codex** and **Claude Code**. While you work, the agent records your questions and its answers into a local transcript, and a local web page shows them with an outline, a pinned answer you can keep refining, and syntax-highlighted code.
+I Need Better UI (`ineedbetterui`) is a skill for **Codex**, **Claude Code**, and **Antigravity**. While you work, the agent records your questions and its answers into a local transcript, and a local web page shows them with an outline, a pinned answer you can keep refining, and syntax-highlighted code.
 
 ![The conversation, with a pinned answer at the top and the collapsed sidebar on the left](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/overview.png)
 
@@ -27,7 +31,7 @@ I Need Better UI (`ineedbetterui`) is a skill for **Codex** and **Claude Code**.
 ## Requirements
 
 - Node.js 22 or later (tested on Node.js 24 and 22 on Windows 11)
-- Codex (CLI or desktop app) and/or Claude Code
+- Codex (CLI or desktop app), Claude Code, and/or Antigravity
 
 ## Install
 
@@ -37,12 +41,13 @@ npm install -g @jace-s/ineedbetterui
 
 The package is published under the `@jace-s` scope; the command it installs is still `ineedbetterui`. If you installed the earlier unscoped `ineedbetterui` package, remove it first with `npm uninstall -g ineedbetterui`, because both provide the same command.
 
-A global install registers the skill for both agents and prints a banner with the link to this manual:
+A global install registers the skill for these agents and prints a banner with the link to this manual:
 
 | Agent | Skill folder |
 |---|---|
 | Codex | `~/.agents/skills/ineedbetterui/` |
 | Claude Code | `~/.claude/skills/ineedbetterui/` |
+| Antigravity | `~/.gemini/config/skills/ineedbetterui/` |
 
 If your package manager skips install scripts (for example `--ignore-scripts`, pnpm or Bun), run this once:
 
@@ -61,6 +66,7 @@ After [starting the skill](#start-recording), ask your AI to start the tutorial,
    - Codex CLI: `$ineedbetterui`
    - Codex desktop app: type `@`, choose **ineedbetterui** and send
    - Claude Code: `/ineedbetterui`
+   - Antigravity: `/ineedbetterui`
 3. The agent starts the server (or reuses the one already running) and gives you a URL such as `http://127.0.0.1:52341/`, in your language. Open it in your browser. Called alone, the skill also tells you that recording starts with your next message, and how to ask for the tutorial, broadcast and stopping the server.
 4. Keep talking as usual. Questions and answers appear on the page as soon as the agent records them.
 

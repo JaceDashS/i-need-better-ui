@@ -38,6 +38,7 @@ function run(command, args, options = {}) {
 const projectRecords = path.join(dirs.project, 'node_modules', '.ineedbetterui');
 const codexSkill = home => path.join(home, '.agents', 'skills', 'ineedbetterui');
 const claudeSkill = home => path.join(home, '.claude', 'skills', 'ineedbetterui');
+const antigravitySkill = home => path.join(home, '.gemini', 'config', 'skills', 'ineedbetterui');
 const bin = isWindows ? path.join(dirs.prefix, 'ineedbetterui.cmd') : path.join(dirs.prefix, 'bin', 'ineedbetterui');
 let server = null;
 
@@ -67,6 +68,7 @@ try {
   check('global install succeeds and creates the command', install.code === 0 && fs.existsSync(bin), install.out);
   check('postinstall registers the skill for Codex', fs.existsSync(path.join(codexSkill(dirs.home), 'SKILL.md')) && fs.existsSync(path.join(codexSkill(dirs.home), 'ineedbetterui.mjs')) && fs.existsSync(path.join(codexSkill(dirs.home), '.ineedbetterui-install.json')), install.out);
   check('postinstall registers the skill for Claude Code', fs.existsSync(path.join(claudeSkill(dirs.home), 'SKILL.md')) && fs.existsSync(path.join(claudeSkill(dirs.home), 'references', 'reference.md')), install.out);
+  check('postinstall registers the skill for Antigravity', fs.existsSync(path.join(antigravitySkill(dirs.home), 'SKILL.md')) && fs.existsSync(path.join(antigravitySkill(dirs.home), 'references', 'reference.md')) && fs.existsSync(path.join(antigravitySkill(dirs.home), '.ineedbetterui-install.json')), install.out);
   check('global install ships the tutorial inside the product skill', fs.existsSync(path.join(codexSkill(dirs.home), 'tutorial.mjs')) && fs.existsSync(path.join(claudeSkill(dirs.home), 'references', 'tutorial.md')), install.out);
   check('global install copies UI metadata and excludes the development skill', ['.agents', '.claude'].every(tool => fs.existsSync(path.join(dirs.home, tool, 'skills', 'ineedbetterui', 'agents', 'openai.yaml')) && !fs.existsSync(path.join(dirs.home, tool, 'skills', 'ineedbetterui-dev'))), install.out);
   check('postinstall does not touch the Codex config', !fs.existsSync(path.join(dirs.codex, 'config.toml')));
@@ -193,11 +195,11 @@ try {
   // ---------- a project-local install does not register skills ----------
   run('npm', ['init', '-y'], { cwd: dirs.project2 });
   const local = run('npm', ['install', tgz, '--no-audit', '--no-fund'], { cwd: dirs.project2, env: { ...baseEnv, USERPROFILE: dirs.home3, HOME: dirs.home3 } });
-  check('project-local install does not register skills', local.code === 0 && !fs.existsSync(claudeSkill(dirs.home3)) && !fs.existsSync(codexSkill(dirs.home3)), local.out);
+  check('project-local install does not register skills', local.code === 0 && !fs.existsSync(claudeSkill(dirs.home3)) && !fs.existsSync(codexSkill(dirs.home3)) && !fs.existsSync(antigravitySkill(dirs.home3)), local.out);
 
   // ---------- uninstall ----------
   const remove = run(bin, ['uninstall']);
-  check('uninstall removes both skill folders', !fs.existsSync(codexSkill(dirs.home)) && !fs.existsSync(claudeSkill(dirs.home)), remove.out);
+  check('uninstall removes all skill folders', !fs.existsSync(codexSkill(dirs.home)) && !fs.existsSync(claudeSkill(dirs.home)) && !fs.existsSync(antigravitySkill(dirs.home)), remove.out);
   check('uninstall keeps the project records', fs.existsSync(path.join(projectRecords, 'project.json')), remove.out);
   const npmRemove = run('npm', ['uninstall', '-g', '--prefix', dirs.prefix, '@jace-s/ineedbetterui']);
   check('npm uninstall -g removes the command', npmRemove.code === 0 && !fs.existsSync(bin), npmRemove.out);
