@@ -6,6 +6,8 @@
 
 Read your conversations with AI coding agents in a better UI.
 
+[Product overview and setup example](https://jace-s.com/en/apps/i-need-better-ui/)
+
 I Need Better UI (`ineedbetterui`) is a skill for **Codex**, **Claude Code**, and **Antigravity**. While you work, the agent records your questions and its answers into a local transcript, and a local web page shows them with an outline, a pinned answer you can keep refining, and syntax-highlighted code.
 
 ![The conversation, with a pinned answer at the top and the collapsed sidebar on the left](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/overview.png)
