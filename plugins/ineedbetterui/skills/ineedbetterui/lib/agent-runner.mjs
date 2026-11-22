@@ -171,7 +171,11 @@ function defaultWhich(binary) {
   return res.status === 0;
 }
 
+const DEFAULT_TURN_TIMEOUT_MS = 15 * 60 * 1000;
+
 export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spawn, whichImpl = defaultWhich } = {}) {
+  const activeChildren = new Map();
+
   function detectTools() {
     const result = {};
     for (const tool of SUPPORTED_TOOLS) {
@@ -185,7 +189,17 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
     return result;
   }
 
-  function runTurn({ tool, prompt, nativeSessionId, model, timeoutMs = 120_000 } = {}) {
+  function cancelActive(agentKey) {
+    if (typeof agentKey !== 'string' || !agentKey) return false;
+    const active = activeChildren.get(agentKey);
+    if (!active) return false;
+    activeChildren.delete(agentKey);
+    try { active.kill?.(); } catch {}
+    try { active.onCancel?.(); } catch {}
+    return true;
+  }
+
+  function runTurn({ tool, prompt, nativeSessionId, model, timeoutMs = DEFAULT_TURN_TIMEOUT_MS, agentKey = null } = {}) {
     return new Promise(resolve => {
       let command;
       try {
@@ -198,6 +212,7 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
       const [rawBin, ...rawArgs] = command;
       const bin = spawnImpl === spawn && process.platform === 'win32' ? resolveWindowsBinary(rawBin) : rawBin;
       const isWinCmd = spawnImpl === spawn && process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
+      const childEnv = { ...process.env, INEEDBETTERUI_MANAGED: '1' };
       let settled = false;
       let stdout = '';
       let stderr = '';
@@ -208,6 +223,9 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
         if (settled) return;
         settled = true;
         if (timer) clearTimeout(timer);
+        if (agentKey && activeChildren.get(agentKey)?.child === child) {
+          activeChildren.delete(agentKey);
+        }
         resolve(payload);
       };
 
@@ -227,6 +245,7 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
           const cmdLine = [quoteCmdArg(bin), ...cmdArgs.map(quoteCmdArg)].join(' ');
           child = spawnImpl(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], {
             cwd: projectPath,
+            env: childEnv,
             windowsHide: true,
             stdio: [stdinText !== null ? 'pipe' : 'ignore', 'pipe', 'pipe']
           });
@@ -236,6 +255,7 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
         } else {
           child = spawnImpl(bin, rawArgs, {
             cwd: projectPath,
+            env: childEnv,
             windowsHide: true,
             stdio: ['ignore', 'pipe', 'pipe']
           });
@@ -248,6 +268,20 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
           error: error.message || `Failed to start ${bin}.`
         });
         return;
+      }
+
+      if (agentKey && child) {
+        activeChildren.set(agentKey, {
+          child,
+          kill: () => { try { child.kill(); } catch {} },
+          onCancel: () => finish({
+            ok: false,
+            cancelled: true,
+            text: '',
+            sessionId: nativeSessionId || null,
+            error: `${bin} was cancelled.`
+          })
+        });
       }
 
       if (timeoutMs > 0) {
@@ -296,10 +330,86 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
     });
   }
 
+  function queueCodex({ nativeSessionId, text, timeoutMs = 15_000 } = {}) {
+    return new Promise(resolve => {
+      const sessionId = typeof nativeSessionId === 'string' && nativeSessionId.trim() ? nativeSessionId.trim() : '';
+      const messageText = String(text ?? '').trim();
+      if (!sessionId || !messageText) {
+        resolve({ ok: false, error: 'nativeSessionId and text are required to queue a Codex turn.' });
+        return;
+      }
+
+      const rawBin = 'codex';
+      const rawArgs = ['queue', '--thread', sessionId, '--message', messageText, '--resume'];
+      const bin = spawnImpl === spawn && process.platform === 'win32' ? resolveWindowsBinary(rawBin) : rawBin;
+      const isWinCmd = spawnImpl === spawn && process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
+      const childEnv = { ...process.env, INEEDBETTERUI_MANAGED: '1' };
+      let settled = false;
+      let stdout = '';
+      let stderr = '';
+      let timer = null;
+      let child = null;
+
+      const finish = payload => {
+        if (settled) return;
+        settled = true;
+        if (timer) clearTimeout(timer);
+        resolve(payload);
+      };
+
+      try {
+        if (isWinCmd) {
+          const cmdLine = [quoteCmdArg(bin), ...rawArgs.map(quoteCmdArg)].join(' ');
+          child = spawnImpl(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], {
+            cwd: projectPath,
+            env: childEnv,
+            windowsHide: true,
+            stdio: ['ignore', 'pipe', 'pipe']
+          });
+        } else {
+          child = spawnImpl(bin, rawArgs, {
+            cwd: projectPath,
+            env: childEnv,
+            windowsHide: true,
+            stdio: ['ignore', 'pipe', 'pipe']
+          });
+        }
+      } catch (error) {
+        finish({ ok: false, error: error.message || 'Failed to start codex queue.' });
+        return;
+      }
+
+      if (timeoutMs > 0) {
+        timer = setTimeout(() => {
+          try { child?.kill(); } catch {}
+          finish({ ok: false, error: `codex queue timed out after ${timeoutMs}ms.` });
+        }, timeoutMs);
+      }
+
+      child.stdout?.on('data', chunk => { stdout += String(chunk); });
+      child.stderr?.on('data', chunk => { stderr += String(chunk); });
+      child.on('error', error => {
+        finish({ ok: false, error: error.message || 'Failed to execute codex queue.' });
+      });
+      child.on('close', code => {
+        if (code === 0) {
+          finish({ ok: true, error: null });
+        } else {
+          finish({
+            ok: false,
+            error: (stderr && stderr.trim()) || (stdout && stdout.trim()) || `codex queue exited with code ${code}.`
+          });
+        }
+      });
+    });
+  }
+
   return {
     buildCommand,
+    cancelActive,
     detectTools,
     parseOutput,
+    queueCodex,
     runTurn
   };
 }

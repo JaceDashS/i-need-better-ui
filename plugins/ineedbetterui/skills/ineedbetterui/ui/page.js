@@ -191,9 +191,13 @@
   function renderOutline() {
     const hasItems = Array.isArray(transcript.state.outline) && transcript.state.outline.length > 0;
     const isLinked = Boolean(transcript.state.outlineLink && transcript.state.outlineLink.port);
-    const hasContent = hasItems || isLinked;
+    const hasContent = hasItems || isLinked || isThisComputer();
     outlineSection.hidden = !hasContent;
     outlineSection.classList.toggle('is-visible', hasContent);
+    outlineSection.classList.toggle('is-empty', !hasItems);
+    const outlineResizeEl = document.getElementById('outline-resize');
+    if (outlineResizeEl) outlineResizeEl.hidden = !hasItems;
+    outlineScroll.hidden = !hasItems;
     if (!hasItems) { outlineDrawn = null; outlineScroll.replaceChildren(); return; }
     const drawn = JSON.stringify([transcript.state.outline, transcript.state.outlineLink, language, layout.columns, transcript.entries.length, isThisComputer()]);
     if (drawn === outlineDrawn && outlineScroll.firstElementChild) return;
@@ -326,7 +330,8 @@
       linkBtn.setAttribute('aria-label', linkBtn.title);
     }
     const clear = document.getElementById('outline-clear');
-    clear.title = L().clearOutline; clear.setAttribute('aria-label', L().clearOutline); clear.hidden = !isThisComputer() || Boolean(linkInfo && linkInfo.port); empty.textContent = L().empty;
+    const hasOutlineItems = Array.isArray(transcript.state.outline) && transcript.state.outline.length > 0;
+    clear.title = L().clearOutline; clear.setAttribute('aria-label', L().clearOutline); clear.hidden = !isThisComputer() || !hasOutlineItems || Boolean(linkInfo && linkInfo.port); empty.textContent = L().empty;
     const hooksToast = document.getElementById('hooks-toast');
     if (hooksToast) {
       const dismissed = read(localStorage, hooksToastDismissedKey) === '1' || read(localStorage, hooksToastDismissedKey) === 'true';

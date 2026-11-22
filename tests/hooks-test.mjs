@@ -119,19 +119,25 @@ try {
   );
 
   check(
-    'Claude settings.json is idempotent and preserves existing user hooks and top-level keys',
+    'Claude settings.json is idempotent, uses grouped { hooks: [...] } entries, and preserves existing user hooks',
     claudeJson.theme === 'dark' &&
       claudeJson.hooks.UserPromptSubmit.length === 2 &&
+      Array.isArray(claudeJson.hooks.UserPromptSubmit[1]?.hooks) &&
       claudeJson.hooks.PostToolUse.length === 2 &&
-      claudeJson.hooks.Stop.length === 2,
+      Array.isArray(claudeJson.hooks.PostToolUse[1]?.hooks) &&
+      claudeJson.hooks.Stop.length === 2 &&
+      Array.isArray(claudeJson.hooks.Stop[1]?.hooks),
     claudeJson
   );
 
   check(
-    'Codex hooks.json is idempotent and preserves existing user hooks',
-    codexJson.UserPromptSubmit.length === 2 &&
-      codexJson.PostToolUse.length === 1 &&
-      codexJson.Stop.length === 2,
+    'Codex hooks.json wraps under top-level hooks key, uses grouped { hooks: [...] } entries, and preserves user hooks',
+    codexJson.hooks?.UserPromptSubmit?.length === 2 &&
+      Array.isArray(codexJson.hooks.UserPromptSubmit[1]?.hooks) &&
+      codexJson.hooks?.PostToolUse?.length === 1 &&
+      Array.isArray(codexJson.hooks.PostToolUse[0]?.hooks) &&
+      codexJson.hooks?.Stop?.length === 2 &&
+      Array.isArray(codexJson.hooks.Stop[1]?.hooks),
     codexJson
   );
 
@@ -158,9 +164,9 @@ try {
       claudeAfter.hooks.UserPromptSubmit.length === 1 &&
       claudeAfter.hooks.PostToolUse.length === 1 &&
       claudeAfter.hooks.Stop.length === 1 &&
-      codexAfter.UserPromptSubmit.length === 1 &&
-      !('PostToolUse' in codexAfter) &&
-      codexAfter.Stop.length === 1,
+      codexAfter.hooks?.UserPromptSubmit?.length === 1 &&
+      !('PostToolUse' in (codexAfter.hooks || {})) &&
+      codexAfter.hooks?.Stop?.length === 1,
     { agAfter, claudeAfter, codexAfter }
   );
 
@@ -325,6 +331,30 @@ try {
     claudeStopOpen.decision === 'block' && claudeStopOpen.reason === HOOK_STOP_REASON,
     claudeStopOpen
   );
+
+  // INEEDBETTERUI_MANAGED=1 guard must bypass all hooks immediately even while an answer is open
+  process.env.INEEDBETTERUI_MANAGED = '1';
+  try {
+    const managedStop = await runHookEvent({
+      tool: 'claude',
+      event: 'Stop',
+      input: { session_id: 'claude-sess-2' },
+      cwd: projectDir
+    });
+    const managedPrompt = await runHookEvent({
+      tool: 'claude',
+      event: 'UserPromptSubmit',
+      input: { session_id: 'claude-sess-1', prompt: 'Follow up' },
+      cwd: projectDir
+    });
+    check(
+      'INEEDBETTERUI_MANAGED=1 causes runHookEvent to return {} immediately even with an open answer',
+      Object.keys(managedStop).length === 0 && Object.keys(managedPrompt).length === 0,
+      { managedStop, managedPrompt }
+    );
+  } finally {
+    delete process.env.INEEDBETTERUI_MANAGED;
+  }
 
   // Anti-loop guards: continuationActive / stop_hook_active must return {}
   const agStopLoop = await runHookEvent({

@@ -21,8 +21,96 @@ function fitToLimit(text, maxResponseChars) {
   return `${chars.slice(0, maxResponseChars - 1).join('')}…`;
 }
 
+export function buildUnseenPrompt(rt, agent, text, syncResultFn) {
+  if (!rt || typeof syncResultFn !== 'function') return text;
+  const sync = syncResultFn(rt, agent?.lastSyncedHead || null);
+  const unseenEntries = (sync?.unseen || []).filter(event => event && event.t === 'entry');
+  if (!unseenEntries.length) return text;
+  const lines = unseenEntries.map(item => {
+    const speaker = item.kind === 'question'
+      ? `user -> ${item.agent || 'agent'}`
+      : `${item.agent || 'agent'} (${item.kind})`;
+    const body = String(item.body || '').trim();
+    return `- [${item.id}] ${speaker}: ${body}`;
+  });
+  if (sync.messageBatch?.hasMore && sync.messageBatch.beforeHead) {
+    lines.push(`(Older messages omitted; run "ineedbetterui messages --beforeHead ${sync.messageBatch.beforeHead}" if needed.)`);
+  }
+  return `[Unseen conversation batch]\n${lines.join('\n')}\n\n${text}`;
+}
+
 export async function handleChatRoutes(req, res, url, context) {
   const runtime = () => context.runtime();
+  const inboxWaiters = context.inboxWaiters;
+  const pendingInbox = context.pendingInbox;
+
+  if (req.method === 'POST' && url.pathname === '/api/inbox/wait') {
+    if (!res.writer) {
+      context.errorResponse(
+        res,
+        401,
+        'Say who you are: send the token from POST /api/agents as the X-Ineedbetterui-Agent header.'
+      );
+      return true;
+    }
+    if (res.fromPage) {
+      context.errorResponse(res, 403, 'Only a registered agent can wait on an inbox.');
+      return true;
+    }
+    try {
+      await context.readJson(req);
+      const agentName = res.writer;
+      context.updateAgentSession(agentName, {
+        status: 'online',
+        liveBridge: true,
+        lastError: null
+      });
+      runtime().stateVersion += 1;
+      context.notifyWatchers();
+
+      const queue = pendingInbox?.get(agentName);
+      if (queue && queue.length > 0) {
+        const message = queue.shift();
+        if (!queue.length) pendingInbox.delete(agentName);
+        context.jsonResponse(res, 200, {
+          ok: true,
+          message,
+          next: `Question ${message.id} is waiting for your reply. Answer it, record your reply with "ineedbetterui record <kind>", and run "ineedbetterui inbox --wait" again.`
+        });
+        return true;
+      }
+
+      const previous = inboxWaiters?.get(agentName);
+      if (previous && previous.res !== res) {
+        inboxWaiters.delete(agentName);
+        if (previous.timer) clearTimeout(previous.timer);
+        try {
+          context.jsonResponse(previous.res, 200, {
+            ok: true,
+            waited: 'replaced',
+            message: null,
+            next: 'A newer inbox --wait took over for this agent.'
+          });
+        } catch {}
+      }
+
+      const waiter = { res, timer: null };
+      inboxWaiters?.set(agentName, waiter);
+
+      req.on('close', () => {
+        if (inboxWaiters?.get(agentName)?.res === res) {
+          inboxWaiters.delete(agentName);
+          if (waiter.timer) clearTimeout(waiter.timer);
+          context.updateAgentSession(agentName, { liveBridge: false });
+          runtime().stateVersion += 1;
+          context.notifyWatchers();
+        }
+      });
+    } catch (error) {
+      context.errorResponse(res, 400, error.message);
+    }
+    return true;
+  }
 
   if (req.method === 'POST' && url.pathname === '/api/agents/session') {
     if (res.fromPage && !context.isLoopbackRequest(req)) {
@@ -120,7 +208,8 @@ export async function handleChatRoutes(req, res, url, context) {
         tool,
         prompt,
         nativeSessionId: nativeSessionId || undefined,
-        model: model || undefined
+        model: model || undefined,
+        agentKey: agentName
       });
     } catch (error) {
       result = {
@@ -133,24 +222,38 @@ export async function handleChatRoutes(req, res, url, context) {
 
     const rt = runtime();
     if (result && result.ok) {
+      recordReplyIfStillOpen(agentName, questionId, 'report', result.text || 'Completed.');
       context.updateAgentSession(agentName, {
         ...(result.sessionId ? { nativeSessionId: result.sessionId } : {}),
         status: 'online',
-        lastError: null
+        lastError: null,
+        lastSyncedHead: rt.head
       });
-      recordReplyIfStillOpen(agentName, questionId, 'report', result.text || 'Completed.');
       rt.stateVersion += 1;
       context.notifyWatchers();
       return { ok: true, sessionId: result.sessionId || nativeSessionId || null, text: result.text || '' };
     }
 
+    if (result?.cancelled || (questionId && rt.current.answering.cancelled === questionId)) {
+      context.updateAgentSession(agentName, {
+        ...(result?.sessionId ? { nativeSessionId: result.sessionId } : {}),
+        status: 'online',
+        lastError: null,
+        lastSyncedHead: rt.head
+      });
+      rt.stateVersion += 1;
+      context.notifyWatchers();
+      return { ok: false, cancelled: true, error: result?.error || 'Turn cancelled.', sessionId: result?.sessionId || nativeSessionId || null };
+    }
+
     const errMsg = String(result?.error || 'Agent CLI turn failed.').trim();
+    recordReplyIfStillOpen(agentName, questionId, 'error', errMsg);
     context.updateAgentSession(agentName, {
       ...(result?.sessionId ? { nativeSessionId: result.sessionId } : {}),
       status: 'offline',
-      lastError: errMsg
+      lastError: errMsg,
+      lastSyncedHead: rt.head
     });
-    recordReplyIfStillOpen(agentName, questionId, 'error', errMsg);
     rt.stateVersion += 1;
     context.notifyWatchers();
     return { ok: false, error: errMsg, sessionId: result?.sessionId || nativeSessionId || null };
@@ -209,7 +312,9 @@ export async function handleChatRoutes(req, res, url, context) {
         return true;
       }
 
+      const prompt = buildUnseenPrompt(runtime(), { lastSyncedHead: null }, text, context.syncResult);
       const entry = recordQuestion(registered.agent, text);
+      context.updateAgentSession(registered.agent, { lastSyncedHead: runtime().head });
       runtime().stateVersion += 1;
       context.notifyWatchers();
 
@@ -218,7 +323,7 @@ export async function handleChatRoutes(req, res, url, context) {
         tool,
         model,
         nativeSessionId: null,
-        prompt: text,
+        prompt,
         questionId: entry.id
       });
       await Promise.race([turnPromise, sleep(25)]);
@@ -253,6 +358,92 @@ export async function handleChatRoutes(req, res, url, context) {
         return true;
       }
 
+      if (context.answerLocked() || target.status === 'busy') {
+        const answeringAgent = runtime().current.answering.agent || target.name;
+        context.errorResponse(res, 409, `${answeringAgent} is currently answering a question.`);
+        return true;
+      }
+
+      // Priority 1: Live Inbox Waiter
+      if (inboxWaiters?.has(target.name)) {
+        const waiter = inboxWaiters.get(target.name);
+        inboxWaiters.delete(target.name);
+        if (waiter.timer) clearTimeout(waiter.timer);
+
+        const entry = recordQuestion(target.name, text);
+        context.updateAgentSession(target.name, {
+          status: 'busy',
+          liveBridge: true,
+          lastError: null,
+          lastSyncedHead: runtime().head
+        });
+        runtime().stateVersion += 1;
+        context.notifyWatchers();
+
+        const message = { id: entry.id, text, time: entry.time };
+        try {
+          context.jsonResponse(waiter.res, 200, {
+            ok: true,
+            message,
+            entry,
+            next: `Question ${entry.id} is recorded and waiting for your reply. Answer it, record your reply with "ineedbetterui record <kind>", and run "ineedbetterui inbox --wait" again.`
+          });
+        } catch {}
+
+        context.jsonResponse(res, 200, {
+          ok: true,
+          agent: target.name,
+          delivered: 'inbox',
+          status: 'busy',
+          entry,
+          state: context.responseState(res)
+        });
+        return true;
+      }
+
+      // Priority 2: Codex Queue when liveBridge is active on a Codex session
+      if (target.tool === 'codex' && target.nativeSessionId && target.liveBridge) {
+        if (typeof context.agentRunner.queueCodex === 'function') {
+          const queued = await context.agentRunner.queueCodex({
+            nativeSessionId: target.nativeSessionId,
+            text
+          });
+          if (queued && queued.ok) {
+            const entry = recordQuestion(target.name, text);
+            context.updateAgentSession(target.name, {
+              status: 'busy',
+              lastError: null,
+              lastSyncedHead: runtime().head
+            });
+            runtime().stateVersion += 1;
+            context.notifyWatchers();
+            context.jsonResponse(res, 202, {
+              ok: true,
+              agent: target.name,
+              delivered: 'queue',
+              status: 'busy',
+              entry,
+              state: context.responseState(res)
+            });
+            return true;
+          }
+          const reason = queued?.error || `Failed to queue message to Codex session for ${target.name}.`;
+          context.updateAgentSession(target.name, {
+            status: 'offline',
+            liveBridge: false,
+            lastError: reason
+          });
+          runtime().stateVersion += 1;
+          context.notifyWatchers();
+          context.errorResponse(res, 409, reason, {
+            offline: true,
+            canResume: true,
+            agent: target.name
+          });
+          return true;
+        }
+      }
+
       if (target.status === 'offline') {
         context.errorResponse(
           res,
@@ -260,12 +451,6 @@ export async function handleChatRoutes(req, res, url, context) {
           target.lastError || `${target.name} is offline. Resume the session or choose another agent.`,
           { offline: true, canResume: Boolean(target.nativeSessionId), agent: target.name }
         );
-        return true;
-      }
-
-      if (context.answerLocked() || target.status === 'busy') {
-        const answeringAgent = runtime().current.answering.agent || target.name;
-        context.errorResponse(res, 409, `${answeringAgent} is currently answering a question.`);
         return true;
       }
 
@@ -285,8 +470,14 @@ export async function handleChatRoutes(req, res, url, context) {
         return true;
       }
 
+      // Priority 3: Managed CLI --resume with batch sync.unseen
+      const prompt = buildUnseenPrompt(runtime(), target, text, context.syncResult);
       const entry = recordQuestion(target.name, text);
-      context.updateAgentSession(target.name, { status: 'busy', lastError: null });
+      context.updateAgentSession(target.name, {
+        status: 'busy',
+        lastError: null,
+        lastSyncedHead: runtime().head
+      });
       runtime().stateVersion += 1;
       context.notifyWatchers();
 
@@ -295,7 +486,7 @@ export async function handleChatRoutes(req, res, url, context) {
         tool: target.tool,
         model: target.model && target.model.toLowerCase() !== target.tool ? target.model : '',
         nativeSessionId: target.nativeSessionId || null,
-        prompt: text,
+        prompt,
         questionId: entry.id
       });
       await Promise.race([turnPromise, sleep(25)]);
@@ -303,6 +494,7 @@ export async function handleChatRoutes(req, res, url, context) {
       context.jsonResponse(res, 202, {
         ok: true,
         agent: target.name,
+        delivered: 'resume',
         status: 'busy',
         entry,
         state: context.responseState(res)

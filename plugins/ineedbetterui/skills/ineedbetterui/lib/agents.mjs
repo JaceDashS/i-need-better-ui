@@ -112,6 +112,17 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
     if (patch.model !== undefined && typeof patch.model === 'string') {
       target.model = patch.model.slice(0, 80);
     }
+    if (patch.lastSyncedHead !== undefined) {
+      if (typeof patch.lastSyncedHead === 'string' && patch.lastSyncedHead.trim()) {
+        target.lastSyncedHead = patch.lastSyncedHead.trim().slice(0, 80);
+      } else {
+        delete target.lastSyncedHead;
+      }
+    }
+    if (patch.liveBridge !== undefined) {
+      if (patch.liveBridge) target.liveBridge = true;
+      else delete target.liveBridge;
+    }
     target.lastSeenAt = typeof patch.lastSeenAt === 'string' && patch.lastSeenAt ? patch.lastSeenAt : nowIso();
     writeAgents(agents);
     return { token, ...target };
@@ -129,6 +140,7 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
         model: agent.model || '',
         tool: agent.tool || '',
         canResume: Boolean(agent.nativeSessionId),
+        liveBridge: Boolean(agent.liveBridge),
         status: agent.status || 'online',
         lastError: agent.lastError || null,
         createdAt: agent.createdAt,

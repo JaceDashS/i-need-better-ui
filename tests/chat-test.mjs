@@ -136,10 +136,12 @@ check(
   { parsedClaude, parsedCodex, parsedAg, parsedPlain }
 );
 
+let lastSpawnEnv = null;
 const mockSpawnRunner = createAgentRunner({
   projectPath: projectDir,
   whichImpl: bin => bin === 'claude' || bin === 'agy',
-  spawnImpl: (_bin, _args) => {
+  spawnImpl: (_bin, _args, opts) => {
+    lastSpawnEnv = opts?.env || null;
     const child = new EventEmitter();
     child.stdout = new EventEmitter();
     child.stderr = new EventEmitter();
@@ -154,18 +156,41 @@ const mockSpawnRunner = createAgentRunner({
 const detected = mockSpawnRunner.detectTools();
 const turnOut = await mockSpawnRunner.runTurn({ tool: 'claude', prompt: 'Ping' });
 check(
-  'createAgentRunner detectTools and runTurn use injected whichImpl and spawnImpl',
+  'createAgentRunner detectTools and runTurn use injected whichImpl and spawnImpl with INEEDBETTERUI_MANAGED=1',
   detected.antigravity === true &&
     detected.claude === true &&
     detected.codex === false &&
     turnOut.ok === true &&
     turnOut.text === 'Spawned runner output' &&
-    turnOut.sessionId === 'runner-sess-1',
-  { detected, turnOut }
+    turnOut.sessionId === 'runner-sess-1' &&
+    lastSpawnEnv?.INEEDBETTERUI_MANAGED === '1',
+  { detected, turnOut, managed: lastSpawnEnv?.INEEDBETTERUI_MANAGED }
+);
+
+// Verify cancelActive kills an in-flight child process
+let killedByCancel = false;
+const cancelableRunner = createAgentRunner({
+  projectPath: projectDir,
+  spawnImpl: () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => { killedByCancel = true; };
+    return child;
+  }
+});
+const pendingCancelTurn = cancelableRunner.runTurn({ tool: 'claude', prompt: 'Long task', agentKey: 'claude-otter' });
+const cancelReplaced = cancelableRunner.cancelActive('claude-otter');
+const cancelOutcome = await pendingCancelTurn;
+check(
+  'createAgentRunner.cancelActive kills active child process by agentKey and resolves turn with cancelled: true',
+  cancelReplaced === true && killedByCancel === true && cancelOutcome.ok === false && cancelOutcome.cancelled === true,
+  { cancelReplaced, killedByCancel, cancelOutcome }
 );
 
 // ---------- 2. Integration tests for /api/chat/* with mock agentRunner ----------
 const turnCalls = [];
+const cancelledAgents = [];
 let nextTurnBehavior = ({ tool, prompt, nativeSessionId }) => ({
   ok: true,
   text: `[${tool}] answered: ${prompt}`,
@@ -178,6 +203,10 @@ const mockRunner = {
   detectTools: () => ({ ...mockAvailableTools }),
   buildCommand,
   parseOutput,
+  cancelActive: agentKey => {
+    cancelledAgents.push(agentKey);
+    return true;
+  },
   runTurn: async params => {
     turnCalls.push(params);
     return await nextTurnBehavior(params);
@@ -300,7 +329,7 @@ try {
     { claudeInfo, codexInfo }
   );
 
-  // Multi-agent switching with POST /api/chat/send
+  // Multi-agent switching with POST /api/chat/send: injects unseen conversation batch from Codex turn
   const sendToClaude = await call(
     'POST',
     '/api/chat/send',
@@ -309,13 +338,33 @@ try {
   );
   const lastClaudeCall = turnCalls.at(-1);
   check(
-    'POST /api/chat/send to Claude passes stored nativeSessionId and records conversation turn',
+    'switching from Codex to Claude via POST /api/chat/send injects unseen conversation batch and passes nativeSessionId',
     sendToClaude.status === 202 &&
       lastClaudeCall?.tool === 'claude' &&
       lastClaudeCall?.nativeSessionId === 'claude-session-1' &&
-      lastClaudeCall?.prompt === 'Follow up for Claude',
+      lastClaudeCall?.prompt.startsWith('[Unseen conversation batch]') &&
+      lastClaudeCall?.prompt.includes('First question to Codex') &&
+      lastClaudeCall?.prompt.endsWith('\n\nFollow up for Claude'),
     { sendToClaude: sendToClaude.data, lastClaudeCall }
   );
+
+  // Consecutive turn with the same agent (Claude) sends raw text unchanged (preserving prompt cache!)
+  const consecutiveClaude = await call(
+    'POST',
+    '/api/chat/send',
+    { agent: claudeAgent, text: 'Consecutive turn for Claude' },
+    asPage
+  );
+  const consecutiveClaudeCall = turnCalls.at(-1);
+  check(
+    'consecutive POST /api/chat/send to the same agent sends raw text unchanged without unseen batch header',
+    consecutiveClaude.status === 202 &&
+      consecutiveClaudeCall?.prompt === 'Consecutive turn for Claude',
+    { consecutiveClaude: consecutiveClaude.data, consecutiveClaudeCall }
+  );
+
+  // Lower messageBatchSize to 2 so switching back to Codex has more than 2 unseen entries (4 unseen entries from Claude's 2 turns)
+  await call('PATCH', '/api/settings', { messageBatchSize: 2 }, asPage);
 
   const sendToCodex = await call(
     'POST',
@@ -325,13 +374,93 @@ try {
   );
   const lastCodexCall = turnCalls.at(-1);
   check(
-    'switching to Codex via POST /api/chat/send uses Codex nativeSessionId',
+    'switching to Codex respects messageBatchSize cap and includes ineedbetterui messages --beforeHead hint when hasMore',
     sendToCodex.status === 202 &&
       lastCodexCall?.tool === 'codex' &&
       lastCodexCall?.nativeSessionId === 'codex-session-2' &&
-      lastCodexCall?.prompt === 'Switch back to Codex',
+      lastCodexCall?.prompt.startsWith('[Unseen conversation batch]') &&
+      lastCodexCall?.prompt.includes('Consecutive turn for Claude') &&
+      !lastCodexCall?.prompt.includes('Follow up for Claude') &&
+      lastCodexCall?.prompt.includes('ineedbetterui messages --beforeHead ') &&
+      lastCodexCall?.prompt.endsWith('\n\nSwitch back to Codex'),
     { sendToCodex: sendToCodex.data, lastCodexCall }
   );
+
+  await call('PATCH', '/api/settings', { messageBatchSize: 20 }, asPage);
+
+  // Live Terminal Inbox Bridge: POST /api/inbox/wait receives POST /api/chat/send directly without spawning CLI
+  const turnCountBeforeInbox = turnCalls.length;
+  const inboxWaitPromise = call('POST', '/api/inbox/wait', { wait: true }, asToken);
+  await new Promise(resolve => setTimeout(resolve, 40));
+
+  const toolsWhileWaiting = await call('GET', '/api/chat/tools', undefined, asPage);
+  const bridgedAgentInfo = toolsWhileWaiting.data.agents.find(a => a.name === regAgent.agent);
+  check(
+    'POST /api/inbox/wait marks terminal agent online with liveBridge: true',
+    bridgedAgentInfo?.status === 'online' && bridgedAgentInfo?.liveBridge === true,
+    bridgedAgentInfo
+  );
+
+  const sendToInbox = await call(
+    'POST',
+    '/api/chat/send',
+    { agent: regAgent.agent, text: 'Hello live terminal session!' },
+    asPage
+  );
+  const inboxWaitResult = await inboxWaitPromise;
+  check(
+    'POST /api/chat/send delivers message directly to waiting POST /api/inbox/wait without invoking agentRunner.runTurn',
+    sendToInbox.status === 200 &&
+      sendToInbox.data.delivered === 'inbox' &&
+      turnCalls.length === turnCountBeforeInbox &&
+      inboxWaitResult.status === 200 &&
+      inboxWaitResult.data.ok === true &&
+      inboxWaitResult.data.message?.text === 'Hello live terminal session!' &&
+      inboxWaitResult.data.message?.id === sendToInbox.data.entry?.id,
+    { sendToInbox: sendToInbox.data, inboxWaitResult: inboxWaitResult.data }
+  );
+
+  // Close the open answer from the live inbox delivery so subsequent tests can proceed
+  await call(
+    'POST',
+    '/api/entries',
+    { kind: 'report', body: 'Live terminal agent replied.' },
+    asToken
+  );
+
+  // Test POST /api/answer/cancel invokes agentRunner.cancelActive for an in-flight managed turn
+  let resolveSlowTurn = null;
+  nextTurnBehavior = () => new Promise(resolve => {
+    resolveSlowTurn = resolve;
+  });
+  const slowSend = await call(
+    'POST',
+    '/api/chat/send',
+    { agent: codexAgent, text: 'Start slow managed turn' },
+    asPage
+  );
+  const cancelRes = await call(
+    'POST',
+    '/api/answer/cancel',
+    { question: slowSend.data.entry.id },
+    asPage
+  );
+  if (resolveSlowTurn) {
+    resolveSlowTurn({ ok: false, cancelled: true, text: '', sessionId: 'codex-session-2', error: 'Cancelled' });
+  }
+  await new Promise(resolve => setTimeout(resolve, 30));
+  check(
+    'POST /api/answer/cancel invokes agentRunner.cancelActive for the answering agent',
+    cancelRes.status === 200 && cancelledAgents.includes(codexAgent),
+    { cancelRes: cancelRes.data, cancelledAgents }
+  );
+
+  nextTurnBehavior = ({ tool, prompt, nativeSessionId }) => ({
+    ok: true,
+    text: `[${tool}] answered: ${prompt}`,
+    sessionId: nativeSessionId || `${tool}-session-${turnCalls.length}`,
+    error: null
+  });
 
   // Sending to an unbound terminal agent (no tool) marks it offline and returns 409 with offline: true
   const sendUnbound = await call(

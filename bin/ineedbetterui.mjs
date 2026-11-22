@@ -518,6 +518,17 @@ async function messages(argv) {
   if (!response.ok) process.exitCode = 1;
 }
 
+async function inbox(argv) {
+  const { flags } = readFlags(argv);
+  const identity = agentIdentity(flags);
+  try {
+    await send('/api/inbox/wait', { wait: Boolean(flags.wait) }, identity);
+  } catch (error) {
+    console.log(JSON.stringify({ ok: false, waited: 'lost', error: error.message, next: 'The inbox wait ended because the server stopped or restarted. Run "ineedbetterui inbox --wait" again once the server is running.' }, null, 2));
+    process.exitCode = 1;
+  }
+}
+
 async function outline(argv) {
   const { flags, rest } = readFlags(argv);
   const sub = rest[0] || 'status';
@@ -624,6 +635,7 @@ Usage:
   ${APP_NAME} record <kind> ...         Record a question or a reply
   ${APP_NAME} progress "..."            Say what you are doing (not recorded)
   ${APP_NAME} progress --wait "..."     The same, then wait in the background until progress is due
+  ${APP_NAME} inbox --wait              Wait in the background for the user's next chat message from the page
   ${APP_NAME} attach <path> [--name N]  Give the user a file: returns a download link for a reply
   ${APP_NAME} outline [status]          Show outline items and port-link status
   ${APP_NAME} outline link --port P     Share the outline from another local ${APP_NAME} port
@@ -664,6 +676,8 @@ try {
     await record(process.argv.slice(3));
   } else if (command === 'progress') {
     await progress(process.argv.slice(3));
+  } else if (command === 'inbox') {
+    await inbox(process.argv.slice(3));
   } else if (command === 'attach') {
     await attach(process.argv.slice(3));
   } else if (command === 'outline') {

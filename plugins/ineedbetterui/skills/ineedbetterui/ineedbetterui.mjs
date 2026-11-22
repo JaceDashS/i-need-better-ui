@@ -380,6 +380,8 @@ export async function startProjectServer(feature = {}) {
   const { readProjectInfo, writeProjectInfo } = projectInfoStore;
   const { bindAgentSession, getAgentByName, identify, listAgents, registerAgent, updateAgentSession } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
   const agentRunner = feature.agentRunner || createAgentRunner({ projectPath });
+  const inboxWaiters = new Map();
+  const pendingInbox = new Map();
   const outlineLinkStore = createOutlineLinkStore({
     readProjectInfo,
     writeProjectInfo,
@@ -487,12 +489,17 @@ export async function startProjectServer(feature = {}) {
     responseState,
     answerWatch,
     pinEntry,
-    isLoopbackRequest: serverRuntime.isLoopbackRequest
+    isLoopbackRequest: serverRuntime.isLoopbackRequest,
+    agentRunner,
+    updateAgentSession
   };
 
   const chatApiContext = {
     runtime: () => runtime,
     agentRunner,
+    inboxWaiters,
+    pendingInbox,
+    syncResult,
     kinds: KINDS,
     readJson,
     requiredText,
@@ -627,6 +634,14 @@ export async function startProjectServer(feature = {}) {
     serverRuntime,
     stop: async () => {
       outlineLinkStore.close();
+      for (const [, waiter] of inboxWaiters) {
+        if (waiter.timer) clearTimeout(waiter.timer);
+        try {
+          jsonResponse(waiter.res, 200, { ok: true, waited: 'closed', message: null });
+        } catch {}
+      }
+      inboxWaiters.clear();
+      pendingInbox.clear();
       for (const res of watchers) {
         try { res.end(); } catch {}
       }

@@ -49,12 +49,13 @@ Register once before the first write and keep the token for this session:
 ineedbetterui register --model <your model>
 ineedbetterui record question --rawFile q.txt --cleanedFile clean.txt
 ineedbetterui progress "running the tests" && npm test
+ineedbetterui inbox --wait
 ineedbetterui messages --beforeHead <hash>
 ineedbetterui attach out/report.pdf
 ineedbetterui record done --file reply.md
 ~~~
 
-Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the write is refused. If you lost your token, find it with `ineedbetterui status` rather than registering again. Put recorded text in files in a temporary directory, not the project folder; shell arguments can damage quotes, backslashes and encoding. When a command says text `arrived broken`, a shell re-encoded a non-ASCII argument (Git Bash on Windows does): send that text from standard input, such as `ineedbetterui progress --file - <<'EOF'`, and judge encoding by code points, not by how the terminal shows it. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
+Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the write is refused. To bridge a live terminal session to the page's chat composer without spawning a separate CLI process, keep `ineedbetterui inbox --wait` (`POST /api/inbox/wait`) running in the background: when the user sends a message from the page to your agent, the server records the question and delivers `{id, text, time}` directly to your waiting command. If you lost your token, find it with `ineedbetterui status` rather than registering again. Put recorded text in files in a temporary directory, not the project folder; shell arguments can damage quotes, backslashes and encoding. When a command says text `arrived broken`, a shell re-encoded a non-ASCII argument (Git Bash on Windows does): send that text from standard input, such as `ineedbetterui progress --file - <<'EOF'`, and judge encoding by code points, not by how the terminal shows it. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
 
 **A new conversation is a new agent**: register, even when `ineedbetterui status` lists agents already. **If this conversation recorded before and lost the thread** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything and take back your own token and name from it. Never register twice in one conversation, and never take a name your conversation did not register.
 

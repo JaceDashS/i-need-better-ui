@@ -115,9 +115,13 @@ function mergeEventHooks(container, tool, cliPath) {
   const next = { ...container };
   const promptHooks = stripOwnedEntries(next.UserPromptSubmit);
   promptHooks.push({
-    type: 'command',
-    command: hookCommand(cliPath, tool, 'UserPromptSubmit'),
-    timeout: HOOK_TIMEOUT_SECONDS
+    hooks: [
+      {
+        type: 'command',
+        command: hookCommand(cliPath, tool, 'UserPromptSubmit'),
+        timeout: HOOK_TIMEOUT_SECONDS
+      }
+    ]
   });
   next.UserPromptSubmit = promptHooks;
 
@@ -136,9 +140,13 @@ function mergeEventHooks(container, tool, cliPath) {
 
   const stopHooks = stripOwnedEntries(next.Stop);
   stopHooks.push({
-    type: 'command',
-    command: hookCommand(cliPath, tool, 'Stop'),
-    timeout: HOOK_TIMEOUT_SECONDS
+    hooks: [
+      {
+        type: 'command',
+        command: hookCommand(cliPath, tool, 'Stop'),
+        timeout: HOOK_TIMEOUT_SECONDS
+      }
+    ]
   });
   next.Stop = stopHooks;
 
@@ -188,8 +196,23 @@ export function installHooks({ homeDir = os.homedir(), cliPath = DEFAULT_CLI_PAT
       writeJsonFile(filePath, config);
       results.push({ tool, installed: true, path: filePath });
     } else if (tool === 'codex') {
-      const updated = mergeEventHooks(config, 'codex', cliPath);
-      writeJsonFile(filePath, updated);
+      const baseHooks = config.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks)
+        ? { ...config.hooks }
+        : {};
+      for (const eventName of ['UserPromptSubmit', 'PostToolUse', 'Stop']) {
+        if (Array.isArray(config[eventName])) {
+          const legacyRemaining = stripOwnedEntries(config[eventName]);
+          if (legacyRemaining.length > 0) {
+            baseHooks[eventName] = [
+              ...(Array.isArray(baseHooks[eventName]) ? baseHooks[eventName] : []),
+              ...legacyRemaining
+            ];
+          }
+          delete config[eventName];
+        }
+      }
+      config.hooks = mergeEventHooks(baseHooks, 'codex', cliPath);
+      writeJsonFile(filePath, config);
       results.push({ tool, installed: true, path: filePath, needsTrustApproval: true });
     }
   }
@@ -233,12 +256,25 @@ export function uninstallHooks({ homeDir = os.homedir() } = {}) {
 
   if (fs.existsSync(paths.codex)) {
     const config = readJsonFile(paths.codex);
-    const hadOwned = Boolean(
+    const hooksObj = config.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks) ? config.hooks : null;
+    const hadOwnedInHooks = Boolean(
+      hooksObj && (hasOwnedEntry(hooksObj.UserPromptSubmit) || hasOwnedEntry(hooksObj.PostToolUse) || hasOwnedEntry(hooksObj.Stop))
+    );
+    const hadOwnedAtRoot = Boolean(
       hasOwnedEntry(config.UserPromptSubmit) || hasOwnedEntry(config.PostToolUse) || hasOwnedEntry(config.Stop)
     );
+    const hadOwned = hadOwnedInHooks || hadOwnedAtRoot;
     if (hadOwned) {
-      const cleaned = removeEventHooks(config);
-      writeJsonFile(paths.codex, cleaned);
+      let nextConfig = { ...config };
+      if (hadOwnedInHooks && hooksObj) {
+        const cleanedHooks = removeEventHooks(hooksObj);
+        if (Object.keys(cleanedHooks).length > 0) nextConfig.hooks = cleanedHooks;
+        else delete nextConfig.hooks;
+      }
+      if (hadOwnedAtRoot) {
+        nextConfig = removeEventHooks(nextConfig);
+      }
+      writeJsonFile(paths.codex, nextConfig);
     }
     results.push({ tool: 'codex', removed: hadOwned, path: paths.codex });
   } else {
@@ -283,10 +319,14 @@ export function detectHookStatus({ homeDir = os.homedir() } = {}) {
   try {
     if (fs.existsSync(paths.codex)) {
       const config = readJsonFile(paths.codex);
+      const group = config?.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks)
+        ? config.hooks
+        : config;
       codex = Boolean(
-        hasOwnedEntry(config?.UserPromptSubmit) &&
-        hasOwnedEntry(config?.PostToolUse) &&
-        hasOwnedEntry(config?.Stop)
+        group &&
+        hasOwnedEntry(group.UserPromptSubmit) &&
+        hasOwnedEntry(group.PostToolUse) &&
+        hasOwnedEntry(group.Stop)
       );
     }
   } catch {}
@@ -351,6 +391,7 @@ function resolveCommandAgent(commandText, projectInfo, sessions, nativeSessionId
 }
 
 export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(), fetchImpl = fetch } = {}) {
+  if (process.env.INEEDBETTERUI_MANAGED === '1') return {};
   const normalizedTool = String(tool || '').toLowerCase();
   const normalizedEvent = String(event || '');
   const nativeSessionId = String(input?.conversationId || input?.session_id || '').trim();
