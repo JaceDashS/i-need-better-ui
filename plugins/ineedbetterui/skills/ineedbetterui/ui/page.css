@@ -381,3 +381,18 @@ body{isolation:isolate}
 .hooks-toast-copy:hover,.hooks-toast-copy:focus-visible{color:var(--accent);border-color:var(--accent)}
 .hooks-toast-close{margin-left:auto;padding:0 6px;font-size:16px;line-height:1.2;color:var(--muted);background:transparent;border:none;border-radius:4px}
 .hooks-toast-close:hover,.hooks-toast-close:focus-visible{color:var(--fg)}
+.native-chat{position:sticky;bottom:12px;z-index:14;display:flex;flex-direction:column;gap:8px;margin:20px 0 0;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px var(--shadow-3)}
+.native-chat-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chat-agent-select{min-width:180px;max-width:100%;padding:5px 8px;font-size:13px}
+.chat-agent-status{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--line);border-radius:999px;font-size:11px;font-weight:600;text-transform:lowercase;color:var(--muted);background:var(--nested-bg)}
+.chat-agent-status[data-status="online"]{color:#329b77;border-color:color-mix(in srgb,#329b77 45%,var(--line))}
+[data-theme="dark"] .chat-agent-status[data-status="online"]{color:#5fc79d;border-color:color-mix(in srgb,#5fc79d 45%,var(--line))}
+.chat-agent-status[data-status="busy"]{color:var(--accent);border-color:var(--accent)}
+.chat-agent-status[data-status="offline"]{color:#de5964;border-color:color-mix(in srgb,#de5964 45%,var(--line))}
+[data-theme="dark"] .chat-agent-status[data-status="offline"]{color:#e8828b;border-color:color-mix(in srgb,#e8828b 45%,var(--line))}
+.chat-resume-btn{padding:4px 10px;font-size:12px;font-weight:600;color:var(--accent);border-color:var(--accent);border-radius:7px}
+.chat-resume-btn:hover:enabled,.chat-resume-btn:focus-visible:enabled{background:color-mix(in srgb,var(--accent) 10%,var(--card))}
+.native-chat-row{display:flex;align-items:flex-end;gap:8px}
+.chat-input{flex:1;min-height:42px;max-height:160px;resize:vertical;padding:8px 10px;font:inherit;font-size:14px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px}
+.chat-input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.chat-send{min-width:74px;height:42px;font-weight:600;color:var(--card);background:var(--accent);border-color:var(--accent)}

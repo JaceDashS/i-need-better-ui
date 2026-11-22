@@ -13,9 +13,11 @@ import { handleReadRoutes } from './lib/api/read.mjs';
 import { handleSettingsRoutes } from './lib/api/settings.mjs';
 import { handleOutlineRoutes } from './lib/api/outline.mjs';
 import { handleMutationRoutes } from './lib/api/mutations.mjs';
+import { handleChatRoutes } from './lib/api/chat.mjs';
 import { handleFileRoutes } from './lib/api/files.mjs';
 import { createLocalFileRoutes } from './lib/api/local-files.mjs';
 import { createAgentRegistry, USER_NAME } from './lib/agents.mjs';
+import { createAgentRunner } from './lib/agent-runner.mjs';
 import { detectHookStatus } from './lib/hooks.mjs';
 import { createProjectInfoStore } from './lib/project-info.mjs';
 import { createServerRuntime } from './lib/server-runtime.mjs';
@@ -25,7 +27,7 @@ export async function startProjectServer(feature = {}) {
   const MAX_REQUEST_BYTES = 2_000_000;
   const KINDS = new Set(['question', 'report', 'decision', 'error', 'done', 'other']);
 
-  const projectPath = realProjectPath(process.cwd());
+  const projectPath = realProjectPath(feature.projectPath || process.cwd());
   const sessionId = sessionIdFor(projectPath);
   const sessionDir = recordsDirFor(projectPath);
   const dataPath = path.join(sessionDir, 'transcript.jsonl');
@@ -203,6 +205,7 @@ export async function startProjectServer(feature = {}) {
       } : null,
       answering: answeringSummary(),
       hooksInstalled: detectHookStatus().installed,
+      ...(forPage ? { agents: listAgents() } : {}),
       questionMode: current.questionMode,
       broadcast: serverRuntime.state().broadcastInfo ? { ...serverRuntime.state().broadcastInfo } : null,
       maxResponseChars: current.maxResponseChars,
@@ -354,11 +357,21 @@ export async function startProjectServer(feature = {}) {
     return activeOutlineItem(currentOutlineItems(), agentOutlineOwner(res))?.no;
   }
 
+  function currentOutlineNoForAgent(agentName) {
+    if (!agentName) return undefined;
+    return activeOutlineItem(currentOutlineItems(), {
+      ownerAgent: agentName,
+      ownerSessionId: sessionId,
+      ownerLabel: projectLabel
+    })?.no;
+  }
+
   const projectInfoStore = createProjectInfoStore({
     appName: APP_NAME, sessionId, projectPath, sessionDir, nowIso
   });
   const { readProjectInfo, writeProjectInfo } = projectInfoStore;
-  const { bindAgentSession, identify, listAgents, registerAgent } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
+  const { bindAgentSession, getAgentByName, identify, listAgents, registerAgent, updateAgentSession } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
+  const agentRunner = feature.agentRunner || createAgentRunner({ projectPath });
   const outlineLinkStore = createOutlineLinkStore({
     readProjectInfo,
     writeProjectInfo,
@@ -469,7 +482,33 @@ export async function startProjectServer(feature = {}) {
     isLoopbackRequest: serverRuntime.isLoopbackRequest
   };
 
+  const chatApiContext = {
+    runtime: () => runtime,
+    agentRunner,
+    readJson,
+    requiredText,
+    statusError,
+    jsonResponse,
+    errorResponse,
+    responseState,
+    stateSummary,
+    notifyWatchers,
+    appendEvent,
+    nowIso,
+    answerLocked,
+    currentOutlineNoForAgent,
+    publicEntry: (entry, full) => publicEntry(entry, full, runtime.current.questionMode),
+    isLoopbackRequest: serverRuntime.isLoopbackRequest,
+    bindAgentSession,
+    getAgentByName,
+    listAgents,
+    registerAgent,
+    updateAgentSession
+  };
+
   async function handleApi(req, res, url) {
+    if (await handleChatRoutes(req, res, url, chatApiContext)) return;
+
     if (req.method !== 'GET' && !OPEN_ROUTES.has(url.pathname) && !res.writer) {
       return errorResponse(res, 401, 'Say who you are: send the token from POST /api/agents as the X-Ineedbetterui-Agent header. Register once with the model you run as, then send that header with every write.');
     }
@@ -479,30 +518,6 @@ export async function startProjectServer(feature = {}) {
         if (body.model !== undefined && typeof body.model !== 'string') throw new Error('model must be a string, such as the model you run as.');
         const registered = registerAgent(body.model);
         return jsonResponse(res, 201, { ok: true, ...registered, next: `You are ${registered.agent}. Send token as the X-Ineedbetterui-Agent header with every write, and tell the user this name if they ask who is answering.` });
-      } catch (error) {
-        return errorResponse(res, 400, error.message);
-      }
-    }
-    if (req.method === 'POST' && url.pathname === '/api/agents/session') {
-      if (!res.writer && !serverRuntime.isLoopbackRequest(req)) {
-        return errorResponse(res, 401, 'Say who you are: send the token from POST /api/agents as the X-Ineedbetterui-Agent header.');
-      }
-      try {
-        const body = await readJson(req);
-        if (body.agent !== undefined && body.agent !== null && typeof body.agent !== 'string') throw new Error('agent must be a string.');
-        if (typeof body.tool !== 'string' || !body.tool.trim()) throw new Error('tool must be a non-empty string.');
-        if (typeof body.nativeSessionId !== 'string' || !body.nativeSessionId.trim()) throw new Error('nativeSessionId must be a non-empty string.');
-        const token = typeof req.headers['x-ineedbetterui-agent'] === 'string' && req.headers['x-ineedbetterui-agent'] !== USER_NAME
-          ? req.headers['x-ineedbetterui-agent']
-          : null;
-        const agentName = body.agent || (res.writer && res.writer !== USER_NAME ? res.writer : null);
-        const bound = bindAgentSession({
-          agentName,
-          token,
-          tool: body.tool,
-          nativeSessionId: body.nativeSessionId
-        });
-        return jsonResponse(res, 200, { ok: true, ...bound });
       } catch (error) {
         return errorResponse(res, 400, error.message);
       }
@@ -594,6 +609,20 @@ export async function startProjectServer(feature = {}) {
   await devTools?.beforeStart();
   await serverRuntime.start();
   runtime = loadRuntime(readTranscript());
+  const port = serverRuntime.state().serverPort;
+  return {
+    port,
+    url: port ? `http://127.0.0.1:${port}` : null,
+    serverRuntime,
+    stop: async () => {
+      outlineLinkStore.close();
+      for (const res of watchers) {
+        try { res.end(); } catch {}
+      }
+      watchers.clear();
+      await serverRuntime.stop?.();
+    }
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

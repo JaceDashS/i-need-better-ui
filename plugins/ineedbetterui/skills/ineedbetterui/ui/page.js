@@ -100,6 +100,92 @@
   // they started at their new state and never faded. It is rebuilt only when
   // something in it actually differs.
   let outlineDrawn = null;
+  let chatTools = { antigravity: true, claude: true, codex: true };
+  let chatAgents = [];
+  let chatBusy = false;
+  let chatToolsLoaded = false;
+  let selectedChatAgent = '';
+  const NEW_AGENT_OPTIONS = [
+    { value: 'new:antigravity', label: '+ New Antigravity', tool: 'antigravity' },
+    { value: 'new:claude', label: '+ New Claude Code', tool: 'claude' },
+    { value: 'new:codex', label: '+ New Codex', tool: 'codex' }
+  ];
+  function renderChatComposer() {
+    const nativeChat = document.getElementById('native-chat');
+    if (!nativeChat) return;
+    const local = isThisComputer();
+    nativeChat.hidden = !local;
+    if (!local) return;
+    if (Array.isArray(transcript.state.agents)) {
+      chatAgents = transcript.state.agents;
+    }
+    const select = document.getElementById('chat-agent-select');
+    const statusBadge = document.getElementById('chat-agent-status');
+    const resumeBtn = document.getElementById('chat-resume-btn');
+    const input = document.getElementById('chat-input');
+    const sendBtn = document.getElementById('chat-send');
+    if (!select || !statusBadge || !resumeBtn || !input || !sendBtn) return;
+
+    const options = [];
+    for (const agent of chatAgents) {
+      const isAnswering = Boolean(transcript.state.answering?.open && transcript.state.answering?.agent === agent.name);
+      const status = isAnswering ? 'busy' : (agent.status || 'online');
+      const opt = document.createElement('option');
+      opt.value = 'agent:' + agent.name;
+      opt.textContent = `${agent.name}${agent.tool ? ' (' + agent.tool + ')' : ''} · ${status}`;
+      opt.dataset.status = status;
+      opt.dataset.canResume = String(Boolean(agent.canResume));
+      options.push(opt);
+    }
+    for (const item of NEW_AGENT_OPTIONS) {
+      const opt = document.createElement('option');
+      opt.value = item.value;
+      opt.textContent = item.label;
+      options.push(opt);
+    }
+    const validValues = new Set(options.map(opt => opt.value));
+    if (!selectedChatAgent || !validValues.has(selectedChatAgent)) {
+      const activeAgent = transcript.state.answering?.agent;
+      if (activeAgent && validValues.has('agent:' + activeAgent)) {
+        selectedChatAgent = 'agent:' + activeAgent;
+      } else if (chatAgents.length > 0) {
+        selectedChatAgent = 'agent:' + chatAgents[chatAgents.length - 1].name;
+      } else {
+        selectedChatAgent = 'new:claude';
+      }
+    }
+    select.replaceChildren(...options);
+    select.value = selectedChatAgent;
+
+    if (selectedChatAgent.startsWith('agent:')) {
+      const agentName = selectedChatAgent.slice('agent:'.length);
+      const agent = chatAgents.find(item => item.name === agentName);
+      const isAnswering = Boolean(transcript.state.answering?.open && transcript.state.answering?.agent === agentName);
+      const status = isAnswering ? 'busy' : (agent?.status || 'online');
+      statusBadge.hidden = false;
+      statusBadge.dataset.status = status;
+      statusBadge.textContent = status;
+      statusBadge.title = agent?.lastError || status;
+      resumeBtn.hidden = !(status === 'offline' && agent?.canResume);
+      resumeBtn.disabled = chatBusy || answerOpen();
+      sendBtn.disabled = chatBusy || answerOpen() || status === 'offline';
+    } else {
+      statusBadge.hidden = true;
+      resumeBtn.hidden = true;
+      sendBtn.disabled = chatBusy || answerOpen();
+    }
+    input.disabled = chatBusy;
+  }
+  async function loadChatTools() {
+    if (!isThisComputer()) return;
+    try {
+      const data = await fetchJson('/api/chat/tools', { cache: 'no-store' });
+      if (data.tools && typeof data.tools === 'object') chatTools = data.tools;
+      if (Array.isArray(data.agents)) chatAgents = data.agents;
+      chatToolsLoaded = true;
+      renderChatComposer();
+    } catch {}
+  }
   function renderOutline() {
     const hasItems = Array.isArray(transcript.state.outline) && transcript.state.outline.length > 0;
     const isLinked = Boolean(transcript.state.outlineLink && transcript.state.outlineLink.port);
@@ -299,6 +385,11 @@
     cancelButton.textContent = L().cancelAnswer;
     cancelButton.disabled = cancelBusy || !isThisComputer();
     cancelButton.title = isThisComputer() ? '' : L().cancelAnswerLocalOnly;
+    renderChatComposer();
+    if (isThisComputer() && !chatToolsLoaded) {
+      chatToolsLoaded = true;
+      void loadChatTools();
+    }
     updateScrollBottomButton();
   }
   // The turn is what gets the transition, so it is switched on for the length of
@@ -534,6 +625,91 @@
         hooksToastCopy.textContent = L().codeCopied;
         setTimeout(() => { hooksToastCopy.textContent = 'Copy'; }, 1400);
       } catch {}
+    });
+  }
+  const chatAgentSelect = document.getElementById('chat-agent-select');
+  const chatInput = document.getElementById('chat-input');
+  const chatSend = document.getElementById('chat-send');
+  const chatResumeBtn = document.getElementById('chat-resume-btn');
+  if (chatAgentSelect) {
+    chatAgentSelect.addEventListener('change', () => {
+      selectedChatAgent = chatAgentSelect.value;
+      renderChatComposer();
+    });
+  }
+  async function submitNativeChat() {
+    if (!isThisComputer() || chatBusy || answerOpen() || !chatInput) return;
+    const text = (chatInput.value || '').trim();
+    if (!text) return;
+    chatBusy = true;
+    renderChatComposer();
+    try {
+      if (selectedChatAgent.startsWith('new:')) {
+        const tool = selectedChatAgent.slice('new:'.length);
+        const result = await fetchJson('/api/chat/spawn', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' },
+          body: JSON.stringify({ tool, text })
+        });
+        chatInput.value = '';
+        if (result.agent) selectedChatAgent = 'agent:' + result.agent;
+        if (result.state) transcript.setState(result.state);
+      } else if (selectedChatAgent.startsWith('agent:')) {
+        const agent = selectedChatAgent.slice('agent:'.length);
+        const result = await fetchJson('/api/chat/send', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' },
+          body: JSON.stringify({ agent, text })
+        });
+        chatInput.value = '';
+        if (result.state) transcript.setState(result.state);
+      }
+      await loadChatTools();
+      transcript.scheduleRefresh();
+    } catch (error) {
+      await loadChatTools();
+      window.alert(error.message);
+    } finally {
+      chatBusy = false;
+      renderChatComposer();
+    }
+  }
+  async function submitChatResume() {
+    if (!isThisComputer() || chatBusy || !selectedChatAgent.startsWith('agent:')) return;
+    const agent = selectedChatAgent.slice('agent:'.length);
+    const text = (chatInput?.value || '').trim();
+    chatBusy = true;
+    renderChatComposer();
+    try {
+      const result = await fetchJson('/api/chat/resume', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' },
+        body: JSON.stringify(text ? { agent, text } : { agent })
+      });
+      if (text && chatInput) chatInput.value = '';
+      if (result.state) transcript.setState(result.state);
+      await loadChatTools();
+      transcript.scheduleRefresh();
+    } catch (error) {
+      await loadChatTools();
+      window.alert(error.message);
+    } finally {
+      chatBusy = false;
+      renderChatComposer();
+    }
+  }
+  if (chatSend) {
+    chatSend.addEventListener('click', () => { void submitNativeChat(); });
+  }
+  if (chatResumeBtn) {
+    chatResumeBtn.addEventListener('click', () => { void submitChatResume(); });
+  }
+  if (chatInput) {
+    chatInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        void submitNativeChat();
+      }
     });
   }
   // Clearing the outline is the user's call; the agent only moves items to done.

@@ -268,7 +268,7 @@ try {
   const boundAgent = agentsList.find(a => a.name === agentName);
   check(
     'POST /api/agents/session updates agent metadata with tool and nativeSessionId',
-    boundAgent?.tool === 'claude' && boundAgent?.nativeSessionId === 'claude-sess-2',
+    boundAgent?.tool === 'claude' && boundAgent?.canResume === true && !('nativeSessionId' in boundAgent),
     boundAgent
   );
 
