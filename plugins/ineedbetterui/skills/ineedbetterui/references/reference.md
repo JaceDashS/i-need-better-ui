@@ -46,7 +46,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | Path | Role |
 |---|---|
 | `package.json` | npm package `@jace-s/ineedbetterui` (command `ineedbetterui`, install script, `files`) |
-| `bin/ineedbetterui.mjs` | Command: start the server, `stop`, `status`, `register`, `record`, `progress`, `attach`, `messages`, `install`, `uninstall` ([3.3](#33-npm-commands)) |
+| `bin/ineedbetterui.mjs` | Command: start the server, `stop`, `status`, `register`, `record`, `progress`, `attach`, `outline`, `messages`, `install`, `uninstall` ([3.3](#33-npm-commands)) |
 | `plugins/ineedbetterui/skills/ineedbetterui/` | The skill folder, shared by the npm package and the (phase 2) marketplace |
 | `…/ineedbetterui.mjs` | Server: record storage, API, server lifecycle |
 | `…/lib/paths.mjs` | Session ID and records folder rules, shared by the server and `bin` |
@@ -54,7 +54,8 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `.../lib/transcript.mjs` | Transcript replay, current state and hash-chain reconstruction |
 | `.../lib/sync.mjs` | Agent synchronization results, next hints and public entry views |
 | `.../lib/answer-watch.mjs` | The progress clock: answers an open `progress --wait` when progress is overdue, and marks the answer `quiet` ([6.4](#64-answers-and-the-pinned-document)) |
-| `.../lib/outline.mjs` | Outline validation, editing and derived status calculation |
+| `.../lib/outline.mjs` | Outline validation, editing, step claim locking and derived status calculation |
+| `.../lib/outline-link.mjs` | Port-based hub-spoke outline sharing, proxy forwarding, background SSE sync and hub port rediscovery |
 | `.../lib/checks.mjs` | Reply limits, exact text-patch validation and broken-text detection (`brokenTextPath`, shared with the command) |
 | `.../lib/project-info.mjs` | Atomic project.json updates, open.html and legacy server files |
 | `.../lib/server-runtime.mjs` | Port selection, start locking, server reuse and caller-supplied transport hooks |
@@ -89,7 +90,7 @@ The npm package holds only `package.json`, `README.md`, `bin/` and `plugins/inee
 | `transcript.jsonl` | The transcript |
 | `cli-heads.json` | Each agent token's last head, so `record` can send `knownHead` by itself ([3.4](#34-recording-from-the-command-line)). Once it holds more than 100, the heads of tokens no longer in `project.json` are dropped on the next write: those agents were forgotten after 7 days and their tokens are refused from then on |
 | `files/<id>/<name>` | Copies of the files agents attached, one folder per upload. Kept across resets; delete a folder to remove its file ([6.8](#68-attached-files)) |
-| `project.json` | `app`, `sessionId`, `projectPath`, `createdAt`, `lastStartedAt`, while a server runs `server: {port, pid, startedAt}` (the one place that says where it runs), and `agents`, the registered agents keyed by their token ([6.5](#65-who-wrote-it)) |
+| `project.json` | `app`, `sessionId`, `projectPath`, `createdAt`, `lastStartedAt`, while a server runs `server: {port, pid, startedAt}` (the one place that says where it runs), `agents`, the registered agents keyed by their token ([6.5](#65-who-wrote-it)), and optional `outlineLink: {port, sessionId, projectPath, label, linkedAt}` when sharing another local server's outline |
 | `open.html` | While a server runs: open it in a browser to go to the page |
 | `start.lock` | Exists only for the moment a start is checking, binding and recording (see [3.2](#32-resuming-a-session)) |
 
@@ -139,6 +140,9 @@ Running again in the same folder reuses that project's server in the same mode. 
 | `ineedbetterui progress "…"` | Say what you are doing; not recorded |
 | `ineedbetterui progress --wait "…"` | The same, then stay open until progress is overdue or the answer closes; run it in the background |
 | `ineedbetterui attach <path> [--name N]` | Give the user a file: uploads a copy and returns its download link ([6.8](#68-attached-files)) |
+| `ineedbetterui outline [status]` | Print the current outline items, version and port-link status ([6.7](#67-outline)) |
+| `ineedbetterui outline link --port P` | Link this project's outline to another running local `ineedbetterui` server on `--port` `P` |
+| `ineedbetterui outline unlink` | Stop sharing a linked outline port and return to this project's own outline |
 | `ineedbetterui messages --beforeHead H [--limit N]` | Request one older message batch |
 | `ineedbetterui tutorial` | Create a fresh folder under the OS temporary directory, start an independent tutorial server there on its own port, and print `{ok, purpose, folder, url, pid}` |
 | `ineedbetterui stop` | Stop this folder's server (found through `project.json` and checked through the health session ID), then clear its `server` entry and `open.html` |
@@ -289,8 +293,12 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `GET` | `/api/local` | Read a linked project file for the page viewer; query `path` is the project-relative path | `200`, `400`, `404` |
 | `GET` | `/api/outline` | `{ok, version, items}`; `items` is empty when there is no outline | `200` |
 | `PATCH` | `/api/outline` | Make the outline, or edit its titles, types and numbering | `200`, `409` |
-| `PATCH` | `/api/outline/status` | Move item statuses, one step each | `200`, `409` |
-| `DELETE` | `/api/outline` | Clear the outline. The page on this computer only | `200`, `403` |
+| `PATCH` | `/api/outline/status` | Move item statuses, one step each, and claim/release leaf ownership | `200`, `409` |
+| `POST` | `/api/outline/release` | Release an active outline step claim and reset it to `pending` | `200`, `400`, `409` |
+| `GET` | `/api/outline/link` | Current hub-spoke outline link status (`{ok, linked, outlineLink}`) | `200` |
+| `POST` | `/api/outline/link` | Link this server's outline to another local `ineedbetterui` hub port (`{port}`). This computer only | `200`, `400`, `403` |
+| `DELETE` | `/api/outline/link` | Unlink this server from a shared outline hub. This computer only | `200`, `403` |
+| `DELETE` | `/api/outline` | Clear the outline. The page on this computer only | `200`, `403`, `409` |
 | `POST` | `/api/pin` | Set or clear the pin | `200` |
 | `POST` | `/api/pin/reply` | Turn Add reply on or off for the pinned entry (the page's switch) | `200` |
 | `POST` | `/api/reply-target` | Renamed: refused with a pointer to `/api/pin/reply` | `400` |
@@ -385,8 +393,10 @@ Everything else stays in `state`. `next` repeats the essentials in words (Add re
 | `POST /api/answer/cancel` | `{question?}`, the question the page means to cancel. Refused unless the page on this computer sends it, and with `409` when no question is waiting or when `question` is no longer the open answer's (another agent, or a newer message, has taken the answer since). It works past the 10-minute lock too, for an answer nobody gave. It appends a `cancel` event that closes the answer, marks the question `cancelled` and leaves the transcript otherwise untouched |
 | `POST /api/progress` | `{text}`, 1 to 200 characters, in the language of the conversation. It starts the answer's ten minutes again ([6.4](#64-answers-and-the-pinned-document)). Refused with `409` when no question is waiting. It writes nothing (`written` is `false`), replaces whatever was there, and is cleared by any entry, so a stopped answer leaves no stale line behind. It lives in memory only, so a restarted server has none. With `wait:true` the response is held: it comes with `waited:"prompt"` once 3 minutes pass without progress, `"cancelled"` the moment the user cancels the answer, `"closed"` when it closes otherwise, or `"replaced"` when another `wait:true` arrives. Progress without `wait` moves the clock and leaves an open wait as it is; `wait` other than a boolean is refused |
 | `PATCH /api/outline` | `{items}`, an array of `{no, title, type, description?}` with a non-empty `no` and `title`, an optional Markdown `description` (trimmed, up to 4,000 Unicode characters; omitted when empty), and no repeated `no`. A `status` in an item is refused. With no outline this makes one, every item `pending`. With an outline this edits it and needs the current `version` (`409` otherwise): each `no` that was already there keeps its status, each new `no` starts `pending`, the list may not get shorter, and a `no` that is not `pending` may not disappear. A request that would leave the outline as it is writes nothing and returns `deduplicated:true`, whatever its `version` ([6.6](#66-repeated-writes)). The response carries the new `outlineVersion` |
-| `PATCH /api/outline/status` | `{items}`, an array of `{no, status}`, and optionally `version`. Each `no` must be in the outline, appear once, and have no sub-items. Each move is one step along `pending` - `active` - `done`. The whole request applies or none of it does. Moves that leave every status as it is write nothing and return `deduplicated:true`, even with an old `version` |
-| `DELETE /api/outline` | No body. Refused with `403` unless it comes from the page (`X-Ineedbetterui-Agent: user`) on this computer |
+| `PATCH /api/outline/status` | `{items}`, an array of `{no, status}`, and optionally `version`. Each `no` must be in the outline, appear once, and have no sub-items. Each move is one step along `pending` - `active` - `done`. Moving a leaf to `active` attaches a `claim` (`{ownerAgent, ownerSessionId, ownerLabel, claimedAt, lastHeartbeatAt}`) for the caller; moving it to `done` or `pending` clears the claim. If another agent/session holds a fresh claim (heartbeat younger than 10 minutes), modifying that leaf is refused with `409` naming the owner. The whole request applies or none of it does. Moves that leave every status and claim owner as it is write nothing and return `deduplicated:true`, even with an old `version` |
+| `POST /api/outline/release` | `{no, force?}`: releases the claim on leaf `no` and resets its status from `active` to `pending`. An agent may release its own claim or a stale claim (≥ 10 minutes without heartbeat); releasing another agent's fresh claim is refused with `409`. The page on this computer (`X-Ineedbetterui-Agent: user` on loopback) may release any claim |
+| `GET /api/outline/link`, `POST /api/outline/link`, `DELETE /api/outline/link` | Inspect, establish (`{port}` with `--port`), or remove a loopback link to another running `ineedbetterui` server's outline. Linking and unlinking are accepted only from this computer (`127.0.0.1` / `::1`) |
+| `DELETE /api/outline` | No body. Refused with `403` unless it comes from the page (`X-Ineedbetterui-Agent: user`) on this computer, and with `409` on a linked spoke (clear on the hub or unlink first) |
 | `POST /api/pin` | `{target}`: an entry ID (not a question) or `null` |
 | `POST /api/pin/reply` | `{active: true \| false, persistent?: true \| false}`: Add reply for the pinned entry (a reply must be pinned to turn it on). The page calls this; agents send their edit to `POST /api/pin/edit`, and anything else sent here is refused with that pointer |
 | `POST /api/reset` | `{confirm:true}`. Accepted only from the page (`X-Ineedbetterui-Agent: user`) on this computer, and not while an answer is open (`409`). Agents are refused and told to point the user to the button |
@@ -473,7 +483,7 @@ A write sent again after its response was lost — the server restarted, the com
 | Reply | No answer is open and the last entry is the same agent's reply with the same `kind`, `heading` and `body` |
 | Pin edit | No answer is open and the last entry is the same agent's version with the same `old`/`new` (every one of `edits`, in order) and, when sent, `heading` |
 | Attached file | A file with the same name and bytes is already under `files/`, attached by any agent: its link comes back |
-| Outline edit or status move | Applying it leaves the outline exactly as it is (numbers, titles, types, descriptions and statuses). This holds whatever `version` it carries; only a request that would change something needs the current one |
+| Outline edit or status move | Applying it leaves the outline exactly as it is (numbers, titles, types, descriptions, statuses and claim owners). This holds whatever `version` it carries; only a request that would change something needs the current one |
 
 Only the last entry is compared for replies and pin edits, so the same text after any other entry is new and refused as usual. `POST /api/pin`, `POST /api/pin/reply`, `PATCH /api/settings` and `POST /api/progress` set a value, so sending one again leaves the same state and needs no check.
 
@@ -489,7 +499,9 @@ The server does not number the user's messages. An agent that never records a me
 - An outline `no` containing `-` marks a sub-item of the `no` before the `-`: `2-1` belongs to `2`.
 - Each item may carry an optional `description` (a Markdown string trimmed on write, at most 4,000 Unicode code points; omitted when empty) for agent task details or completion criteria. It is returned to agents in `GET /api/outline`, `GET /api/state` and active `brief.outline`, and stripped from page requests (`X-Ineedbetterui-Agent: user`).
 - **Only an item without sub-items carries a status of its own.** A parent's status is worked out from its sub-items and sent out with the outline: `active` while any of them is `active`, `done` once all are `done`, else `pending`. Sending a status for a parent is refused, so a parent can never disagree with what is under it.
-- Several items are `active` at once (a parent and the sub-item running inside it). Nothing records which one is "current": the `active` item with no sub-items is the step being worked on, and it is what `brief.outline` names.
+- Several items are `active` at once (a parent and the sub-item running inside it, or different leaves claimed by different agents). Nothing records a separate `current` flag: for each agent, `activeOutlineItem` selects the `active` leaf claimed by that agent (`ownerSessionId` and `ownerAgent`), falling back to an unclaimed `active` leaf, and that is what `brief.outline`, `outlineNo` and the `next` step hint name.
+- **Step claim locking**: when an agent marks a leaf `active` via `PATCH /api/outline/status`, the server records `item.claim = {ownerAgent, ownerSessionId, ownerLabel, claimedAt, lastHeartbeatAt}`. While that claim is fresh (under 10 minutes since `lastHeartbeatAt`), another agent or session trying to claim, finish or reset that step receives `409` naming the current owner (`ownerLabel · ownerAgent`) and picks another `pending` step instead. Every `POST /api/entries`, `POST /api/pin/edit` and `POST /api/progress` refreshes `lastHeartbeatAt` on the calling agent's active claim. Once 10 minutes pass without a heartbeat, the claim is marked `stale: true` on the page and another agent can take it over with `PATCH /api/outline/status` or release it with `POST /api/outline/release`. The user on the local page can release any claim at any time with the `Release` button in the outline table.
+- **Port-shared outline (Hub-Spoke)**: multiple local `ineedbetterui` servers (for example across worktrees or parallel agent sessions) can share one outline while keeping their own conversation transcripts. Linking a spoke server to a hub port via `ineedbetterui outline link --port <port>` (or `POST /api/outline/link` / the `Link port` button in the outline header) saves `outlineLink` in the spoke's `project.json`, subscribes to the hub's `/api/events` SSE stream, and proxies `GET`/`PATCH /api/outline`, `PATCH /api/outline/status` and `POST /api/outline/release` to the hub with `X-Ineedbetterui-Outline-Owner` over loopback. If the hub restarts on a new port, the spoke reads `<hubProjectPath>/node_modules/.ineedbetterui/project.json` to rediscover the port automatically. `ineedbetterui outline unlink` (or `DELETE /api/outline/link`) returns the spoke to its own local outline.
 - The three jobs are separate: `PATCH /api/outline` shapes the outline, `PATCH /api/outline/status` moves statuses, and only the user clears it. An agent that has finished moves every item to `done` and leaves the outline standing.
 - Statuses move with the work: a step becomes `active` when the agent starts it and `done` when it is finished, before the next one starts. While steps remain, every write's `next` names the active step, or asks for one to be made `active` when an answer is open and none is.
 - The version counts outline changes and resets and never goes back, so a new outline never reuses a number. Every write response carries `outlineVersion` while there is an outline: an agent that sees a number other than the one it remembers reads `GET /api/outline`.
@@ -607,6 +619,7 @@ node tests/run-all.mjs
 | `tests/sync-test.mjs` | Storage and git exclusion, session resume, hash sync, restart, moving the folder, local-only settings and page elements, four simultaneous starts (fresh, with an older info file, and with the project port held by another program) ending with one server, a stale `start.lock` |
 | `tests/render-test.mjs` | Highlighting, Markdown escaping, notes refused, paging past 1000 entries |
 | `tests/core-test.mjs` | Question mode, deduplication, answers and progress (with the progress clock shortened through `INEEDBETTERUI_PROGRESS_PROMPT_MS` and `INEEDBETTERUI_PROGRESS_QUIET_MS`), agent names and who may answer, character limit, revisions refused, pin edits, outline, `next`, request checks, event stream, entry paging, the page without data, multi-agent sync, reset |
+| `tests/outline-share-test.mjs` | Multi-agent outline step claim locking, 409 conflicts, per-agent `brief.outline` and `outlineNo` scoping, heartbeat refresh, stale claim takeover, manual claim release, hub-spoke port linking, hub restart port rediscovery, `ineedbetterui outline` CLI |
 | `tests/broadcast-test.mjs` | Broadcast package contents, both packages installed into a temporary global prefix, finding the core, version refusal, mode switching, access tokens, QR and broadcast UI, the install hint in local settings, the development switch |
 | `tests/cli-test.mjs` | Package contents, global install into a temporary prefix, skill registration, `stop`, `uninstall` |
 | `tests/docs-test.mjs` | This document names every endpoint, query option, event type, command, flag and skill file in the code |

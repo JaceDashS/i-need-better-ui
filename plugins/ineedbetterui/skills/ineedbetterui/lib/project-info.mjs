@@ -42,7 +42,7 @@ export function createProjectInfoStore({ appName, sessionId, projectPath, sessio
     try { return JSON.parse(fs.readFileSync(projectInfoPath(), 'utf8')); } catch { return null; }
   }
 
-  function writeProjectInfo(server, agents) {
+  function writeProjectInfo(server, agents, outlineLink) {
     const previous = readProjectInfo();
     const keepServer = server === undefined ? previous?.server : server;
     const info = {
@@ -55,6 +55,8 @@ export function createProjectInfoStore({ appName, sessionId, projectPath, sessio
     if (keepServer) info.server = keepServer;
     const keepAgents = agents === undefined ? previous?.agents : agents;
     if (keepAgents && Object.keys(keepAgents).length) info.agents = keepAgents;
+    const keepOutlineLink = outlineLink === undefined ? previous?.outlineLink : outlineLink;
+    if (keepOutlineLink) info.outlineLink = keepOutlineLink;
     const temp = `${projectInfoPath()}.${process.pid}.tmp`;
     fs.writeFileSync(temp, `${JSON.stringify(info, null, 2)}\n`, 'utf8');
     fs.renameSync(temp, projectInfoPath());

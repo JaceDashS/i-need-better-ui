@@ -110,7 +110,7 @@ export function messagesBeforeHead(runtime, beforeHead, limit) {
   };
 }
 
-export function nextHint(runtime, writer, sync, replyTarget = null) {
+export function nextHint(runtime, writer, sync, replyTarget = null, outlineItems = runtime.current.outline.items, owner = null) {
   const hints = [];
   if (sync.status === 'none' || sync.status === 'unknown') {
     if (sync.unseenCount) hints.push('sync.unseen holds the conversation so far (possibly with other agents); read it and continue from it.');
@@ -134,7 +134,7 @@ export function nextHint(runtime, writer, sync, replyTarget = null) {
   } else {
     hints.push("When the user's next message arrives, record it as a question (rawBody + cleanedBody) before any other step: before reading files, running commands or planning the answer.");
   }
-  const outlineHint = answering.cancelled ? null : outlineStepHint(runtime.current.outline.items, answering.open);
+  const outlineHint = answering.cancelled ? null : outlineStepHint(outlineItems, answering.open, owner);
   if (outlineHint) hints.push(outlineHint);
   // On the first write of an agent that knows nothing, and every tenth question
   // after that: often enough to outlast a compaction, rare enough to ignore.

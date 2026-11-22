@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { messagesBeforeHead } from '../sync.mjs';
 
 export function handleReadRoutes(req, res, url, context) {
@@ -7,7 +8,20 @@ export function handleReadRoutes(req, res, url, context) {
     return true;
   }
   if (req.method === 'GET' && url.pathname === '/api/health') {
-    context.jsonResponse(res, 200, { ok: true, app: context.appName, sessionId: context.sessionId, pid: process.pid, port: serverPort, mode: context.mode, broadcast: broadcastMode === true });
+    const loopback = context.isLoopbackRequest ? context.isLoopbackRequest(req) : true;
+    const projectFields = loopback && context.projectPath
+      ? { projectName: path.basename(context.projectPath), projectPath: context.projectPath }
+      : {};
+    context.jsonResponse(res, 200, {
+      ok: true,
+      app: context.appName,
+      sessionId: context.sessionId,
+      pid: process.pid,
+      port: serverPort,
+      mode: context.mode,
+      broadcast: broadcastMode === true,
+      ...projectFields
+    });
     return true;
   }
   // Who is registered here and how far each one got. An agent whose context

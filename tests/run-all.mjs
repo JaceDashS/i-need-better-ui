@@ -3,7 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const suites = ['docs-test.mjs', 'sync-test.mjs', 'render-test.mjs', 'core-test.mjs', 'cli-test.mjs', 'broadcast-test.mjs', 'tutorial-test.mjs'];
+const suites = ['docs-test.mjs', 'sync-test.mjs', 'render-test.mjs', 'core-test.mjs', 'outline-share-test.mjs', 'cli-test.mjs', 'broadcast-test.mjs', 'tutorial-test.mjs'];
 const failed = [];
 
 for (const suite of suites) {

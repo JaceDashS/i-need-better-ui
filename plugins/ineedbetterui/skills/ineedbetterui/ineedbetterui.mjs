@@ -6,7 +6,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP_NAME, realProjectPath, recordsDirFor, sessionIdFor } from './lib/paths.mjs';
 import { ingestLine, loadRuntime, QUESTION_MODES } from './lib/transcript.mjs';
 import { answerBrief, nextHint, publicEntry, SHORT_REMINDER, syncResult } from './lib/sync.mjs';
-import { activeOutlineItem, derivedOutline, mergeOutlineEdit, pageOutline, readOutlineInput, stepOutlineStatus } from './lib/outline.mjs';
+import { activeOutlineItem, derivedOutline, mergeOutlineEdit, pageOutline, readOutlineInput, releaseOutlineClaim, stepOutlineStatus, touchOutlineClaim } from './lib/outline.mjs';
+import { createOutlineLinkStore, parseOutlineOwnerHeader } from './lib/outline-link.mjs';
 import { applyPatch, BROKEN_TEXT_HINT, brokenTextPath, enforceResponseLimit, refuseFinal, requiredText, statusError } from './lib/checks.mjs';
 import { handleReadRoutes } from './lib/api/read.mjs';
 import { handleSettingsRoutes } from './lib/api/settings.mjs';
@@ -109,15 +110,79 @@ export async function startProjectServer(feature = {}) {
     });
   }
 
+  const projectLabel = path.basename(projectPath);
+
+  function currentOutlineItems() {
+    return outlineLinkStore?.isLinked()
+      ? outlineLinkStore.getCachedOutline().items
+      : runtime.current.outline.items;
+  }
+
+  function currentOutlineVersion() {
+    return outlineLinkStore?.isLinked()
+      ? outlineLinkStore.getCachedOutline().version
+      : runtime.outlineVersion;
+  }
+
+  function resolveOutlineOwner(req, res) {
+    const loopback = serverRuntime.isLoopbackRequest(req);
+    if (res?.outlineOwner && loopback) {
+      return {
+        ownerAgent: res.outlineOwner.ownerAgent || res.writer || '',
+        ownerSessionId: res.outlineOwner.ownerSessionId || sessionId,
+        ownerLabel: res.outlineOwner.ownerLabel || projectLabel,
+        fromPage: res.outlineOwner.fromPage === true,
+        touch: res.outlineOwner.touch === true
+      };
+    }
+    if (!res?.writer) return null;
+    return {
+      ownerAgent: res.writer,
+      ownerSessionId: sessionId,
+      ownerLabel: projectLabel,
+      fromPage: Boolean(res.fromPage && loopback),
+      touch: false
+    };
+  }
+
+  function agentOutlineOwner(res) {
+    if (res?.outlineOwner) {
+      return {
+        ownerAgent: res.outlineOwner.ownerAgent || res.writer || '',
+        ownerSessionId: res.outlineOwner.ownerSessionId || sessionId,
+        ownerLabel: res.outlineOwner.ownerLabel || projectLabel
+      };
+    }
+    if (!res?.writer || res.fromPage) return null;
+    return {
+      ownerAgent: res.writer,
+      ownerSessionId: sessionId,
+      ownerLabel: projectLabel
+    };
+  }
+
+  async function touchAgentOutlineClaim(res) {
+    const owner = agentOutlineOwner(res);
+    if (!owner) return false;
+    if (outlineLinkStore?.isLinked()) {
+      await outlineLinkStore.fetchCachedOutline({ owner: { ...owner, touch: true } });
+      return true;
+    }
+    return touchOutlineClaim(runtime.current.outline.items, owner, nowIso());
+  }
+
   function writeResponse(res, status, payload, knownHead, ownHash = null, { brief = false } = {}) {
     const sync = syncResult(runtime, knownHead, { ownHash });
-    const briefField = brief ? { brief: answerBrief(runtime, sync, activeReplyTarget(), activeOutlineItem(runtime.current.outline.items)) } : {};
-    return jsonResponse(res, status, { ok: true, ...payload, ...briefField, ...outlineVersionField(), state: responseState(res), sync, next: nextHint(runtime, res.writer, sync, activeReplyTarget()) });
+    const owner = agentOutlineOwner(res);
+    const items = currentOutlineItems();
+    const briefField = brief ? { brief: answerBrief(runtime, sync, activeReplyTarget(), activeOutlineItem(items, owner)) } : {};
+    return jsonResponse(res, status, { ok: true, ...payload, ...briefField, ...outlineVersionField(), state: responseState(res), sync, next: nextHint(runtime, res.writer, sync, activeReplyTarget(), items, owner) });
   }
 
 
   function stateSummary(forPage = false) {
     const current = runtime.current;
+    const outlineItems = currentOutlineItems();
     const lastEntry = current.entries.at(-1);
     const candidatePinTarget = current.pin?.target ? current.byId.get(current.pin.target) : null;
     const pinTarget = candidatePinTarget && candidatePinTarget.kind !== 'question'
@@ -126,7 +191,8 @@ export async function startProjectServer(feature = {}) {
     const replyActive = Boolean(pinTarget && current.pinReply === pinTarget.id);
     return {
       mode: 'record',
-      outline: forPage ? pageOutline(current.outline.items) : derivedOutline(current.outline.items),
+      outline: forPage ? pageOutline(outlineItems) : derivedOutline(outlineItems),
+      outlineLink: outlineLinkStore ? outlineLinkStore.status() : null,
       pin: pinTarget ? {
         target: pinTarget.id,
         source: current.pin.source,
@@ -174,7 +240,7 @@ export async function startProjectServer(feature = {}) {
   // The outline's version, only while there is an outline. An agent that sees a
   // number different from the one it remembers reads GET /api/outline.
   function outlineVersionField() {
-    return runtime.current.outline.items.length ? { outlineVersion: runtime.outlineVersion } : {};
+    return currentOutlineItems().length ? { outlineVersion: currentOutlineVersion() } : {};
   }
 
   function errorResponse(res, status, message, extra = {}) {
@@ -282,8 +348,8 @@ export async function startProjectServer(feature = {}) {
 
   // The outline step a reply belongs to, written down as it is recorded so the
   // page can tie the two together. The agent sends nothing for this.
-  function currentOutlineNo() {
-    return activeOutlineItem(runtime.current.outline.items)?.no;
+  function currentOutlineNo(res) {
+    return activeOutlineItem(currentOutlineItems(), agentOutlineOwner(res))?.no;
   }
 
   const projectInfoStore = createProjectInfoStore({
@@ -291,6 +357,18 @@ export async function startProjectServer(feature = {}) {
   });
   const { readProjectInfo, writeProjectInfo } = projectInfoStore;
   const { identify, listAgents, registerAgent } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
+  const outlineLinkStore = createOutlineLinkStore({
+    readProjectInfo,
+    writeProjectInfo,
+    sessionId,
+    projectPath,
+    nowIso,
+    onRemoteChange: () => {
+      runtime.stateVersion += 1;
+      notifyWatchers();
+    }
+  });
+  process.on('exit', () => outlineLinkStore.close());
   // A source checkout carries development tools in scripts/dev-tools.mjs. The
   // npm package does not ship that folder, so an installed server never loads them.
   const devToolsPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'scripts', 'dev-tools.mjs');
@@ -302,7 +380,7 @@ export async function startProjectServer(feature = {}) {
     requestHandler, ensureSessionDir, nowIso, appendEvent, projectInfoStore
   });
 
-  const OPEN_ROUTES = new Set(['/api/agents']);
+  const OPEN_ROUTES = new Set(['/api/agents', '/api/outline/link']);
 
   const fileApiContext = { sessionDir, readJson, jsonResponse, errorResponse };
   const handleLocalFileRoutes = createLocalFileRoutes({
@@ -313,6 +391,8 @@ export async function startProjectServer(feature = {}) {
     appName: APP_NAME,
     mode: feature.mode || 'local',
     sessionId,
+    projectPath,
+    isLoopbackRequest: serverRuntime.isLoopbackRequest,
     state: () => ({ runtime, ...serverRuntime.state() }),
     openWatch,
     jsonResponse,
@@ -337,6 +417,10 @@ export async function startProjectServer(feature = {}) {
 
   const outlineApiContext = {
     runtime: () => runtime,
+    sessionId,
+    projectLabel,
+    outlineLinkStore,
+    resolveOutlineOwner,
     readJson,
     jsonResponse,
     errorResponse,
@@ -349,7 +433,9 @@ export async function startProjectServer(feature = {}) {
     pageOutline,
     readOutlineInput,
     mergeOutlineEdit,
-    stepOutlineStatus
+    stepOutlineStatus,
+    releaseOutlineClaim,
+    touchOutlineClaim
   };
 
   const mutationApiContext = {
@@ -367,6 +453,7 @@ export async function startProjectServer(feature = {}) {
     activeReplyTarget,
     enforceResponseLimit,
     currentOutlineNo,
+    touchAgentOutlineClaim,
     nowIso,
     appendEvent,
     errorResponse,
@@ -453,7 +540,16 @@ export async function startProjectServer(feature = {}) {
       try {
         const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
         res.writer = identify(req);
-        res.fromPage = res.writer === USER_NAME;
+        if (serverRuntime.isLoopbackRequest(req) && req.headers['x-ineedbetterui-outline-owner']) {
+          const owner = parseOutlineOwnerHeader(String(req.headers['x-ineedbetterui-outline-owner']));
+          if (owner) {
+            res.outlineOwner = owner;
+            if (!res.writer && url.pathname.startsWith('/api/outline')) {
+              res.writer = owner.fromPage ? USER_NAME : (owner.ownerAgent || null);
+            }
+          }
+        }
+        res.fromPage = res.outlineOwner ? res.outlineOwner.fromPage === true : res.writer === USER_NAME;
         const refusal = requestRefusal(req, url);
         // A rejected transport request must not receive transcript state or a shared URL.
         if (refusal) return jsonResponse(res, 403, { ok: false, error: refusal, written: false });

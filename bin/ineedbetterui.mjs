@@ -469,6 +469,57 @@ async function messages(argv) {
   if (!response.ok) process.exitCode = 1;
 }
 
+async function outline(argv) {
+  const { flags, rest } = readFlags(argv);
+  const sub = rest[0] || 'status';
+  const { base } = await runningBase();
+  if (sub === 'status') {
+    const [outlineData, linkData] = await Promise.all([
+      (await fetch(`${base}/api/outline`)).json(),
+      (await fetch(`${base}/api/outline/link`)).json()
+    ]);
+    const ok = outlineData?.ok !== false && linkData?.ok !== false;
+    console.log(JSON.stringify({
+      ok,
+      version: outlineData?.version ?? 0,
+      items: outlineData?.items || [],
+      linked: Boolean(linkData?.linked),
+      outlineLink: linkData?.outlineLink || null,
+      ...(outlineData?.error ? { error: outlineData.error } : {})
+    }, null, 2));
+    if (!ok) process.exitCode = 1;
+    return;
+  }
+  if (sub === 'link') {
+    const rawPort = flags.port ?? rest[1];
+    const port = Number(rawPort);
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+      throw new Error(`outline link needs --port <port>, for example: ${APP_NAME} outline link --port 41234.`);
+    }
+    const response = await fetch(`${base}/api/outline/link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Ineedbetterui-Agent': 'user' },
+      body: JSON.stringify({ port })
+    });
+    const data = await response.json();
+    console.log(JSON.stringify(data, null, 2));
+    if (!response.ok) process.exitCode = 1;
+    return;
+  }
+  if (sub === 'unlink') {
+    const response = await fetch(`${base}/api/outline/link`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Ineedbetterui-Agent': 'user' },
+      body: '{}'
+    });
+    const data = await response.json();
+    console.log(JSON.stringify(data, null, 2));
+    if (!response.ok) process.exitCode = 1;
+    return;
+  }
+  throw new Error(`Unknown outline command "${sub}". Use "${APP_NAME} outline [status]", "${APP_NAME} outline link --port <port>", or "${APP_NAME} outline unlink".`);
+}
+
 function help() {
   console.log(`${APP_NAME} ${packageJson.version}
 
@@ -481,6 +532,9 @@ Usage:
   ${APP_NAME} progress "..."            Say what you are doing (not recorded)
   ${APP_NAME} progress --wait "..."     The same, then wait in the background until progress is due
   ${APP_NAME} attach <path> [--name N]  Give the user a file: returns a download link for a reply
+  ${APP_NAME} outline [status]          Show outline items and port-link status
+  ${APP_NAME} outline link --port P     Share the outline from another local ${APP_NAME} port
+  ${APP_NAME} outline unlink            Stop sharing and return to this project's own outline
   ${APP_NAME} tutorial           Start a practice server in a new temporary folder
   ${APP_NAME} messages --beforeHead H [--limit N] Request an older message batch
   ${APP_NAME} install            Register the skill for Codex, Claude Code, and Antigravity
@@ -515,6 +569,8 @@ try {
     await progress(process.argv.slice(3));
   } else if (command === 'attach') {
     await attach(process.argv.slice(3));
+  } else if (command === 'outline') {
+    await outline(process.argv.slice(3));
   } else if (command === 'messages') {
     await messages(process.argv.slice(3));
   } else if (command === 'tutorial') {

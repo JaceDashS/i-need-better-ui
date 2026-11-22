@@ -38,7 +38,7 @@
   const systemTheme = matchMedia('(prefers-color-scheme: dark)');
   // The page UI is English only; recorded content keeps the conversation's language.
   const language = 'en';
-  const strings = { en: { title: 'I Need Better UI', themeLight: 'Switch to light theme', themeDark: 'Switch to dark theme', lightMode: 'Light Mode', darkMode: 'Dark Mode', collapse: 'Collapse sidebar', expand: 'Expand sidebar', outline: 'Outline', showPinned: 'Show pinned', hidePinned: 'Hide pinned', pin: 'Pin', unpin: 'Unpin', addReply: 'Add reply', addReplyActive: 'Add reply (on)', addReplyPersistent: 'Add reply (locked)', addReplyHint: 'Click for one reply; double-click to keep on.', addReplyUnlock: 'Click to turn off.', replies: 'Replies', note: 'Note', memorySources: 'Memory sources', empty: 'No entries yet.', questionMode: 'Use AI-cleaned questions', questionHintCleaned: 'Checked shows and sends the AI-cleaned wording on every read.', questionHintRaw: "Unchecked shows and sends the original wording on every read.", resizeColumns: 'Resize outline columns', stepColumn: 'Step', settings: 'Settings', cancel: 'Cancel', apply: 'Apply', save: 'Save', applying: 'Applying…', maxResponseChars: 'Max response chars', maxResponseHint: '0 = unlimited · applies from the next response', messagesPerBatch: 'Messages per batch', messagesPerBatchHint: 'Messages included per batch · request older batches when more context is needed · 0 = unlimited', copyCode: 'Copy code', codeCopied: 'Copied', codeCopyFailed: 'Copy failed', legend: 'Entry colors', resizeSidebar: 'Resize sidebar', resizeOutline: 'Resize outline', resizePinned: 'Resize pinned response', clearOutline: 'Clear outline', clearOutlineConfirm: 'Clear the outline? The agent cannot make it again by itself.', requestFailed: 'Request failed.', resetting: 'Resetting…', textSize: 'Text size', textSizeHint: 'Conversation text on this browser only', resetButton: 'Reset conversation', resetHint: 'Starts an empty conversation. The transcript file keeps every line.', resetLocalOnly: 'Only the page on this computer can reset.', resetConfirm: 'Reset the conversation? The page starts empty; the transcript file keeps every line.', working: 'The agent is still working on this answer…', cancelAnswer: 'Cancel answer', cancelAnswerConfirm: 'Cancel this answer? The question stays in the transcript, marked as cancelled, and the agent is told not to answer it.', cancelAnswerLocalOnly: 'Only the page on this computer can cancel an answer.', answerQuiet: 'The agent has said nothing for more than 10 minutes.', answerNoProgress: 'No progress from the agent for 5 minutes. It may still be working; if it has stopped, cancel the answer.', answerCancelled: 'The user stopped this answer before it was completed.', outlineStep: 'Outline step', goToStep: 'Go to this step', writtenBy: 'Written by', lockedWhileAnswering: 'Unavailable while the agent is answering', kind: { question: 'Question', report: 'Progress or explanation', decision: 'Awaiting your choice', error: 'Failure or blocked step', done: 'Completed work', other: 'Other' }, kindHint: { question: 'User message', report: 'Progress or explanation', decision: 'Awaiting your choice', error: 'Failure or blocked step', done: 'Completed work', other: 'Other response' } } };
+  const strings = { en: { title: 'I Need Better UI', themeLight: 'Switch to light theme', themeDark: 'Switch to dark theme', lightMode: 'Light Mode', darkMode: 'Dark Mode', collapse: 'Collapse sidebar', expand: 'Expand sidebar', outline: 'Outline', showPinned: 'Show pinned', hidePinned: 'Hide pinned', pin: 'Pin', unpin: 'Unpin', addReply: 'Add reply', addReplyActive: 'Add reply (on)', addReplyPersistent: 'Add reply (locked)', addReplyHint: 'Click for one reply; double-click to keep on.', addReplyUnlock: 'Click to turn off.', replies: 'Replies', note: 'Note', memorySources: 'Memory sources', empty: 'No entries yet.', questionMode: 'Use AI-cleaned questions', questionHintCleaned: 'Checked shows and sends the AI-cleaned wording on every read.', questionHintRaw: "Unchecked shows and sends the original wording on every read.", resizeColumns: 'Resize outline columns', stepColumn: 'Step', settings: 'Settings', cancel: 'Cancel', apply: 'Apply', save: 'Save', applying: 'Applying…', maxResponseChars: 'Max response chars', maxResponseHint: '0 = unlimited · applies from the next response', messagesPerBatch: 'Messages per batch', messagesPerBatchHint: 'Messages included per batch · request older batches when more context is needed · 0 = unlimited', copyCode: 'Copy code', codeCopied: 'Copied', codeCopyFailed: 'Copy failed', legend: 'Entry colors', resizeSidebar: 'Resize sidebar', resizeOutline: 'Resize outline', resizePinned: 'Resize pinned response', clearOutline: 'Clear outline', clearOutlineConfirm: 'Clear the outline? The agent cannot make it again by itself.', linkOutlinePort: 'Link port', unlinkOutlinePort: 'Unlink', outlineLinkPrompt: 'Enter the local ineedbetterui port to share the outline from:', outlineUnlinkConfirm: 'Unlink from the shared outline hub?', releaseClaim: 'Release', staleClaim: 'stale', requestFailed: 'Request failed.', resetting: 'Resetting…', textSize: 'Text size', textSizeHint: 'Conversation text on this browser only', resetButton: 'Reset conversation', resetHint: 'Starts an empty conversation. The transcript file keeps every line.', resetLocalOnly: 'Only the page on this computer can reset.', resetConfirm: 'Reset the conversation? The page starts empty; the transcript file keeps every line.', working: 'The agent is still working on this answer…', cancelAnswer: 'Cancel answer', cancelAnswerConfirm: 'Cancel this answer? The question stays in the transcript, marked as cancelled, and the agent is told not to answer it.', cancelAnswerLocalOnly: 'Only the page on this computer can cancel an answer.', answerQuiet: 'The agent has said nothing for more than 10 minutes.', answerNoProgress: 'No progress from the agent for 5 minutes. It may still be working; if it has stopped, cancel the answer.', answerCancelled: 'The user stopped this answer before it was completed.', outlineStep: 'Outline step', goToStep: 'Go to this step', writtenBy: 'Written by', lockedWhileAnswering: 'Unavailable while the agent is answering', kind: { question: 'Question', report: 'Progress or explanation', decision: 'Awaiting your choice', error: 'Failure or blocked step', done: 'Completed work', other: 'Other' }, kindHint: { question: 'User message', report: 'Progress or explanation', decision: 'Awaiting your choice', error: 'Failure or blocked step', done: 'Completed work', other: 'Other response' } } };
   let view = { ...defaults };
   try {
     const savedView = JSON.parse(read(localStorage, visKey) || 'null');
@@ -100,11 +100,13 @@
   // something in it actually differs.
   let outlineDrawn = null;
   function renderOutline() {
-    const hasContent = Array.isArray(transcript.state.outline) && transcript.state.outline.length > 0;
+    const hasItems = Array.isArray(transcript.state.outline) && transcript.state.outline.length > 0;
+    const isLinked = Boolean(transcript.state.outlineLink && transcript.state.outlineLink.port);
+    const hasContent = hasItems || isLinked;
     outlineSection.hidden = !hasContent;
     outlineSection.classList.toggle('is-visible', hasContent);
-    if (!hasContent) { outlineDrawn = null; outlineScroll.replaceChildren(); return; }
-    const drawn = JSON.stringify([transcript.state.outline, language, layout.columns, transcript.entries.length]);
+    if (!hasItems) { outlineDrawn = null; outlineScroll.replaceChildren(); return; }
+    const drawn = JSON.stringify([transcript.state.outline, transcript.state.outlineLink, language, layout.columns, transcript.entries.length, isThisComputer()]);
     if (drawn === outlineDrawn && outlineScroll.firstElementChild) return;
     outlineDrawn = drawn;
     const table = document.createElement('table');
@@ -120,7 +122,41 @@
       if (String(item.no || '').includes('-')) row.dataset.sub = '1';
       row.dataset.status = item.status || 'pending';
       if (item.status === 'active' && !isParent(item)) row.setAttribute('aria-current', 'step');
-      [item.no || '', item.title || '', L().kind[item.type] || item.type || '', statusLabel(item.status)].forEach(value => { const cell = document.createElement('td'); cell.append(cellText(value)); row.append(cell); });
+      [item.no || '', item.title || '', L().kind[item.type] || item.type || '', statusLabel(item.status)].forEach((value, cellIndex) => {
+        const cell = document.createElement('td');
+        cell.append(cellText(value));
+        if (cellIndex === 3 && item.claim && (item.claim.ownerAgent || item.claim.ownerLabel)) {
+          const badge = document.createElement('span');
+          badge.className = 'outline-claim-badge' + (item.claim.stale ? ' is-stale' : '');
+          const ownerText = [item.claim.ownerLabel, item.claim.ownerAgent].filter(Boolean).join(' · ');
+          badge.textContent = ownerText;
+          badge.title = item.claim.stale ? `${ownerText} (${L().staleClaim})` : ownerText;
+          cell.append(badge);
+          if (isThisComputer()) {
+            const releaseBtn = document.createElement('button');
+            releaseBtn.type = 'button';
+            releaseBtn.className = 'outline-claim-release';
+            releaseBtn.textContent = L().releaseClaim;
+            releaseBtn.title = `${L().releaseClaim} (${ownerText})`;
+            releaseBtn.addEventListener('click', async event => {
+              event.stopPropagation();
+              try {
+                const result = await fetchJson('/api/outline/release', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' },
+                  body: JSON.stringify({ no: item.no, force: true })
+                });
+                if (result.state) transcript.setState(result.state);
+                render();
+              } catch (error) {
+                window.alert(error.message);
+              }
+            });
+            cell.append(releaseBtn);
+          }
+        }
+        row.append(cell);
+      });
       const first = transcript.state.outline.indexOf(item) >= 0 ? firstEntryOfStep(item.no) : null;
       if (first) {
         row.classList.add('is-linked');
@@ -189,8 +225,19 @@
     document.getElementById('sidebar-resize').setAttribute('aria-label', L().resizeSidebar); document.getElementById('outline-resize').setAttribute('aria-label', L().resizeOutline); pinnedResize.setAttribute('aria-label', L().resizePinned);
     document.querySelectorAll('.legend-item[data-kind]').forEach(item => { const kind = item.dataset.kind; item.title = L().kind[kind] + ' — ' + L().kindHint[kind]; const word = L().kind[kind]; item.querySelector('.label-head').textContent = word.slice(0, 1); item.querySelector('.label-rest').textContent = word.slice(1); item.querySelector('.legend-description').textContent = ' — ' + L().kindHint[kind]; });
     document.getElementById('outline-heading').textContent = L().outline;
+    const linkBtn = document.getElementById('outline-link-btn');
+    const linkInfo = transcript.state.outlineLink;
+    if (linkBtn) {
+      const linked = Boolean(linkInfo && linkInfo.port);
+      linkBtn.hidden = !isThisComputer();
+      linkBtn.dataset.linked = String(linked);
+      const hubText = linked ? `${linkInfo.label || 'Hub'} :${linkInfo.port}` : L().linkOutlinePort;
+      linkBtn.textContent = hubText;
+      linkBtn.title = linked ? `${L().unlinkOutlinePort} (${hubText})` : L().linkOutlinePort;
+      linkBtn.setAttribute('aria-label', linkBtn.title);
+    }
     const clear = document.getElementById('outline-clear');
-    clear.title = L().clearOutline; clear.setAttribute('aria-label', L().clearOutline); clear.hidden = !isThisComputer(); empty.textContent = L().empty;
+    clear.title = L().clearOutline; clear.setAttribute('aria-label', L().clearOutline); clear.hidden = !isThisComputer() || Boolean(linkInfo && linkInfo.port); empty.textContent = L().empty;
     settings.syncForm(false);
     document.getElementById('settings-heading').textContent = L().settings;
     const settingsButton = document.getElementById('settings-button');
@@ -442,6 +489,30 @@
     settings.cancel();
   });
   feature.bind?.({ getState: () => transcript.state, settings });
+  const outlineLinkButton = document.getElementById('outline-link-btn');
+  if (outlineLinkButton) {
+    outlineLinkButton.addEventListener('click', async () => {
+      if (!isThisComputer()) return;
+      const linkInfo = transcript.state.outlineLink;
+      if (linkInfo && linkInfo.port) {
+        if (!window.confirm(L().outlineUnlinkConfirm)) return;
+        try {
+          const result = await fetchJson('/api/outline/link', { method: 'DELETE', headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' }, body: '{}' });
+          if (result.state) transcript.setState(result.state);
+          render();
+        } catch (error) { window.alert(error.message); }
+        return;
+      }
+      const raw = window.prompt(L().outlineLinkPrompt, '');
+      if (!raw || !String(raw).trim()) return;
+      const port = Number(String(raw).trim());
+      try {
+        const result = await fetchJson('/api/outline/link', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' }, body: JSON.stringify({ port }) });
+        if (result.state) transcript.setState(result.state);
+        render();
+      } catch (error) { window.alert(error.message); }
+    });
+  }
   // Clearing the outline is the user's call; the agent only moves items to done.
   document.getElementById('outline-clear').addEventListener('click', async () => {
     if (!window.confirm(L().clearOutlineConfirm)) return;

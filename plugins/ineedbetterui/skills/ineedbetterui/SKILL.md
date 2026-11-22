@@ -98,6 +98,7 @@ For outline payloads and version rules, read the Outline section of [references/
   ~~~
 
 - Finish `report` items and continue to the next step. For a `decision` item, give the choices, impact and recommendation, then wait for the user.
+- When multiple agents share an outline (or link across ports with `ineedbetterui outline link --port <port>`), marking a step `active` claims it for you. If `PATCH /api/outline/status` returns `409` naming another owner, do not work on that step; read `GET /api/outline` and claim a different `pending` step instead.
 - While steps remain, `next` names the active step and what to move; follow it.
 - Never clear the outline. When the last step is `done`, leave it standing; only the user clears it from the page.
 
