@@ -23,6 +23,7 @@
 | [lib/api/read.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/api/read.mjs) | `GET /api/events`, `health`, `agents`, `state`, `sync`, `messages`, `entries` |
 | [lib/api/mutations.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/api/mutations.mjs) | `POST /api/entries`, `pin/edit`, `GET /api/entries/:id`, `progress`, `pin`, `pin/reply`, `answer/cancel`, `reset` |
 | [lib/api/chat.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/api/chat.mjs) | `POST /api/agents/session`, 로컬 전용 네이티브 채팅 `GET /api/chat/tools`, `POST /api/chat/spawn`, `POST /api/chat/send`, `POST /api/chat/resume` |
+| [lib/api/threads.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/api/threads.mjs) | 메시지 앵커 사이드 채팅 스레드 `GET`/`POST /api/threads`, `GET /api/threads/:id/context`, `POST /api/threads/:id/messages`, 범위 제한 문맥 생성(`buildThreadContext`) |
 | [lib/api/outline.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/api/outline.mjs) | `GET`/`PATCH`/`DELETE /api/outline`, `PATCH /api/outline/status`, `POST /api/outline/release`, `GET`/`POST`/`DELETE /api/outline/link` |
 | [lib/api/settings.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/api/settings.mjs) | `PATCH /api/settings`(기능이 정의한 필드 포함) |
 | [lib/api/files.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/api/files.mjs) | `POST /api/files` 업로드, `GET /api/files/:id/:name` 다운로드(항상 `attachment`) |

@@ -59,6 +59,7 @@
     getEntries: () => transcript.entries,
     setPin,
     setPinReply,
+    openSideChat,
     decorateEntry: feature.decorateEntry
   });
   transcript = ineedbetteruiTranscript.create({
@@ -386,6 +387,7 @@
     cancelButton.disabled = cancelBusy || !isThisComputer();
     cancelButton.title = isThisComputer() ? '' : L().cancelAnswerLocalOnly;
     renderChatComposer();
+    renderSideChatDrawer();
     if (isThisComputer() && !chatToolsLoaded) {
       chatToolsLoaded = true;
       void loadChatTools();
@@ -709,6 +711,267 @@
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
         void submitNativeChat();
+      }
+    });
+  }
+  const sideChatDrawer = document.getElementById('side-chat-drawer');
+  const sideChatAnchorEl = document.getElementById('side-chat-anchor');
+  const sideChatThreadSelect = document.getElementById('side-chat-thread-select');
+  const sideChatNewBtn = document.getElementById('side-chat-new');
+  const sideChatToolSelect = document.getElementById('side-chat-tool');
+  const sideChatCloseBtn = document.getElementById('side-chat-close');
+  const sideChatMessagesEl = document.getElementById('side-chat-messages');
+  const sideChatForm = document.getElementById('side-chat-form');
+  const sideChatInput = document.getElementById('side-chat-input');
+  const sideChatSendBtn = document.getElementById('side-chat-send');
+  let sideChatOpen = false;
+  let sideChatAnchorId = null;
+  let sideChatThreads = [];
+  let sideChatCurrentThreadId = null;
+  let sideChatEntries = [];
+  let sideChatBusy = false;
+
+  function renderSideChatDrawer() {
+    if (!sideChatDrawer) return;
+    sideChatDrawer.hidden = !sideChatOpen || !sideChatAnchorId;
+    if (sideChatDrawer.hidden) return;
+    if (sideChatAnchorEl) sideChatAnchorEl.textContent = sideChatAnchorId || '';
+    if (sideChatForm) sideChatForm.hidden = !isThisComputer();
+    if (sideChatNewBtn) {
+      sideChatNewBtn.hidden = !isThisComputer();
+      sideChatNewBtn.disabled = sideChatBusy;
+    }
+    if (sideChatToolSelect) {
+      sideChatToolSelect.hidden = !isThisComputer();
+      sideChatToolSelect.disabled = sideChatBusy;
+    }
+    if (sideChatThreadSelect) {
+      const opts = [];
+      for (const thread of sideChatThreads) {
+        const opt = document.createElement('option');
+        opt.value = thread.id;
+        const labelParts = [thread.id];
+        if (thread.tool) labelParts.push(thread.tool);
+        if (thread.entryCount) labelParts.push(`(${thread.entryCount})`);
+        opt.textContent = thread.title ? `${thread.id}: ${thread.title}` : labelParts.join(' · ');
+        opts.push(opt);
+      }
+      if (!opts.length) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'New thread';
+        opts.push(opt);
+      }
+      sideChatThreadSelect.replaceChildren(...opts);
+      if (sideChatCurrentThreadId && sideChatThreads.some(item => item.id === sideChatCurrentThreadId)) {
+        sideChatThreadSelect.value = sideChatCurrentThreadId;
+      } else if (sideChatThreads.length > 0) {
+        sideChatCurrentThreadId = sideChatThreads[sideChatThreads.length - 1].id;
+        sideChatThreadSelect.value = sideChatCurrentThreadId;
+      } else {
+        sideChatThreadSelect.value = '';
+      }
+      sideChatThreadSelect.disabled = sideChatBusy;
+    }
+    if (sideChatInput) sideChatInput.disabled = sideChatBusy;
+    if (sideChatSendBtn) sideChatSendBtn.disabled = sideChatBusy;
+    renderSideChatMessages();
+  }
+
+  function sendSideReplyToMain(threadId, anchorId, entry) {
+    const raw = String(entry?.body || '').trim();
+    if (!raw) return;
+    const quoted = raw.split(/\r?\n/).map(line => `> ${line}`).join('\n');
+    const snippet = `[From side thread ${threadId} @ ${anchorId}]:\n${quoted}\n\n`;
+    if (chatInput && !chatInput.closest('[hidden]')) {
+      const existing = chatInput.value ? `${chatInput.value.replace(/\s*$/, '')}\n\n` : '';
+      chatInput.value = existing + snippet;
+      chatInput.focus();
+      return;
+    }
+    if (navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(snippet);
+    }
+  }
+
+  function renderSideChatMessages() {
+    if (!sideChatMessagesEl) return;
+    if (!sideChatEntries.length) {
+      const emptyNote = document.createElement('p');
+      emptyNote.className = 'side-chat-empty muted';
+      emptyNote.textContent = `No messages in this side thread yet. Context is scoped up to ${sideChatAnchorId || ''}.`;
+      sideChatMessagesEl.replaceChildren(emptyNote);
+      return;
+    }
+    const items = sideChatEntries.map(entry => {
+      const card = document.createElement('article');
+      card.className = 'side-chat-item';
+      card.dataset.kind = entry.kind || 'other';
+      const meta = document.createElement('div');
+      meta.className = 'side-chat-item-meta';
+      const who = document.createElement('span');
+      who.className = 'side-chat-item-author';
+      who.textContent = entry.kind === 'question' ? 'You' : (entry.agent || 'Agent');
+      meta.append(who);
+      if (entry.kind !== 'question') {
+        const sendMainBtn = document.createElement('button');
+        sendMainBtn.type = 'button';
+        sendMainBtn.className = 'side-chat-send-main';
+        sendMainBtn.textContent = 'Send to main';
+        sendMainBtn.addEventListener('click', () => {
+          sendSideReplyToMain(sideChatCurrentThreadId || 'thread', sideChatAnchorId || '', entry);
+        });
+        meta.append(sendMainBtn);
+      }
+      const body = document.createElement('div');
+      body.className = 'side-chat-item-body';
+      body.innerHTML = ineedbetteruiMarkdown.renderMarkdown(entry.body || '');
+      card.append(meta, body);
+      return card;
+    });
+    sideChatMessagesEl.replaceChildren(...items);
+    sideChatMessagesEl.scrollTop = sideChatMessagesEl.scrollHeight;
+  }
+
+  async function loadSideThreadContext(threadId) {
+    if (!threadId) {
+      sideChatEntries = [];
+      renderSideChatDrawer();
+      return;
+    }
+    try {
+      const data = await fetchJson('/api/threads/' + encodeURIComponent(threadId) + '/context', { cache: 'no-store' });
+      sideChatCurrentThreadId = threadId;
+      sideChatEntries = Array.isArray(data.threadEntries) ? data.threadEntries : (data.thread?.entries || []);
+      if (data.thread?.tool && sideChatToolSelect) {
+        sideChatToolSelect.value = data.thread.tool;
+      }
+      renderSideChatDrawer();
+    } catch {}
+  }
+
+  async function refreshSideThreadsForAnchor(anchorEntryId, preferredThreadId = null) {
+    if (!anchorEntryId) return;
+    try {
+      const data = await fetchJson('/api/threads?anchorEntryId=' + encodeURIComponent(anchorEntryId), { cache: 'no-store' });
+      sideChatThreads = Array.isArray(data.threads) ? data.threads : [];
+      if (preferredThreadId && sideChatThreads.some(item => item.id === preferredThreadId)) {
+        sideChatCurrentThreadId = preferredThreadId;
+      } else if (!sideChatCurrentThreadId || !sideChatThreads.some(item => item.id === sideChatCurrentThreadId)) {
+        sideChatCurrentThreadId = sideChatThreads.length ? sideChatThreads[sideChatThreads.length - 1].id : null;
+      }
+      if (sideChatCurrentThreadId) {
+        await loadSideThreadContext(sideChatCurrentThreadId);
+      } else {
+        sideChatEntries = [];
+        renderSideChatDrawer();
+      }
+    } catch {
+      renderSideChatDrawer();
+    }
+  }
+
+  function openSideChat(anchorEntryId) {
+    if (!anchorEntryId) return;
+    sideChatAnchorId = anchorEntryId;
+    sideChatOpen = true;
+    sideChatThreads = [];
+    sideChatCurrentThreadId = null;
+    sideChatEntries = [];
+    renderSideChatDrawer();
+    void refreshSideThreadsForAnchor(anchorEntryId);
+  }
+
+  function closeSideChat() {
+    sideChatOpen = false;
+    renderSideChatDrawer();
+  }
+
+  async function createNewSideThread() {
+    if (!isThisComputer() || sideChatBusy || !sideChatAnchorId) return null;
+    sideChatBusy = true;
+    renderSideChatDrawer();
+    try {
+      const tool = sideChatToolSelect?.value || 'claude';
+      const data = await fetchJson('/api/threads', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' },
+        body: JSON.stringify({ anchorEntryId: sideChatAnchorId, tool })
+      });
+      if (data.state) transcript.setState(data.state);
+      const createdId = data.thread?.id || null;
+      await refreshSideThreadsForAnchor(sideChatAnchorId, createdId);
+      render();
+      return createdId;
+    } catch (error) {
+      window.alert(error.message);
+      return null;
+    } finally {
+      sideChatBusy = false;
+      renderSideChatDrawer();
+    }
+  }
+
+  async function submitSideChatMessage(event) {
+    if (event) event.preventDefault();
+    if (!isThisComputer() || sideChatBusy || !sideChatAnchorId || !sideChatInput) return;
+    const text = (sideChatInput.value || '').trim();
+    if (!text) return;
+    sideChatBusy = true;
+    renderSideChatDrawer();
+    try {
+      let threadId = sideChatCurrentThreadId;
+      const tool = sideChatToolSelect?.value || 'claude';
+      if (!threadId) {
+        const created = await fetchJson('/api/threads', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' },
+          body: JSON.stringify({ anchorEntryId: sideChatAnchorId, tool })
+        });
+        threadId = created.thread?.id;
+        sideChatCurrentThreadId = threadId;
+      }
+      const result = await fetchJson('/api/threads/' + encodeURIComponent(threadId) + '/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' },
+        body: JSON.stringify({ text, tool })
+      });
+      sideChatInput.value = '';
+      if (result.state) transcript.setState(result.state);
+      sideChatEntries = Array.isArray(result.entries) ? result.entries : (result.thread?.entries || []);
+      await refreshSideThreadsForAnchor(sideChatAnchorId, threadId);
+      render();
+    } catch (error) {
+      window.alert(error.message);
+    } finally {
+      sideChatBusy = false;
+      renderSideChatDrawer();
+    }
+  }
+
+  if (sideChatCloseBtn) {
+    sideChatCloseBtn.addEventListener('click', closeSideChat);
+  }
+  if (sideChatThreadSelect) {
+    sideChatThreadSelect.addEventListener('change', () => {
+      const nextId = sideChatThreadSelect.value;
+      if (nextId) void loadSideThreadContext(nextId);
+    });
+  }
+  if (sideChatNewBtn) {
+    sideChatNewBtn.addEventListener('click', () => {
+      if (sideChatBusy) return;
+      void createNewSideThread();
+    });
+  }
+  if (sideChatForm) {
+    sideChatForm.addEventListener('submit', submitSideChatMessage);
+  }
+  if (sideChatInput) {
+    sideChatInput.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+        event.preventDefault();
+        void submitSideChatMessage();
       }
     });
   }

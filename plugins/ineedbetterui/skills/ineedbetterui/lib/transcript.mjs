@@ -7,7 +7,7 @@ export const QUESTION_MODES = new Set(['cleaned', 'raw']);
 
 // Events that only switch a current value; kept out of the hash chain.
 // reply-target is the older name of pin-reply and is still read.
-const STATE_EVENTS = new Set(['pin', 'pin-reply', 'reply-target', 'settings', 'broadcast', 'outline']);
+const STATE_EVENTS = new Set(['pin', 'pin-reply', 'reply-target', 'settings', 'broadcast', 'outline', 'thread', 'thread-entry']);
 
 function normalizeQr(value) {
   if (!value || !Number.isInteger(value.size) || value.size < 21 || value.size > 177 || typeof value.modules !== 'string') return null;
@@ -25,6 +25,7 @@ function emptyCurrentState() {
   return {
     entries: [],
     byId: new Map(),
+    threads: new Map(),
     outline: { items: [] },
     pin: null,
     pinReply: null,
@@ -149,6 +150,53 @@ function applyEvent(current, event) {
     current.broadcast = event.enabled === true
       ? { enabled: true, url: event.url || null, port: Number.isInteger(event.port) ? event.port : null }
       : null;
+    return;
+  }
+  if (event.t === 'thread' && typeof event.id === 'string') {
+    const existing = current.threads.get(event.id);
+    if (existing) {
+      if (typeof event.anchorEntryId === 'string' && event.anchorEntryId) existing.anchorEntryId = event.anchorEntryId;
+      if (typeof event.anchorHead === 'string' && event.anchorHead) existing.anchorHead = event.anchorHead;
+      if (typeof event.title === 'string') existing.title = event.title;
+      if (typeof event.tool === 'string' && event.tool) existing.tool = event.tool;
+      if (typeof event.model === 'string') existing.model = event.model;
+      if (typeof event.agent === 'string' && event.agent) existing.agent = event.agent;
+      if (typeof event.nativeSessionId === 'string' && event.nativeSessionId) existing.nativeSessionId = event.nativeSessionId;
+      else if (event.nativeSessionId === null) existing.nativeSessionId = null;
+      return;
+    }
+    current.threads.set(event.id, {
+      id: event.id,
+      anchorEntryId: typeof event.anchorEntryId === 'string' ? event.anchorEntryId : '',
+      anchorHead: typeof event.anchorHead === 'string' && event.anchorHead ? event.anchorHead : null,
+      title: typeof event.title === 'string' ? event.title : '',
+      tool: typeof event.tool === 'string' && event.tool ? event.tool : null,
+      model: typeof event.model === 'string' ? event.model : '',
+      agent: typeof event.agent === 'string' && event.agent ? event.agent : null,
+      nativeSessionId: typeof event.nativeSessionId === 'string' && event.nativeSessionId ? event.nativeSessionId : null,
+      time: typeof event.time === 'string' ? event.time : '',
+      entries: [],
+      answering: { open: false, since: null, agent: null }
+    });
+    return;
+  }
+  if (event.t === 'thread-entry' && typeof event.id === 'string' && typeof event.threadId === 'string') {
+    const thread = current.threads.get(event.threadId);
+    if (!thread) return;
+    const entry = {
+      id: event.id,
+      threadId: event.threadId,
+      kind: typeof event.kind === 'string' ? event.kind : 'other',
+      body: typeof event.body === 'string' ? event.body : '',
+      agent: typeof event.agent === 'string' && event.agent ? event.agent : null,
+      time: typeof event.time === 'string' ? event.time : ''
+    };
+    thread.entries.push(entry);
+    if (entry.kind === 'question') {
+      thread.answering = { open: true, since: entry.time || null, agent: thread.agent || entry.agent || null };
+    } else {
+      thread.answering = { open: false, since: null, agent: null };
+    }
   }
 }
 
@@ -158,6 +206,8 @@ function emptyRuntime() {
     allEntries: new Map(),
     clientRefs: new Map(),
     nextEntryNo: 0,
+    nextThreadNo: 0,
+    nextThreadEntryNo: 0,
     events: [],
     head: GENESIS_HASH,
     hashIndex: new Map([[GENESIS_HASH, -1]]),
@@ -179,6 +229,14 @@ export function ingestLine(rt, line) {
   if (event && typeof event === 'object' && STATE_EVENTS.has(event.t)) {
     rt.stateVersion += 1;
     if (event.t === 'outline') rt.outlineVersion += 1;
+    if (event.t === 'thread' && typeof event.id === 'string') {
+      const match = /^t-(\d+)$/.exec(event.id);
+      if (match) rt.nextThreadNo = Math.max(rt.nextThreadNo, Number(match[1]));
+    }
+    if (event.t === 'thread-entry' && typeof event.id === 'string') {
+      const match = /^te-(\d+)$/.exec(event.id);
+      if (match) rt.nextThreadEntryNo = Math.max(rt.nextThreadEntryNo, Number(match[1]));
+    }
     applyEvent(rt.current, event);
     return;
   }
@@ -205,6 +263,7 @@ export function ingestLine(rt, line) {
     const { current } = rt;
     current.entries = [];
     current.byId = new Map();
+    current.threads.clear();
     current.outline = { items: [] };
     current.pin = null;
     current.pinReply = null;

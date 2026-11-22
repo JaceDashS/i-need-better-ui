@@ -112,6 +112,7 @@ When `brief.replyTo` is present, Add reply is on: your reply edits that pinned r
 
 - If the user asks to edit while `replyTo` is absent, do not edit. Ask them to pin the reply and enable Add reply, then edit when they ask again.
 - Pin or unpin with `POST /api/pin` only when the user asks.
+- **Side-chat threads**: the user can open message-anchored side-chat threads from any entry on the local page (`POST /api/threads`, `POST /api/threads/:id/messages`) to summon an agent with context scoped strictly up to that anchor entry without affecting the main conversation's answer lock or sync hash chain.
 - Never reset the conversation. If asked, direct the user to the Reset button in page settings.
 
 The server enforces formats, limits and state transitions. Obey its errors rather than working around them. Full CLI, data, API, UI and recovery details are in [references/reference.md](references/reference.md).

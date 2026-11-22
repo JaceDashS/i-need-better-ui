@@ -28,7 +28,7 @@
 | 체인 | `cancel`(예전 이름 `turn`) | 사용자가 열린 답변을 취소함. 질문에 `cancelled` 표시 |
 | 체인 | `reset` | 빈 대화로 새로 시작 |
 | 체인(이전 형식) | `note`, `revision` | 재생은 되지만 API는 새로 받지 않음 |
-| 상태 전환 | `pin`, `pin-reply`(예전 이름 `reply-target`), `settings`, `outline`, `broadcast` | 현재 값을 바꿈. 해시에 포함되지 않음 |
+| 상태 전환 | `pin`, `pin-reply`(예전 이름 `reply-target`), `settings`, `outline`, `broadcast`, `thread`, `thread-entry` | 현재 값을 바꿈. 해시에 포함되지 않음 |
 
 ## Hash Chain and Head
 
@@ -41,9 +41,9 @@
 `loadRuntime(bytes)`는 모든 줄을 `runtime`으로 재생합니다.
 
 - `events`(체인 이벤트의 `{hash, event}`), `head`, `hashIndex`, `fileBytes`
-- `allEntries`(초기화 이전을 포함한 모든 항목), `nextEntryNo`(초기화해도 항목 ID는 반복되지 않음), `clientRefs`(중복 제거), `questionCount`(에이전트별. 리마인더 주기와 `/api/agents`에 사용)
+- `allEntries`(초기화 이전을 포함한 모든 항목), `nextEntryNo`, `nextThreadNo`, `nextThreadEntryNo`(초기화해도 항목·스레드 ID는 반복되지 않음), `clientRefs`(중복 제거), `questionCount`(에이전트별. 리마인더 주기와 `/api/agents`에 사용)
 - `lastResetIndex`, `outlineVersion`, `stateVersion`, `progress`(메모리에만 있음. 다음 항목이 지움)
-- `current`: 마지막 초기화 이후의 대화. `entries`, `byId`, `outline.items`, `pin`, `pinReply`, `pinReplyPersistent`, `questionMode`, `maxResponseChars`(기본 3000), `messageBatchSize`(기본 20), `broadcast`, `answering`(`open`, `since`, `agent`, `question`, `cancelled`)
+- `current`: 마지막 초기화 이후의 대화. `entries`, `byId`, `threads`(메시지 앵커별 사이드 스레드와 독립 `answering` 상태), `outline.items`, `pin`, `pinReply`, `pinReplyPersistent`, `questionMode`, `maxResponseChars`(기본 3000), `messageBatchSize`(기본 20), `broadcast`, `answering`(`open`, `since`, `agent`, `question`, `cancelled`)
 
 질문은 `answering`을 열고, 다른 항목은 닫습니다. 10분 동안 쓰기가 없으면 잠금이 만료되며, `POST /api/progress`가 이 시간을 다시 잽니다.
 

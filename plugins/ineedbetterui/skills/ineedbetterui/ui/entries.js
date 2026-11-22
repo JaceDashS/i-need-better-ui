@@ -5,7 +5,7 @@ const ineedbetteruiEntries = (() => {
   const agentDarkColors = ['#94b7ff', '#5fc79d', '#e0a06a', '#c9a6f5', '#77c6e8', '#f093b2', '#b2cc6a', '#9fb3f2'];
 
   function create(options) {
-    const { document, root, entriesList, markdown, labels, language, getState, getEntries, setPin, setPinReply, decorateEntry } = options;
+    const { document, root, entriesList, markdown, labels, language, getState, getEntries, setPin, setPinReply, openSideChat, decorateEntry } = options;
     const { escapeHtml, inlineMarkdown, renderMarkdown, splitMemoryCitation } = markdown;
     const rendered = new Map();
     // When each pinned entry's Add reply locked (0 while unlocked), so the lock
@@ -164,6 +164,23 @@ const ineedbetteruiEntries = (() => {
       return button;
     }
 
+    function sideChatButton(entryId) {
+      const state = getState();
+      const count = Number(state.threadCounts?.[entryId]) || 0;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'side-chat-toggle';
+      button.dataset.entryId = entryId;
+      button.dataset.count = String(count);
+      const baseLabel = labels().sideChat || 'Side chat';
+      const label = count > 0 ? `${baseLabel} (${count})` : baseLabel;
+      button.textContent = label;
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
+      button.addEventListener('click', () => openSideChat?.(entryId));
+      return button;
+    }
+
     // A padlock drawn open (one-shot Add reply: a double-click locks it) or
     // closed (locked). The shackle is its own path so it can drop into place.
     function lockIcon(closed) {
@@ -275,10 +292,13 @@ const ineedbetteruiEntries = (() => {
         step.textContent = entry.outlineNo + (item ? ' ' + item.title : '');
         step.title = labels().outlineStep; meta.append(step);
       }
-      if (isPinned || (entryOptions.showPin !== false && entry.kind !== 'question')) {
+      const showSideChat = Boolean(openSideChat && !entryOptions.reply);
+      const showPinAction = isPinned || (entryOptions.showPin !== false && entry.kind !== 'question');
+      if (showSideChat || showPinAction) {
         const actions = document.createElement('div'); actions.className = 'entry-actions';
+        if (showSideChat) actions.append(sideChatButton(entry.id));
         if (isPinned) actions.append(addReplyButton(entry.id));
-        actions.append(pinToggleButton(entry.id, isPinned || Boolean(state.pin && state.pin.target === entry.id)));
+        if (showPinAction) actions.append(pinToggleButton(entry.id, isPinned || Boolean(state.pin && state.pin.target === entry.id)));
         meta.append(actions);
       }
       article.append(meta);
@@ -318,7 +338,8 @@ const ineedbetteruiEntries = (() => {
       const state = getState();
       const who = agentView.show && entry.agent ? entry.agent : '';
       const step = entry.outlineNo ? entry.outlineNo + ' ' + ((state.outline || []).find(row => row.no === entry.outlineNo)?.title || '') : '';
-      return JSON.stringify([questionText(entry), entry.heading, state.questionMode, entry.notes?.length || 0, entry.revisions?.length || 0, Boolean(state.pin && state.pin.target === entry.id), step, who, Boolean(entry.cancelled), root.dataset.theme]);
+      const threadCount = Number(state.threadCounts?.[entry.id]) || 0;
+      return JSON.stringify([questionText(entry), entry.heading, state.questionMode, entry.notes?.length || 0, entry.revisions?.length || 0, Boolean(state.pin && state.pin.target === entry.id), step, who, Boolean(entry.cancelled), threadCount, root.dataset.theme]);
     }
 
     function render(pinnedId) {

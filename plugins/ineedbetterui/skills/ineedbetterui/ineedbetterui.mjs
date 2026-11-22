@@ -14,6 +14,7 @@ import { handleSettingsRoutes } from './lib/api/settings.mjs';
 import { handleOutlineRoutes } from './lib/api/outline.mjs';
 import { handleMutationRoutes } from './lib/api/mutations.mjs';
 import { handleChatRoutes } from './lib/api/chat.mjs';
+import { handleThreadRoutes } from './lib/api/threads.mjs';
 import { handleFileRoutes } from './lib/api/files.mjs';
 import { createLocalFileRoutes } from './lib/api/local-files.mjs';
 import { createAgentRegistry, USER_NAME } from './lib/agents.mjs';
@@ -192,6 +193,12 @@ export async function startProjectServer(feature = {}) {
       ? candidatePinTarget
       : null;
     const replyActive = Boolean(pinTarget && current.pinReply === pinTarget.id);
+    const threadCounts = {};
+    for (const thread of current.threads.values()) {
+      if (thread.anchorEntryId) {
+        threadCounts[thread.anchorEntryId] = (threadCounts[thread.anchorEntryId] || 0) + 1;
+      }
+    }
     return {
       mode: 'record',
       outline: forPage ? pageOutline(outlineItems) : derivedOutline(outlineItems),
@@ -206,6 +213,7 @@ export async function startProjectServer(feature = {}) {
       answering: answeringSummary(),
       hooksInstalled: detectHookStatus().installed,
       ...(forPage ? { agents: listAgents() } : {}),
+      threadCounts,
       questionMode: current.questionMode,
       broadcast: serverRuntime.state().broadcastInfo ? { ...serverRuntime.state().broadcastInfo } : null,
       maxResponseChars: current.maxResponseChars,
@@ -485,6 +493,7 @@ export async function startProjectServer(feature = {}) {
   const chatApiContext = {
     runtime: () => runtime,
     agentRunner,
+    kinds: KINDS,
     readJson,
     requiredText,
     statusError,
@@ -508,6 +517,8 @@ export async function startProjectServer(feature = {}) {
 
   async function handleApi(req, res, url) {
     if (await handleChatRoutes(req, res, url, chatApiContext)) return;
+
+    if (await handleThreadRoutes(req, res, url, chatApiContext)) return;
 
     if (req.method !== 'GET' && !OPEN_ROUTES.has(url.pathname) && !res.writer) {
       return errorResponse(res, 401, 'Say who you are: send the token from POST /api/agents as the X-Ineedbetterui-Agent header. Register once with the model you run as, then send that header with every write.');
