@@ -1,4 +1,4 @@
-import { SUPPORTED_TOOLS } from '../agent-runner.mjs';
+import { ALLOWED_EFFORTS, SUPPORTED_TOOLS } from '../agent-runner.mjs';
 import { USER_NAME } from '../agents.mjs';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -205,7 +205,7 @@ export async function handleChatRoutes(req, res, url, context) {
     return context.publicEntry(rt.current.byId.get(id), true);
   }
 
-  async function executeTurn({ agentName, tool, model, nativeSessionId, prompt, questionId }) {
+  async function executeTurn({ agentName, tool, model, effort, nativeSessionId, prompt, questionId }) {
     let result;
     try {
       result = await context.agentRunner.runTurn({
@@ -213,6 +213,7 @@ export async function handleChatRoutes(req, res, url, context) {
         prompt,
         nativeSessionId: nativeSessionId || undefined,
         model: model || undefined,
+        effort: effort || undefined,
         agentKey: agentName,
         onProgress: progressText => {
           if (!progressText) return;
@@ -241,7 +242,8 @@ export async function handleChatRoutes(req, res, url, context) {
         ...(result.sessionId ? { nativeSessionId: result.sessionId } : {}),
         status: 'online',
         lastError: null,
-        lastSyncedHead: rt.head
+        lastSyncedHead: rt.head,
+        lastUsedAt: context.nowIso()
       });
       rt.stateVersion += 1;
       context.notifyWatchers();
@@ -276,6 +278,9 @@ export async function handleChatRoutes(req, res, url, context) {
   if (req.method === 'GET' && url.pathname === '/api/chat/tools') {
     try {
       const tools = await context.agentRunner.detectTools();
+      const toolOptions = typeof context.agentRunner.detectToolOptions === 'function'
+        ? await context.agentRunner.detectToolOptions()
+        : {};
       const answering = context.stateSummary(true).answering;
       const agents = context.listAgents().map(agent => ({
         ...agent,
@@ -283,7 +288,7 @@ export async function handleChatRoutes(req, res, url, context) {
         questions: runtime().questionCount.get(agent.name) || 0,
         answering: Boolean(answering.open && answering.agent === agent.name)
       }));
-      context.jsonResponse(res, 200, { ok: true, tools, agents });
+      context.jsonResponse(res, 200, { ok: true, tools, toolOptions, agents });
     } catch (error) {
       context.errorResponse(res, 500, error.message);
     }
@@ -300,7 +305,14 @@ export async function handleChatRoutes(req, res, url, context) {
       if (body.model !== undefined && body.model !== null && typeof body.model !== 'string') {
         throw new Error('model must be a string.');
       }
+      if (body.effort !== undefined && body.effort !== null && typeof body.effort !== 'string') {
+        throw new Error('effort must be a string.');
+      }
       const model = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
+      const effort = typeof body.effort === 'string' && body.effort.trim() ? body.effort.trim().toLowerCase() : '';
+      if (!ALLOWED_EFFORTS.has(effort)) {
+        throw new Error('effort must be low, medium, high, xhigh, max, or ultra.');
+      }
       context.requiredText(body.text, 'text');
       const text = body.text.trim();
 
@@ -311,7 +323,7 @@ export async function handleChatRoutes(req, res, url, context) {
       }
 
       const tools = await context.agentRunner.detectTools();
-      const registered = context.registerAgent(model || tool, { tool, status: 'busy' });
+      const registered = context.registerAgent(model || tool, { tool, effort, status: 'busy' });
 
       if (!isToolAvailable(tools, tool)) {
         const reason = `CLI tool "${tool}" is not available on PATH.`;
@@ -336,6 +348,7 @@ export async function handleChatRoutes(req, res, url, context) {
         agentName: registered.agent,
         tool,
         model,
+        effort,
         nativeSessionId: null,
         prompt,
         questionId: entry.id
@@ -499,6 +512,7 @@ export async function handleChatRoutes(req, res, url, context) {
         agentName: target.name,
         tool: target.tool,
         model: target.model && target.model.toLowerCase() !== target.tool ? target.model : '',
+        effort: target.effort || '',
         nativeSessionId: target.nativeSessionId || null,
         prompt,
         questionId: entry.id
@@ -578,6 +592,7 @@ export async function handleChatRoutes(req, res, url, context) {
         agentName: target.name,
         tool: target.tool,
         model: target.model && target.model.toLowerCase() !== target.tool ? target.model : '',
+        effort: target.effort || '',
         nativeSessionId: target.nativeSessionId,
         prompt,
         questionId: entry ? entry.id : null

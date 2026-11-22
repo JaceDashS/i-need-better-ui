@@ -48,6 +48,9 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
     if (typeof meta?.status === 'string' && meta.status.trim()) {
       entry.status = meta.status.trim().slice(0, 20);
     }
+    if (typeof meta?.effort === 'string' && meta.effort.trim()) {
+      entry.effort = meta.effort.trim().slice(0, 20);
+    }
     agents[token] = entry;
     writeAgents(agents);
     return { agent: name, token };
@@ -112,6 +115,14 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
     if (patch.model !== undefined && typeof patch.model === 'string') {
       target.model = patch.model.slice(0, 80);
     }
+    if (patch.effort !== undefined) {
+      if (typeof patch.effort === 'string' && patch.effort.trim()) target.effort = patch.effort.trim().slice(0, 20);
+      else delete target.effort;
+    }
+    if (patch.lastUsedAt !== undefined) {
+      if (typeof patch.lastUsedAt === 'string' && patch.lastUsedAt.trim()) target.lastUsedAt = patch.lastUsedAt.trim();
+      else if (patch.lastUsedAt === null) delete target.lastUsedAt;
+    }
     if (patch.lastSyncedHead !== undefined) {
       if (typeof patch.lastSyncedHead === 'string' && patch.lastSyncedHead.trim()) {
         target.lastSyncedHead = patch.lastSyncedHead.trim().slice(0, 80);
@@ -139,12 +150,14 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
         name: agent.name,
         model: agent.model || '',
         tool: agent.tool || '',
+        effort: agent.effort || '',
         canResume: Boolean(agent.nativeSessionId),
         liveBridge: Boolean(agent.liveBridge),
         status: agent.status || 'online',
         lastError: agent.lastError || null,
         createdAt: agent.createdAt,
-        lastSeenAt: agent.lastSeenAt
+        lastSeenAt: agent.lastSeenAt,
+        lastUsedAt: agent.lastUsedAt || null
       }));
   }
 

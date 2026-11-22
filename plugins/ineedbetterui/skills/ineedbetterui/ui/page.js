@@ -102,6 +102,9 @@
   // something in it actually differs.
   let outlineDrawn = null;
   let chatTools = { antigravity: true, claude: true, codex: true };
+  let chatToolOptions = {};
+  let selectedChatModelByTool = {};
+  let selectedChatEffortByTool = {};
   let chatAgents = [];
   let chatBusy = false;
   let chatToolsLoaded = false;
@@ -109,6 +112,32 @@
   let chatAgentUserChosen = false;
   let knownAgentStatuses = null;
   let presenceToastTimer = 0;
+  const CACHE_TTL_MS = 5 * 60 * 1000;
+  function formatCacheDuration(ms) {
+    const totalSec = Math.max(0, Math.round(ms / 1000));
+    if (totalSec < 60) return `${totalSec}s`;
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    if (mins < 60) return secs > 0 && mins < 5 ? `${mins}m ${secs}s` : `${mins}m`;
+    const hours = Math.floor(mins / 60);
+    const remMins = mins % 60;
+    return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
+  }
+  function defaultToolOptionFallback(tool) {
+    const efforts = tool === 'codex'
+      ? ['low', 'medium', 'high', 'xhigh']
+      : ['low', 'medium', 'high', 'xhigh', 'max'];
+    return {
+      models: [{ id: '', label: 'Default (latest)', efforts, defaultEffort: 'medium' }],
+      defaultModel: '',
+      defaultEffort: 'medium'
+    };
+  }
+  function getToolOptionConfig(tool) {
+    const cfg = chatToolOptions && chatToolOptions[tool];
+    if (cfg && Array.isArray(cfg.models) && cfg.models.length > 0) return cfg;
+    return defaultToolOptionFallback(tool);
+  }
   function showPresenceToast(text) {
     const toast = document.getElementById('presence-toast');
     if (!toast || !text) return;
@@ -149,7 +178,10 @@
       trackAgentPresence(chatAgents);
     }
     const select = document.getElementById('chat-agent-select');
+    const modelSelect = document.getElementById('chat-model-select');
+    const effortSelect = document.getElementById('chat-effort-select');
     const statusBadge = document.getElementById('chat-agent-status');
+    const cacheBadge = document.getElementById('chat-cache-badge');
     const resumeBtn = document.getElementById('chat-resume-btn');
     const input = document.getElementById('chat-input');
     const sendBtn = document.getElementById('chat-send');
@@ -161,7 +193,8 @@
       const status = isAnswering ? 'busy' : (agent.status || 'online');
       const opt = document.createElement('option');
       opt.value = 'agent:' + agent.name;
-      opt.textContent = `${agent.name}${agent.tool ? ' (' + agent.tool + ')' : ''} · ${status}`;
+      const metaParts = [agent.tool, agent.model && agent.model !== agent.tool ? agent.model : '', agent.effort].filter(Boolean);
+      opt.textContent = `${agent.name}${metaParts.length ? ' (' + metaParts.join(' · ') + ')' : ''} · ${status}`;
       opt.dataset.status = status;
       opt.dataset.canResume = String(Boolean(agent.canResume));
       options.push(opt);
@@ -187,6 +220,8 @@
     select.value = selectedChatAgent;
 
     if (selectedChatAgent.startsWith('agent:')) {
+      if (modelSelect) modelSelect.hidden = true;
+      if (effortSelect) effortSelect.hidden = true;
       const agentName = selectedChatAgent.slice('agent:'.length);
       const agent = chatAgents.find(item => item.name === agentName);
       const isAnswering = Boolean(transcript.state.answering?.open && transcript.state.answering?.agent === agentName);
@@ -195,12 +230,82 @@
       statusBadge.dataset.status = status;
       statusBadge.textContent = status;
       statusBadge.title = agent?.lastError || status;
+      if (cacheBadge) {
+        const lastUsedMs = agent?.lastUsedAt ? Date.parse(agent.lastUsedAt) : NaN;
+        if (status === 'busy') {
+          cacheBadge.hidden = false;
+          cacheBadge.dataset.cache = 'warm';
+          cacheBadge.textContent = 'Cache active';
+          cacheBadge.title = 'Prompt cache is active while the agent is running a turn.';
+        } else if (Number.isFinite(lastUsedMs)) {
+          const elapsed = Math.max(0, Date.now() - lastUsedMs);
+          cacheBadge.hidden = false;
+          if (elapsed < CACHE_TTL_MS) {
+            const remaining = CACHE_TTL_MS - elapsed;
+            cacheBadge.dataset.cache = 'warm';
+            cacheBadge.textContent = `Cache ~${formatCacheDuration(remaining)} left`;
+            cacheBadge.title = `Last turn completed ${formatCacheDuration(elapsed)} ago (~5m prompt cache window).`;
+          } else {
+            cacheBadge.dataset.cache = 'expired';
+            cacheBadge.textContent = `Cache expired (${formatCacheDuration(elapsed)} ago)`;
+            cacheBadge.title = `Last turn completed ${formatCacheDuration(elapsed)} ago (exceeds ~5m prompt cache TTL).`;
+          }
+        } else {
+          cacheBadge.hidden = true;
+        }
+      }
       resumeBtn.hidden = !(status === 'offline' && agent?.canResume);
       resumeBtn.disabled = chatBusy || answerOpen();
       sendBtn.disabled = chatBusy || answerOpen() || status === 'offline';
     } else {
       statusBadge.hidden = true;
+      if (cacheBadge) cacheBadge.hidden = true;
       resumeBtn.hidden = true;
+      const tool = selectedChatAgent.slice('new:'.length);
+      const cfg = getToolOptionConfig(tool);
+      const models = cfg.models;
+      let chosenModelId = selectedChatModelByTool[tool];
+      if (chosenModelId === undefined || !models.some(m => m.id === chosenModelId)) {
+        chosenModelId = cfg.defaultModel !== undefined && models.some(m => m.id === cfg.defaultModel)
+          ? cfg.defaultModel
+          : models[0].id;
+        selectedChatModelByTool[tool] = chosenModelId;
+      }
+      const modelEntry = models.find(m => m.id === chosenModelId) || models[0];
+      if (modelSelect) {
+        const modelOpts = models.map(m => {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = m.label || m.id || 'Default (latest)';
+          return opt;
+        });
+        modelSelect.replaceChildren(...modelOpts);
+        modelSelect.value = modelEntry.id;
+        modelSelect.hidden = false;
+        modelSelect.disabled = chatBusy;
+      }
+      const efforts = Array.isArray(modelEntry.efforts) && modelEntry.efforts.length > 0
+        ? modelEntry.efforts
+        : ['low', 'medium', 'high', 'xhigh'];
+      let chosenEffort = selectedChatEffortByTool[tool];
+      if (!chosenEffort || !efforts.includes(chosenEffort)) {
+        chosenEffort = modelEntry.defaultEffort && efforts.includes(modelEntry.defaultEffort)
+          ? modelEntry.defaultEffort
+          : (cfg.defaultEffort && efforts.includes(cfg.defaultEffort) ? cfg.defaultEffort : efforts[0]);
+        selectedChatEffortByTool[tool] = chosenEffort;
+      }
+      if (effortSelect) {
+        const effortOpts = efforts.map(level => {
+          const opt = document.createElement('option');
+          opt.value = level;
+          opt.textContent = `Effort: ${level}`;
+          return opt;
+        });
+        effortSelect.replaceChildren(...effortOpts);
+        effortSelect.value = chosenEffort;
+        effortSelect.hidden = false;
+        effortSelect.disabled = chatBusy;
+      }
       sendBtn.disabled = chatBusy || answerOpen();
     }
     input.disabled = chatBusy;
@@ -210,6 +315,7 @@
     try {
       const data = await fetchJson('/api/chat/tools', { cache: 'no-store' });
       if (data.tools && typeof data.tools === 'object') chatTools = data.tools;
+      if (data.toolOptions && typeof data.toolOptions === 'object') chatToolOptions = data.toolOptions;
       if (Array.isArray(data.agents)) chatAgents = data.agents;
       chatToolsLoaded = true;
       renderChatComposer();
@@ -663,6 +769,8 @@
     });
   }
   const chatAgentSelect = document.getElementById('chat-agent-select');
+  const chatModelSelect = document.getElementById('chat-model-select');
+  const chatEffortSelect = document.getElementById('chat-effort-select');
   const chatInput = document.getElementById('chat-input');
   const chatSend = document.getElementById('chat-send');
   const chatResumeBtn = document.getElementById('chat-resume-btn');
@@ -680,6 +788,32 @@
       renderChatComposer();
     });
   }
+  if (chatModelSelect) {
+    chatModelSelect.addEventListener('change', () => {
+      if (!selectedChatAgent.startsWith('new:')) return;
+      const tool = selectedChatAgent.slice('new:'.length);
+      selectedChatModelByTool[tool] = chatModelSelect.value;
+      const cfg = getToolOptionConfig(tool);
+      const modelEntry = cfg.models.find(m => m.id === chatModelSelect.value);
+      if (modelEntry && Array.isArray(modelEntry.efforts) && !modelEntry.efforts.includes(selectedChatEffortByTool[tool])) {
+        selectedChatEffortByTool[tool] = modelEntry.defaultEffort || modelEntry.efforts[0] || 'medium';
+      }
+      renderChatComposer();
+    });
+  }
+  if (chatEffortSelect) {
+    chatEffortSelect.addEventListener('change', () => {
+      if (!selectedChatAgent.startsWith('new:')) return;
+      const tool = selectedChatAgent.slice('new:'.length);
+      selectedChatEffortByTool[tool] = chatEffortSelect.value;
+      renderChatComposer();
+    });
+  }
+  setInterval(() => {
+    if (isThisComputer() && selectedChatAgent.startsWith('agent:')) {
+      renderChatComposer();
+    }
+  }, 15000);
   async function submitNativeChat() {
     if (!isThisComputer() || chatBusy || answerOpen() || !chatInput) return;
     const text = (chatInput.value || '').trim();
@@ -689,10 +823,17 @@
     try {
       if (selectedChatAgent.startsWith('new:')) {
         const tool = selectedChatAgent.slice('new:'.length);
+        const model = chatModelSelect && !chatModelSelect.hidden ? chatModelSelect.value : (selectedChatModelByTool[tool] || '');
+        const effort = chatEffortSelect && !chatEffortSelect.hidden ? chatEffortSelect.value : (selectedChatEffortByTool[tool] || '');
         const result = await fetchJson('/api/chat/spawn', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' },
-          body: JSON.stringify({ tool, text })
+          body: JSON.stringify({
+            tool,
+            text,
+            ...(model ? { model } : {}),
+            ...(effort ? { effort } : {})
+          })
         });
         chatInput.value = '';
         autoSizeTextarea(chatInput);

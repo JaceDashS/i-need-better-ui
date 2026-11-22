@@ -1,6 +1,10 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 export const SUPPORTED_TOOLS = ['antigravity', 'claude', 'codex'];
+export const ALLOWED_EFFORTS = new Set(['', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
 const TOOL_PLACEHOLDER_MODELS = new Set(['antigravity', 'agy', 'claude', 'codex']);
 
 const TOOL_BINARIES = {
@@ -9,12 +13,13 @@ const TOOL_BINARIES = {
   codex: 'codex'
 };
 
-export function buildCommand({ tool, prompt, nativeSessionId, model } = {}) {
+export function buildCommand({ tool, prompt, nativeSessionId, model, effort } = {}) {
   const normalizedTool = String(tool || '').trim().toLowerCase();
   const text = String(prompt ?? '');
   const sessionId = typeof nativeSessionId === 'string' && nativeSessionId.trim() ? nativeSessionId.trim() : '';
   const rawModel = typeof model === 'string' && model.trim() ? model.trim() : '';
   const modelName = rawModel && !TOOL_PLACEHOLDER_MODELS.has(rawModel.toLowerCase()) ? rawModel : '';
+  const effortLevel = typeof effort === 'string' && effort.trim() ? effort.trim().toLowerCase() : '';
 
   if (normalizedTool === 'claude') {
     return [
@@ -27,7 +32,8 @@ export function buildCommand({ tool, prompt, nativeSessionId, model } = {}) {
       '--permission-mode',
       'acceptEdits',
       ...(sessionId ? ['--resume', sessionId] : []),
-      ...(modelName ? ['--model', modelName] : [])
+      ...(modelName ? ['--model', modelName] : []),
+      ...(effortLevel ? ['--effort', effortLevel] : [])
     ];
   }
 
@@ -35,7 +41,11 @@ export function buildCommand({ tool, prompt, nativeSessionId, model } = {}) {
     const base = sessionId
       ? ['codex', 'exec', 'resume', sessionId, text, '--json', '--skip-git-repo-check']
       : ['codex', 'exec', text, '--json', '--skip-git-repo-check'];
-    return [...base, ...(modelName ? ['-m', modelName] : [])];
+    return [
+      ...base,
+      ...(modelName ? ['-m', modelName] : []),
+      ...(effortLevel ? ['-c', `model_reasoning_effort=${effortLevel}`] : [])
+    ];
   }
 
   if (normalizedTool === 'antigravity') {
@@ -48,7 +58,8 @@ export function buildCommand({ tool, prompt, nativeSessionId, model } = {}) {
       '--mode',
       'accept-edits',
       ...(sessionId ? ['--conversation', sessionId] : []),
-      ...(modelName ? ['--model', modelName] : [])
+      ...(modelName ? ['--model', modelName] : []),
+      ...(effortLevel ? ['--effort', effortLevel] : [])
     ];
   }
 
@@ -238,9 +249,149 @@ function defaultWhich(binary) {
 }
 
 const DEFAULT_TURN_TIMEOUT_MS = 15 * 60 * 1000;
+const TOOL_OPTIONS_CACHE_TTL_MS = 60 * 1000;
+const DEFAULT_AGY_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const DEFAULT_CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
+const DEFAULT_CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 
-export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spawn, whichImpl = defaultWhich } = {}) {
+function detectAntigravityOptions() {
+  const fallbackModels = [
+    { id: '', label: 'Default (latest)', efforts: DEFAULT_AGY_EFFORTS, defaultEffort: 'medium' }
+  ];
+  try {
+    const bin = process.platform === 'win32' ? resolveWindowsBinary('agy') : 'agy';
+    const isWinCmd = process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
+    const res = isWinCmd
+      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `${quoteCmdArg(bin)} models`], {
+        encoding: 'utf8',
+        timeout: 3000,
+        windowsHide: true
+      })
+      : spawnSync(bin, ['models'], {
+        encoding: 'utf8',
+        timeout: 3000,
+        windowsHide: true
+      });
+    if (res.status === 0 && typeof res.stdout === 'string' && res.stdout.trim()) {
+      const models = [];
+      for (const rawLine of res.stdout.split(/\r?\n/)) {
+        const line = rawLine.trim();
+        if (!line) continue;
+        const tabIdx = line.indexOf('\t');
+        const id = (tabIdx >= 0 ? line.slice(0, tabIdx) : line).trim();
+        const label = (tabIdx >= 0 ? line.slice(tabIdx + 1) : line).trim() || id;
+        if (!id) continue;
+        models.push({
+          id,
+          label,
+          efforts: DEFAULT_AGY_EFFORTS,
+          defaultEffort: 'medium'
+        });
+      }
+      if (models.length > 0) {
+        return {
+          models,
+          defaultModel: models[0].id,
+          defaultEffort: models[0].defaultEffort
+        };
+      }
+    }
+  } catch {}
+  return {
+    models: fallbackModels,
+    defaultModel: fallbackModels[0].id,
+    defaultEffort: fallbackModels[0].defaultEffort
+  };
+}
+
+function detectCodexOptions() {
+  const fallbackModels = [
+    { id: '', label: 'Default (latest)', efforts: DEFAULT_CODEX_EFFORTS, defaultEffort: 'medium' }
+  ];
+  try {
+    const codexHome = process.env.CODEX_HOME && process.env.CODEX_HOME.trim()
+      ? process.env.CODEX_HOME.trim()
+      : join(homedir(), '.codex');
+    const raw = readFileSync(join(codexHome, 'models_cache.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    const list = Array.isArray(parsed?.models) ? parsed.models : [];
+    const models = list
+      .filter(m => m && typeof m.slug === 'string' && m.slug.trim() && m.visibility !== 'hide')
+      .map(m => {
+        const efforts = Array.isArray(m.supported_reasoning_levels)
+          ? m.supported_reasoning_levels.map(r => (typeof r === 'string' ? r : r?.effort)).filter(Boolean)
+          : [];
+        const effectiveEfforts = efforts.length > 0 ? efforts : DEFAULT_CODEX_EFFORTS;
+        const defaultEffort = typeof m.default_reasoning_level === 'string' && m.default_reasoning_level.trim()
+          ? m.default_reasoning_level.trim()
+          : (effectiveEfforts.includes('medium') ? 'medium' : effectiveEfforts[0] || 'medium');
+        return {
+          id: m.slug.trim(),
+          label: (typeof m.display_name === 'string' && m.display_name.trim()) || m.slug.trim(),
+          efforts: effectiveEfforts,
+          defaultEffort
+        };
+      });
+    if (models.length > 0) {
+      return {
+        models,
+        defaultModel: models[0].id,
+        defaultEffort: models[0].defaultEffort
+      };
+    }
+  } catch {}
+  return {
+    models: fallbackModels,
+    defaultModel: fallbackModels[0].id,
+    defaultEffort: fallbackModels[0].defaultEffort
+  };
+}
+
+function detectClaudeOptions() {
+  let configuredModel = '';
+  try {
+    const raw = readFileSync(join(homedir(), '.claude', 'settings.json'), 'utf8');
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.model === 'string' && parsed.model.trim()) {
+      configuredModel = parsed.model.trim();
+    }
+  } catch {}
+  const baseAliases = [
+    { id: '', label: 'Default (latest)', efforts: DEFAULT_CLAUDE_EFFORTS, defaultEffort: 'medium' },
+    { id: 'sonnet', label: 'sonnet', efforts: DEFAULT_CLAUDE_EFFORTS, defaultEffort: 'medium' },
+    { id: 'opus', label: 'opus', efforts: DEFAULT_CLAUDE_EFFORTS, defaultEffort: 'medium' },
+    { id: 'haiku', label: 'haiku', efforts: DEFAULT_CLAUDE_EFFORTS, defaultEffort: 'medium' }
+  ];
+  const models = configuredModel && !baseAliases.some(m => m.id === configuredModel)
+    ? [
+      { id: configuredModel, label: configuredModel, efforts: DEFAULT_CLAUDE_EFFORTS, defaultEffort: 'medium' },
+      ...baseAliases
+    ]
+    : baseAliases;
+  return {
+    models,
+    defaultModel: configuredModel || models[0].id,
+    defaultEffort: 'medium'
+  };
+}
+
+export function defaultDetectToolOptions() {
+  return {
+    antigravity: detectAntigravityOptions(),
+    claude: detectClaudeOptions(),
+    codex: detectCodexOptions()
+  };
+}
+
+export function createAgentRunner({
+  projectPath = process.cwd(),
+  spawnImpl = spawn,
+  whichImpl = defaultWhich,
+  detectToolOptionsImpl = null
+} = {}) {
   const activeChildren = new Map();
+  let cachedToolOptions = null;
+  let cachedToolOptionsAt = 0;
 
   function detectTools() {
     const result = {};
@@ -255,6 +406,19 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
     return result;
   }
 
+  function detectToolOptions() {
+    if (typeof detectToolOptionsImpl === 'function') {
+      return detectToolOptionsImpl();
+    }
+    const now = Date.now();
+    if (cachedToolOptions && now - cachedToolOptionsAt < TOOL_OPTIONS_CACHE_TTL_MS) {
+      return cachedToolOptions;
+    }
+    cachedToolOptions = defaultDetectToolOptions();
+    cachedToolOptionsAt = now;
+    return cachedToolOptions;
+  }
+
   function cancelActive(agentKey) {
     if (typeof agentKey !== 'string' || !agentKey) return false;
     const active = activeChildren.get(agentKey);
@@ -265,11 +429,11 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
     return true;
   }
 
-  function runTurn({ tool, prompt, nativeSessionId, model, timeoutMs = DEFAULT_TURN_TIMEOUT_MS, agentKey = null, onProgress = null } = {}) {
+  function runTurn({ tool, prompt, nativeSessionId, model, effort, timeoutMs = DEFAULT_TURN_TIMEOUT_MS, agentKey = null, onProgress = null } = {}) {
     return new Promise(resolve => {
       let command;
       try {
-        command = buildCommand({ tool, prompt, nativeSessionId, model });
+        command = buildCommand({ tool, prompt, nativeSessionId, model, effort });
       } catch (error) {
         resolve({ ok: false, text: '', sessionId: nativeSessionId || null, error: error.message });
         return;
@@ -521,6 +685,7 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
   return {
     buildCommand,
     cancelActive,
+    detectToolOptions,
     detectTools,
     parseOutput,
     queueCodex,

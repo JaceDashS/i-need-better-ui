@@ -101,7 +101,7 @@ export async function handleMutationRoutes(req, res, url, context) {
       const ownHash = context.appendEvent(event);
       if (res.writer && !res.fromPage) {
         context.updateAgentSession?.(res.writer, {
-          ...(body.kind !== 'question' ? { status: 'online', lastError: null } : {}),
+          ...(body.kind !== 'question' ? { status: 'online', lastError: null, lastUsedAt: context.nowIso() } : {}),
           lastSyncedHead: ownHash || runtime().head
         });
       }
@@ -152,6 +152,7 @@ export async function handleMutationRoutes(req, res, url, context) {
         context.updateAgentSession?.(res.writer, {
           status: 'online',
           lastError: null,
+          lastUsedAt: context.nowIso(),
           lastSyncedHead: runtime().head
         });
       }

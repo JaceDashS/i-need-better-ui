@@ -108,6 +108,32 @@ check(
   agCmd
 );
 
+const claudeEffortCmd = buildCommand({
+  tool: 'claude',
+  prompt: 'Think hard',
+  model: 'opus',
+  effort: 'high'
+});
+const codexEffortCmd = buildCommand({
+  tool: 'codex',
+  prompt: 'Think deep',
+  model: 'gpt-6.2-sol',
+  effort: 'xhigh'
+});
+const agEffortCmd = buildCommand({
+  tool: 'antigravity',
+  prompt: 'Think max',
+  model: 'gemini-3.1-pro-high',
+  effort: 'max'
+});
+check(
+  'buildCommand appends effort flags for claude (--effort), codex (-c model_reasoning_effort=...), and antigravity (--effort)',
+  claudeEffortCmd.slice(-2).join(' ') === '--effort high' &&
+    codexEffortCmd.slice(-2).join(' ') === '-c model_reasoning_effort=xhigh' &&
+    agEffortCmd.slice(-2).join(' ') === '--effort max',
+  { claudeEffortCmd, codexEffortCmd, agEffortCmd }
+);
+
 const parsedClaude = parseOutput(
   'claude',
   JSON.stringify({ type: 'result', subtype: 'success', result: 'Claude JSON reply', session_id: 'c-sess-1' })
@@ -220,6 +246,23 @@ let mockAvailableTools = { antigravity: true, claude: true, codex: true };
 
 const mockRunner = {
   detectTools: () => ({ ...mockAvailableTools }),
+  detectToolOptions: () => ({
+    antigravity: {
+      models: [{ id: 'gemini-3.1-pro-high', label: 'Gemini 3.1 Pro (High)', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium' }],
+      defaultModel: 'gemini-3.1-pro-high',
+      defaultEffort: 'medium'
+    },
+    claude: {
+      models: [{ id: 'sonnet', label: 'sonnet', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium' }],
+      defaultModel: 'sonnet',
+      defaultEffort: 'medium'
+    },
+    codex: {
+      models: [{ id: 'gpt-6.2-sol', label: 'gpt-6.2-sol', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'medium' }],
+      defaultModel: 'gpt-6.2-sol',
+      defaultEffort: 'medium'
+    }
+  }),
   buildCommand,
   parseOutput,
   cancelActive: agentKey => {
@@ -285,12 +328,14 @@ try {
   // GET /api/chat/tools
   const initialTools = await call('GET', '/api/chat/tools', undefined, asPage);
   check(
-    'GET /api/chat/tools returns available tools and registered agents without tokens or raw nativeSessionIds',
+    'GET /api/chat/tools returns available tools, toolOptions, and registered agents without tokens or raw nativeSessionIds',
     initialTools.status === 200 &&
       initialTools.data.ok === true &&
       initialTools.data.tools.antigravity === true &&
       initialTools.data.tools.claude === true &&
       initialTools.data.tools.codex === true &&
+      initialTools.data.toolOptions?.codex?.defaultModel === 'gpt-6.2-sol' &&
+      initialTools.data.toolOptions?.antigravity?.defaultModel === 'gemini-3.1-pro-high' &&
       Array.isArray(initialTools.data.agents) &&
       initialTools.data.agents.some(a => a.name === regAgent.agent) &&
       !JSON.stringify(initialTools.data).includes(regAgent.token),
@@ -301,7 +346,7 @@ try {
   const spawnClaude = await call(
     'POST',
     '/api/chat/spawn',
-    { tool: 'claude', model: 'claude-sonnet-4-5', text: 'First question to Claude' },
+    { tool: 'claude', model: 'claude-sonnet-4-5', effort: 'high', text: 'First question to Claude' },
     asPage
   );
   const claudeAgent = spawnClaude.data.agent;
@@ -318,7 +363,7 @@ try {
   const spawnCodex = await call(
     'POST',
     '/api/chat/spawn',
-    { tool: 'codex', model: 'gpt-5-codex', text: 'First question to Codex' },
+    { tool: 'codex', model: 'gpt-5-codex', effort: 'xhigh', text: 'First question to Codex' },
     asPage
   );
   const codexAgent = spawnCodex.data.agent;
@@ -331,19 +376,23 @@ try {
     spawnCodex.data
   );
 
-  // Verify both agents are online and have canResume: true after capturing sessionId
+  // Verify both agents are online and have canResume: true, effort, and lastUsedAt after capturing sessionId
   const afterSpawnTools = await call('GET', '/api/chat/tools', undefined, asPage);
   const claudeInfo = afterSpawnTools.data.agents.find(a => a.name === claudeAgent);
   const codexInfo = afterSpawnTools.data.agents.find(a => a.name === codexAgent);
   check(
-    'spawned agents transition to online with canResume: true and never expose raw nativeSessionId',
+    'spawned agents transition to online with canResume: true, stored effort, and lastUsedAt timestamp without exposing raw nativeSessionId',
     claudeInfo?.status === 'online' &&
       claudeInfo?.canResume === true &&
       claudeInfo?.tool === 'claude' &&
+      claudeInfo?.effort === 'high' &&
+      typeof claudeInfo?.lastUsedAt === 'string' &&
       !('nativeSessionId' in claudeInfo) &&
       codexInfo?.status === 'online' &&
       codexInfo?.canResume === true &&
       codexInfo?.tool === 'codex' &&
+      codexInfo?.effort === 'xhigh' &&
+      typeof codexInfo?.lastUsedAt === 'string' &&
       !('nativeSessionId' in codexInfo),
     { claudeInfo, codexInfo }
   );
@@ -445,6 +494,13 @@ try {
     '/api/entries',
     { kind: 'report', body: 'Live terminal agent replied.' },
     asToken
+  );
+  const afterReplyTools = await call('GET', '/api/chat/tools', undefined, asPage);
+  const repliedAgentInfo = afterReplyTools.data.agents.find(a => a.name === regAgent.agent);
+  check(
+    'POST /api/entries reply from terminal agent updates lastUsedAt timestamp',
+    typeof repliedAgentInfo?.lastUsedAt === 'string' && repliedAgentInfo.lastUsedAt.length > 0,
+    repliedAgentInfo
   );
 
   // Test POST /api/answer/cancel invokes agentRunner.cancelActive for an in-flight managed turn
