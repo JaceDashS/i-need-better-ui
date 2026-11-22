@@ -1,5 +1,5 @@
 function sameOutline(a, b) {
-  return a.length === b.length && a.every((item, index) => ['no', 'title', 'type', 'status'].every(key => item[key] === b[index][key]));
+  return a.length === b.length && a.every((item, index) => ['no', 'title', 'type', 'status'].every(key => item[key] === b[index][key]) && (item.description || '') === (b[index].description || ''));
 }
 
 export async function handleOutlineRoutes(req, res, url, context) {
@@ -29,7 +29,8 @@ export async function handleOutlineRoutes(req, res, url, context) {
 
   if (req.method === 'GET' && url.pathname === '/api/outline') {
     const { outline } = runtime.current;
-    context.jsonResponse(res, 200, { ok: true, version: runtime.outlineVersion, items: context.derivedOutline(outline.items) });
+    const items = res.fromPage ? context.pageOutline(outline.items) : context.derivedOutline(outline.items);
+    context.jsonResponse(res, 200, { ok: true, version: runtime.outlineVersion, items });
     return true;
   }
   if (req.method === 'PATCH' && url.pathname === '/api/outline') {

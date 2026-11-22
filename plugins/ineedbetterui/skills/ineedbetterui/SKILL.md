@@ -89,7 +89,7 @@ Recording a question opens your answer; recording your reply closes it. **One qu
 
 For outline payloads and version rules, read the Outline section of [references/reference.md](references/reference.md) only when creating or changing one.
 
-- Start a batch with the complete ordered outline. Keep titles in the conversation's language.
+- Start a batch with the complete ordered outline. Keep titles in the conversation's language. An item may carry an optional `description` (Markdown task details or completion criteria, hidden from the UI and returned in `GET /api/outline` and active `brief.outline`).
 - **Move the outline with the work, one step at a time.** Mark a step `active` when you start it, and `done` when it is finished, before you start the next one. Never work on a step that is not `active`, and never catch several steps up at once afterwards. Only steps without sub-items take a status, and each move is one step along `pending` → `active` → `done`:
 
   ~~~http

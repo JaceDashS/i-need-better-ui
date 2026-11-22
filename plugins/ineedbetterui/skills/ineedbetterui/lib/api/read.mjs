@@ -24,7 +24,7 @@ export function handleReadRoutes(req, res, url, context) {
     return true;
   }
   if (req.method === 'GET' && url.pathname === '/api/state') {
-    context.jsonResponse(res, 200, context.stateSummary());
+    context.jsonResponse(res, 200, context.stateSummary(res.fromPage === true));
     return true;
   }
   if (req.method === 'GET' && url.pathname === '/api/sync') {

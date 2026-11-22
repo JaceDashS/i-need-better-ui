@@ -208,7 +208,7 @@ UTF-8, one JSON object per line, `\n` line ends. The event type is `t`; keys and
 {"t":"cancel","time":"...","target":"a-12","agent":"claude-otter","source":"user"}
 {"t":"pin","time":"...","target":"a-13","source":"user"}
 {"t":"pin-reply","time":"...","active":true,"target":"a-13","source":"user"}
-{"t":"outline","time":"...","items":[{"no":"1","title":"Item","type":"report","status":"active"}]}
+{"t":"outline","time":"...","items":[{"no":"1","title":"Item","type":"report","status":"active","description":"Details"}]}
 {"t":"settings","time":"...","questionMode":"raw","maxResponseChars":2000,"messageBatchSize":20}
 {"t":"broadcast","time":"...","enabled":true,"url":"http://192.168.0.77:47823/","port":47823,"source":"user"}
 {"t":"reset","time":"..."}
@@ -369,7 +369,7 @@ Returns `{ok, batch: {beforeHead, messages, count, hasMore, nextBeforeHead}}`. W
 |---|---|
 | `replyLimit` | The character limit for the reply (absent when unlimited) |
 | `replyTo` | Add reply is on: the reply edits this pinned entry through `POST /api/pin/edit` |
-| `outline` | `{no, title}` of the step being worked on: the `active` item with no sub-items |
+| `outline` | `{no, title, description?}` of the step being worked on: the `active` item with no sub-items (`description` is present only when that item has one) |
 | `unseen` | `{count, kinds, in}`: a summary only, how many events the agent missed counted by `t`; `in` is `"sync.unseen"`, where the events themselves are in the same response |
 
 Everything else stays in `state`. `next` repeats the essentials in words (Add reply, the limit).
@@ -384,7 +384,7 @@ Everything else stays in `state`. `next` repeats the essentials in words (Add re
 | `POST /api/agents` | `{model}`, the model the agent runs as, or nothing. Returns `{agent, token}`. Needs no identity of its own |
 | `POST /api/answer/cancel` | `{question?}`, the question the page means to cancel. Refused unless the page on this computer sends it, and with `409` when no question is waiting or when `question` is no longer the open answer's (another agent, or a newer message, has taken the answer since). It works past the 10-minute lock too, for an answer nobody gave. It appends a `cancel` event that closes the answer, marks the question `cancelled` and leaves the transcript otherwise untouched |
 | `POST /api/progress` | `{text}`, 1 to 200 characters, in the language of the conversation. It starts the answer's ten minutes again ([6.4](#64-answers-and-the-pinned-document)). Refused with `409` when no question is waiting. It writes nothing (`written` is `false`), replaces whatever was there, and is cleared by any entry, so a stopped answer leaves no stale line behind. It lives in memory only, so a restarted server has none. With `wait:true` the response is held: it comes with `waited:"prompt"` once 3 minutes pass without progress, `"cancelled"` the moment the user cancels the answer, `"closed"` when it closes otherwise, or `"replaced"` when another `wait:true` arrives. Progress without `wait` moves the clock and leaves an open wait as it is; `wait` other than a boolean is refused |
-| `PATCH /api/outline` | `{items}`, an array of `{no, title, type}` with a non-empty `no` and `title` and no repeated `no`. A `status` in an item is refused. With no outline this makes one, every item `pending`. With an outline this edits it and needs the current `version` (`409` otherwise): each `no` that was already there keeps its status, each new `no` starts `pending`, the list may not get shorter, and a `no` that is not `pending` may not disappear. A request that would leave the outline as it is writes nothing and returns `deduplicated:true`, whatever its `version` ([6.6](#66-repeated-writes)). The response carries the new `outlineVersion` |
+| `PATCH /api/outline` | `{items}`, an array of `{no, title, type, description?}` with a non-empty `no` and `title`, an optional Markdown `description` (trimmed, up to 4,000 Unicode characters; omitted when empty), and no repeated `no`. A `status` in an item is refused. With no outline this makes one, every item `pending`. With an outline this edits it and needs the current `version` (`409` otherwise): each `no` that was already there keeps its status, each new `no` starts `pending`, the list may not get shorter, and a `no` that is not `pending` may not disappear. A request that would leave the outline as it is writes nothing and returns `deduplicated:true`, whatever its `version` ([6.6](#66-repeated-writes)). The response carries the new `outlineVersion` |
 | `PATCH /api/outline/status` | `{items}`, an array of `{no, status}`, and optionally `version`. Each `no` must be in the outline, appear once, and have no sub-items. Each move is one step along `pending` - `active` - `done`. The whole request applies or none of it does. Moves that leave every status as it is write nothing and return `deduplicated:true`, even with an old `version` |
 | `DELETE /api/outline` | No body. Refused with `403` unless it comes from the page (`X-Ineedbetterui-Agent: user`) on this computer |
 | `POST /api/pin` | `{target}`: an entry ID (not a question) or `null` |
@@ -473,7 +473,7 @@ A write sent again after its response was lost — the server restarted, the com
 | Reply | No answer is open and the last entry is the same agent's reply with the same `kind`, `heading` and `body` |
 | Pin edit | No answer is open and the last entry is the same agent's version with the same `old`/`new` (every one of `edits`, in order) and, when sent, `heading` |
 | Attached file | A file with the same name and bytes is already under `files/`, attached by any agent: its link comes back |
-| Outline edit or status move | Applying it leaves the outline exactly as it is (numbers, titles, types and statuses). This holds whatever `version` it carries; only a request that would change something needs the current one |
+| Outline edit or status move | Applying it leaves the outline exactly as it is (numbers, titles, types, descriptions and statuses). This holds whatever `version` it carries; only a request that would change something needs the current one |
 
 Only the last entry is compared for replies and pin edits, so the same text after any other entry is new and refused as usual. `POST /api/pin`, `POST /api/pin/reply`, `PATCH /api/settings` and `POST /api/progress` set a value, so sending one again leaves the same state and needs no check.
 
@@ -487,6 +487,7 @@ The server does not number the user's messages. An agent that never records a me
 ### 6.7 Outline
 
 - An outline `no` containing `-` marks a sub-item of the `no` before the `-`: `2-1` belongs to `2`.
+- Each item may carry an optional `description` (a Markdown string trimmed on write, at most 4,000 Unicode code points; omitted when empty) for agent task details or completion criteria. It is returned to agents in `GET /api/outline`, `GET /api/state` and active `brief.outline`, and stripped from page requests (`X-Ineedbetterui-Agent: user`).
 - **Only an item without sub-items carries a status of its own.** A parent's status is worked out from its sub-items and sent out with the outline: `active` while any of them is `active`, `done` once all are `done`, else `pending`. Sending a status for a parent is refused, so a parent can never disagree with what is under it.
 - Several items are `active` at once (a parent and the sub-item running inside it). Nothing records which one is "current": the `active` item with no sub-items is the step being worked on, and it is what `brief.outline` names.
 - The three jobs are separate: `PATCH /api/outline` shapes the outline, `PATCH /api/outline/status` moves statuses, and only the user clears it. An agent that has finished moves every item to `done` and leaves the outline standing.

@@ -1,4 +1,5 @@
 const OUTLINE_STATUSES = ['pending', 'active', 'done'];
+export const OUTLINE_DESCRIPTION_MAX_CHARS = 4_000;
 
 function isChildNo(no, parentNo) {
   return no.startsWith(parentNo + '-');
@@ -22,6 +23,10 @@ export function derivedOutline(items) {
       : 'pending';
     return { ...item, status };
   });
+}
+
+export function pageOutline(items) {
+  return derivedOutline(items).map(({ no, title, type, status }) => ({ no, title, type, status }));
 }
 
 export function activeOutlineItem(items) {
@@ -53,11 +58,17 @@ export function readOutlineInput(items) {
     if (typeof item.no !== 'string' || !item.no.trim()) throw new Error(`${at}.no must be a string such as "2" or "2-1".`);
     if (typeof item.title !== 'string' || !item.title.trim()) throw new Error(`${at}.title must not be empty.`);
     if (item.type !== undefined && typeof item.type !== 'string') throw new Error(`${at}.type must be a string.`);
+    if (item.description !== undefined && typeof item.description !== 'string') throw new Error(`${at}.description must be a string.`);
     if (item.status !== undefined) throw new Error(`${at} must not carry a status. Send it to PATCH /api/outline/status.`);
     const no = item.no.trim();
     if (seen.has(no)) throw new Error(`Two items share the number ${no}.`);
     seen.add(no);
-    return { no, title: item.title.trim(), type: (item.type || '').trim(), status: 'pending' };
+    const description = item.description ? item.description.trim() : '';
+    const length = [...description].length;
+    if (length > OUTLINE_DESCRIPTION_MAX_CHARS) {
+      throw new Error(`${at}.description is too long (${length} characters, limit ${OUTLINE_DESCRIPTION_MAX_CHARS}).`);
+    }
+    return { no, title: item.title.trim(), type: (item.type || '').trim(), status: 'pending', ...(description ? { description } : {}) };
   });
 }
 

@@ -41,12 +41,12 @@ sequenceDiagram
   S-->>C: entry, sync, next (답변 닫힘)
 ```
 
-- **질문**: `rawBody`와 `cleanedBody`를 담은 `POST /api/entries`입니다. 저장되는 `body`는 `questionMode`를 따릅니다. 다른 에이전트가 답하는 중이면 `409`로 거부됩니다. 답변이 열린 동안 같은 텍스트로, 또는 같은 `clientRef`로 다시 보내면 기존 항목을 돌려줍니다(`deduplicated: true`). 응답에는 `brief`(`replyLimit`, Add reply가 켜져 있으면 `replyTo`, 진행 중인 개요 단계, 종류별 `unseen` 개수), `sync`, `next`가 들어 있습니다.
+- **질문**: `rawBody`와 `cleanedBody`를 담은 `POST /api/entries`입니다. 저장되는 `body`는 `questionMode`를 따릅니다. 다른 에이전트가 답하는 중이면 `409`로 거부됩니다. 답변이 열린 동안 같은 텍스트로, 또는 같은 `clientRef`로 다시 보내면 기존 항목을 돌려줍니다(`deduplicated: true`). 응답에는 `brief`(`replyLimit`, Add reply가 켜져 있으면 `replyTo`, 진행 중인 개요 단계 `{no, title, description?}`, 종류별 `unseen` 개수), `sync`, `next`가 들어 있습니다.
 - **진행 상태**: `POST /api/progress {text}`(최대 200자)는 `runtime.progress`를 정하고, 10분 잠금 시간을 다시 재고, 페이지에 알립니다. 아무것도 기록하지 않습니다. `wait: true`면 응답을 미뤄 두었다가, 3분 동안 progress가 없으면 `waited: "prompt"`, 사용자가 취소하면 바로 `"cancelled"`, 그 밖에 답변이 닫히면 `"closed"`, 새 `wait`가 오면 `"replaced"`로 답합니다. `wait` 없는 progress는 시계만 다시 재고 열린 요청은 그대로 둡니다. 5분 동안 progress가 없으면 `answering.quiet`가 켜지고 페이지가 빨간 글씨로 알립니다. 다음 progress가 오면 꺼집니다([lib/answer-watch.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/answer-watch.mjs)).
 - **첨부**: `POST /api/files {name, content(base64)}`(최대 20 MB)는 답변에 넣을 `/api/files/<id>/<name>` 링크를 돌려줍니다. 이름과 내용이 같은 파일이 이미 있으면 새로 복사하지 않고 그 링크를 돌려줍니다(`deduplicated: true`).
 - **답변**: 질문이 아닌 `kind`와 `body`를 담은 `POST /api/entries`입니다. 열린 답변이 없을 때, 다른 에이전트가 답하는 중일 때, `maxResponseChars`를 넘을 때, Add reply가 켜져 있을 때 거부됩니다. 진행 중인 개요 단계는 `outlineNo`로 저장되고, 이 항목이 답변을 닫습니다. 같은 `clientRef`로, 또는 답변이 닫힌 뒤 마지막 항목인 자기 답변과 `kind`, `heading`, 본문이 같게 다시 보내면 그 답변을 돌려줍니다(`deduplicated: true`).
 - **Add reply와 고정 문서 편집**: 사용자가 답변을 고정하고 Add reply를 켜면(`pin-reply` 이벤트), 에이전트의 답변은 `{old, new}`나 `{edits:[...]}`를 담은 `POST /api/pin/edit`이어야 합니다. 각 `old`는 정확히 한 번 나와야 하고 서로 겹치면 안 됩니다. 서버는 `revises`와 새 본문 전체를 담은 새 항목을 쓰고, 고정을 그 항목으로 옮기는 `pin` 이벤트를 씁니다. Add reply를 계속 켜 두면 `pinReply` 대상이 새 수정본을 따라가고, 아니면 답변 하나로 꺼집니다. 같은 `clientRef`로, 또는 마지막 항목인 자기 수정본과 같은 `old`/`new`로 다시 보내면 다른 검사보다 먼저 그 수정본을 돌려줍니다.
-- **개요**(선택): `PATCH /api/outline {items, version}`이 단계를 정합니다. 개요가 이미 있으면 현재 `version`이 필요하고, 에이전트는 항목을 지우거나 시작된 항목의 번호를 바꿀 수 없습니다. `PATCH /api/outline/status`는 하위 항목이 없는 항목을 `pending` ↔ `active` ↔ `done`으로 한 단계씩 옮깁니다. 두 요청 모두 적용한 결과가 지금 개요와 같으면 `version`과 상관없이 아무것도 쓰지 않고 `deduplicated: true`를 돌려줍니다.
+- **개요**(선택): `PATCH /api/outline {items, version}`이 단계를 정합니다. 각 항목은 `{no, title, type}`에 더해 에이전트용 선택 필드 `description`(Markdown, 공백 제거 후 최대 4,000자, 페이지 응답에서는 제외)을 가질 수 있습니다. 개요가 이미 있으면 현재 `version`이 필요하고, 에이전트는 항목을 지우거나 시작된 항목의 번호를 바꿀 수 없습니다. `PATCH /api/outline/status`는 하위 항목이 없는 항목을 `pending` ↔ `active` ↔ `done`으로 한 단계씩 옮깁니다. 두 요청 모두 적용한 결과가 지금 개요와 같으면 `version`과 상관없이 아무것도 쓰지 않고 `deduplicated: true`를 돌려줍니다.
 
 ## When Context Is Short
 

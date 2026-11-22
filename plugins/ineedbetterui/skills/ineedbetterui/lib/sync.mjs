@@ -149,7 +149,10 @@ export function answerBrief(runtime, sync, replyTarget = null, outlineItem = nul
   const limit = runtime.current.maxResponseChars;
   if (limit > 0) brief.replyLimit = limit;
   if (replyTarget) brief.replyTo = replyTarget.id;
-  if (outlineItem) brief.outline = { no: outlineItem.no, title: outlineItem.title };
+  if (outlineItem) {
+    brief.outline = { no: outlineItem.no, title: outlineItem.title };
+    if (outlineItem.description) brief.outline.description = outlineItem.description;
+  }
   if (sync.unseen.length) {
     const kinds = {};
     for (const event of sync.unseen) kinds[event.t] = (kinds[event.t] || 0) + 1;

@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP_NAME, realProjectPath, recordsDirFor, sessionIdFor } from './lib/paths.mjs';
 import { ingestLine, loadRuntime, QUESTION_MODES } from './lib/transcript.mjs';
 import { answerBrief, nextHint, publicEntry, SHORT_REMINDER, syncResult } from './lib/sync.mjs';
-import { activeOutlineItem, derivedOutline, mergeOutlineEdit, readOutlineInput, stepOutlineStatus } from './lib/outline.mjs';
+import { activeOutlineItem, derivedOutline, mergeOutlineEdit, pageOutline, readOutlineInput, stepOutlineStatus } from './lib/outline.mjs';
 import { applyPatch, BROKEN_TEXT_HINT, brokenTextPath, enforceResponseLimit, refuseFinal, requiredText, statusError } from './lib/checks.mjs';
 import { handleReadRoutes } from './lib/api/read.mjs';
 import { handleSettingsRoutes } from './lib/api/settings.mjs';
@@ -116,7 +116,7 @@ export async function startProjectServer(feature = {}) {
   }
 
 
-  function stateSummary() {
+  function stateSummary(forPage = false) {
     const current = runtime.current;
     const lastEntry = current.entries.at(-1);
     const candidatePinTarget = current.pin?.target ? current.byId.get(current.pin.target) : null;
@@ -126,7 +126,7 @@ export async function startProjectServer(feature = {}) {
     const replyActive = Boolean(pinTarget && current.pinReply === pinTarget.id);
     return {
       mode: 'record',
-      outline: derivedOutline(current.outline.items),
+      outline: forPage ? pageOutline(current.outline.items) : derivedOutline(current.outline.items),
       pin: pinTarget ? {
         target: pinTarget.id,
         source: current.pin.source,
@@ -165,7 +165,7 @@ export async function startProjectServer(feature = {}) {
   // outline and the broadcast QR code stay out (GET /api/outline, GET /api/state).
   // The page marks its requests and gets the full state it draws from.
   function responseState(res) {
-    const full = stateSummary();
+    const full = stateSummary(res.fromPage === true);
     if (res.fromPage) return full;
     const { outline, broadcast, ...rest } = full;
     return { ...rest, broadcast: broadcast ? { enabled: broadcast.enabled, url: broadcast.url, port: broadcast.port } : null };
@@ -346,6 +346,7 @@ export async function startProjectServer(feature = {}) {
     nowIso,
     isLoopbackRequest: serverRuntime.isLoopbackRequest,
     derivedOutline,
+    pageOutline,
     readOutlineInput,
     mergeOutlineEdit,
     stepOutlineStatus
