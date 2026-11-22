@@ -305,6 +305,12 @@ try {
   const anonTools = await call('GET', '/api/chat/tools');
   const anonSpawn = await call('POST', '/api/chat/spawn', { tool: 'claude', text: 'hi' });
   const regAgent = (await call('POST', '/api/agents', { model: 'claude-opus-5' })).data;
+  check(
+    'POST /api/agents next hint tells terminal agents to start ineedbetterui inbox --wait --token in the background',
+    typeof regAgent.next === 'string' &&
+      regAgent.next.includes(`ineedbetterui inbox --wait --token ${regAgent.token}`),
+    regAgent
+  );
   const asToken = { 'X-Ineedbetterui-Agent': regAgent.token };
   const agentTools = await call('GET', '/api/chat/tools', undefined, asToken);
   const agentSend = await call('POST', '/api/chat/send', { agent: regAgent.agent, text: 'hi' }, asToken);
@@ -537,7 +543,7 @@ try {
     error: null
   });
 
-  // Sending to an unbound terminal agent (no tool) marks it offline and returns 409 with offline: true
+  // Sending to an unbound terminal agent (no tool) marks it offline and returns 409 with actionable inbox --wait message
   const sendUnbound = await call(
     'POST',
     '/api/chat/send',
@@ -545,10 +551,12 @@ try {
     asPage
   );
   check(
-    'POST /api/chat/send to an agent without a bound tool marks it offline and returns 409 with offline: true',
+    'POST /api/chat/send to an agent without inboxWaiters or nativeSessionId marks it offline and returns actionable inbox --wait error message',
     sendUnbound.status === 409 &&
       sendUnbound.data.offline === true &&
-      sendUnbound.data.canResume === false,
+      sendUnbound.data.canResume === false &&
+      sendUnbound.data.error ===
+        `${regAgent.agent} is not listening for UI chat yet. In that terminal, run: ineedbetterui inbox --wait --agent ${regAgent.agent} (or pass its --token).`,
     sendUnbound.data
   );
 

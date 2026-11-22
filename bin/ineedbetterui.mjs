@@ -443,6 +443,46 @@ async function send(route, payload, identity) {
   if (!response.ok) process.exitCode = 1;
 }
 
+async function sendLongPoll(route, payload, identity) {
+  const token = identity?.token || null;
+  const { base, recordsDir } = await runningBase();
+  const heads = token ? headStore(recordsDir) : null;
+  const head = heads?.get(token);
+  if (head && payload.knownHead === undefined) payload.knownHead = head;
+  const body = JSON.stringify(payload);
+  const url = new URL(route, base);
+  const { statusCode, data } = await new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: url.hostname,
+      port: url.port,
+      path: url.pathname + url.search,
+      method: 'POST',
+      timeout: 0,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': Buffer.byteLength(body),
+        ...(token ? { 'X-Ineedbetterui-Agent': token } : {})
+      }
+    }, res => {
+      let raw = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { raw += chunk; });
+      res.on('end', () => {
+        try {
+          resolve({ statusCode: res.statusCode || 500, data: JSON.parse(raw) });
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+  if (heads && data?.sync?.head) heads.set(token, data.sync.head);
+  console.log(JSON.stringify(data, null, 2));
+  if (statusCode < 200 || statusCode >= 300) process.exitCode = 1;
+}
+
 async function register(argv) {
   const { flags } = readFlags(argv);
   const model = typeof flags.model === 'string' ? flags.model : null;
@@ -522,7 +562,7 @@ async function inbox(argv) {
   const { flags } = readFlags(argv);
   const identity = agentIdentity(flags);
   try {
-    await send('/api/inbox/wait', { wait: Boolean(flags.wait) }, identity);
+    await sendLongPoll('/api/inbox/wait', { wait: Boolean(flags.wait) }, identity);
   } catch (error) {
     console.log(JSON.stringify({ ok: false, waited: 'lost', error: error.message, next: 'The inbox wait ended because the server stopped or restarted. Run "ineedbetterui inbox --wait" again once the server is running.' }, null, 2));
     process.exitCode = 1;

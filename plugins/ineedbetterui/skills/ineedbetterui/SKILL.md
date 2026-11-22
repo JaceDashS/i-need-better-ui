@@ -26,7 +26,14 @@ From the **project folder** being recorded, run the server in the background. Po
 node <skill folder>/ineedbetterui.mjs              # this computer only
 ~~~
 
-- If called alone, start it, immediately register (`ineedbetterui register --model <your model>`) and if your tool supports background commands start `ineedbetterui inbox --wait` in the background so you appear online in the browser UI right away, then give the startup guidance below and do not record that message. If called with a request, start first, register, give the printed address, and record from that request on.
+- Start the live inbox bridge in the background right after registering so browser UI chat reaches your terminal directly (in Claude Code, run it in the background and re-run it after answering each inbox message):
+
+~~~bash
+ineedbetterui register --model <your model>
+ineedbetterui inbox --wait --token <token>
+~~~
+
+- If called alone, start it, immediately register (`ineedbetterui register --model <your model>`) and if your tool supports background commands start `ineedbetterui inbox --wait --token <token>` in the background so you appear online in the browser UI right away, then give the startup guidance below and do not record that message. If called with a request, start first, register, start `ineedbetterui inbox --wait --token <token>` in the background, give the printed address, and record from that request on.
 - **Startup guidance** is short and in the user's language: a language they explicitly asked for, else the natural-language words they typed with the invocation, else the language of their earlier messages in this conversation, else English. Only text the user wrote counts; skill names, commands, paths and tool output never do. Give, one line each:
   1. The printed address.
   2. That this call is not recorded and recording starts with their next message.

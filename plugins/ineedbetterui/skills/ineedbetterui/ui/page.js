@@ -194,7 +194,7 @@
       const opt = document.createElement('option');
       opt.value = 'agent:' + agent.name;
       const metaParts = [agent.tool, agent.model && agent.model !== agent.tool ? agent.model : '', agent.effort].filter(Boolean);
-      opt.textContent = `${agent.name}${metaParts.length ? ' (' + metaParts.join(' · ') + ')' : ''} · ${status}`;
+      opt.textContent = `${agent.name}${metaParts.length ? ' (' + metaParts.join(' · ') + ')' : ''} · ${status}${agent.liveBridge ? ' · live' : ''}`;
       opt.dataset.status = status;
       opt.dataset.canResume = String(Boolean(agent.canResume));
       options.push(opt);
@@ -229,7 +229,7 @@
       statusBadge.hidden = false;
       statusBadge.dataset.status = status;
       statusBadge.textContent = status;
-      statusBadge.title = agent?.lastError || status;
+      statusBadge.title = agent?.lastError || `${status}${agent?.liveBridge ? ' · live' : ''}`;
       if (cacheBadge) {
         const lastUsedMs = agent?.lastUsedAt ? Date.parse(agent.lastUsedAt) : NaN;
         if (status === 'busy') {

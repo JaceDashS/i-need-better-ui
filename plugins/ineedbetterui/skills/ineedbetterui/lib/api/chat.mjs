@@ -59,6 +59,9 @@ export async function handleChatRoutes(req, res, url, context) {
     }
     try {
       await context.readJson(req);
+      req.setTimeout?.(0);
+      res.setTimeout?.(0);
+      req.socket?.setKeepAlive?.(true, 30_000);
       const agentName = res.writer;
       context.updateAgentSession(agentName, {
         status: 'online',
@@ -472,10 +475,15 @@ export async function handleChatRoutes(req, res, url, context) {
       }
 
       if (target.status === 'offline') {
+        const offlineMsg = target.lastError || (
+          !target.tool && !target.nativeSessionId
+            ? `${target.name} is not listening for UI chat yet. In that terminal, run: ineedbetterui inbox --wait --agent ${target.name} (or pass its --token).`
+            : `${target.name} is offline. Resume the session or choose another agent.`
+        );
         context.errorResponse(
           res,
           409,
-          target.lastError || `${target.name} is offline. Resume the session or choose another agent.`,
+          offlineMsg,
           { offline: true, canResume: Boolean(target.nativeSessionId), agent: target.name }
         );
         return true;
@@ -484,7 +492,7 @@ export async function handleChatRoutes(req, res, url, context) {
       const tools = await context.agentRunner.detectTools();
       if (!target.tool || !isToolAvailable(tools, target.tool)) {
         const reason = !target.tool
-          ? `${target.name} has no bound CLI tool session and cannot receive chat messages directly.`
+          ? `${target.name} is not listening for UI chat yet. In that terminal, run: ineedbetterui inbox --wait --agent ${target.name} (or pass its --token).`
           : `CLI tool "${target.tool}" for ${target.name} is not available on PATH.`;
         context.updateAgentSession(target.name, { status: 'offline', lastError: reason });
         runtime().stateVersion += 1;

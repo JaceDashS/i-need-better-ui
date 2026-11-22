@@ -537,7 +537,7 @@ export async function startProjectServer(feature = {}) {
         const registered = registerAgent(body.model);
         runtime.stateVersion += 1;
         notifyWatchers();
-        return jsonResponse(res, 201, { ok: true, ...registered, next: `You are ${registered.agent}. Send token as the X-Ineedbetterui-Agent header with every write, and tell the user this name if they ask who is answering.` });
+        return jsonResponse(res, 201, { ok: true, ...registered, next: `You are ${registered.agent}. Send token as the X-Ineedbetterui-Agent header with every write, and tell the user this name if they ask who is answering. Start "ineedbetterui inbox --wait --token ${registered.token}" in the background if your tool supports background commands so browser UI chat reaches you directly.` });
       } catch (error) {
         return errorResponse(res, 400, error.message);
       }
