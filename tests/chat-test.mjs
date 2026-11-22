@@ -6,6 +6,7 @@ import { startProjectServer } from '../plugins/ineedbetterui/skills/ineedbetteru
 import {
   buildCommand,
   createAgentRunner,
+  extractProgressFromEvent,
   parseOutput
 } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs';
 import { createServerRuntime } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/server-runtime.mjs';
@@ -31,14 +32,15 @@ const claudeCmd = buildCommand({
   model: 'claude-sonnet-4-5'
 });
 check(
-  'buildCommand constructs Claude Code non-interactive JSON resume command',
+  'buildCommand constructs Claude Code non-interactive stream-json resume command',
   JSON.stringify(claudeCmd) ===
     JSON.stringify([
       'claude',
       '-p',
       'Hello Claude',
       '--output-format',
-      'json',
+      'stream-json',
+      '--verbose',
       '--permission-mode',
       'acceptEdits',
       '--resume',
@@ -88,14 +90,14 @@ const agCmd = buildCommand({
   model: 'gemini-2.5-pro'
 });
 check(
-  'buildCommand constructs Antigravity non-interactive JSON command with conversation resume',
+  'buildCommand constructs Antigravity non-interactive stream-json command with conversation resume',
   JSON.stringify(agCmd) ===
     JSON.stringify([
       'agy',
       '-p',
       'Hello Antigravity',
       '--output-format',
-      'json',
+      'stream-json',
       '--mode',
       'accept-edits',
       '--conversation',
@@ -122,18 +124,35 @@ const parsedAg = parseOutput(
   JSON.stringify({ conversationId: 'ag-conv-1', response: 'Antigravity JSON reply' })
 );
 const parsedPlain = parseOutput('claude', 'Plain text fallback output');
+const parsedAgStream = parseOutput(
+  'antigravity',
+  [
+    JSON.stringify({ event: 'step_update', step_update: { conversation_id: 'ag-stream-1', step_type: 'agent_response', state: 'DONE' } }),
+    JSON.stringify({ event: 'result', result: { conversation_id: 'ag-stream-1', status: 'SUCCESS', response: 'Antigravity stream reply' } })
+  ].join('\n')
+);
 
 check(
-  'parseOutput extracts text and sessionId across JSON, JSONL, and plain text for all 3 tools',
+  'parseOutput extracts text and sessionId across JSON, JSONL, stream-json, and plain text for all 3 tools',
   parsedClaude.text === 'Claude JSON reply' &&
     parsedClaude.sessionId === 'c-sess-1' &&
     parsedCodex.text === 'Codex JSONL reply' &&
     parsedCodex.sessionId === 'cx-thread-1' &&
     parsedAg.text === 'Antigravity JSON reply' &&
     parsedAg.sessionId === 'ag-conv-1' &&
+    parsedAgStream.text === 'Antigravity stream reply' &&
+    parsedAgStream.sessionId === 'ag-stream-1' &&
     parsedPlain.text === 'Plain text fallback output' &&
     parsedPlain.sessionId === null,
-  { parsedClaude, parsedCodex, parsedAg, parsedPlain }
+  { parsedClaude, parsedCodex, parsedAg, parsedAgStream, parsedPlain }
+);
+
+check(
+  'extractProgressFromEvent maps stream-json events into concise progress strings for claude, codex, and antigravity',
+  extractProgressFromEvent('claude', { type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'npm test' } }] } }) === 'Running Bash: npm test…' &&
+    extractProgressFromEvent('antigravity', { event: 'step_update', step_update: { step_type: 'view_file' } }) === 'Running view_file…' &&
+    extractProgressFromEvent('antigravity', { event: 'step_update', step_update: { step_type: 'user_input' } }) === null &&
+    extractProgressFromEvent('codex', { type: 'item.started', item: { type: 'command_execution', command: 'dir' } }) === 'Running command: dir…'
 );
 
 let lastSpawnEnv = null;

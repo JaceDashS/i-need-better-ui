@@ -22,7 +22,8 @@ export function buildCommand({ tool, prompt, nativeSessionId, model } = {}) {
       '-p',
       text,
       '--output-format',
-      'json',
+      'stream-json',
+      '--verbose',
       '--permission-mode',
       'acceptEdits',
       ...(sessionId ? ['--resume', sessionId] : []),
@@ -43,7 +44,7 @@ export function buildCommand({ tool, prompt, nativeSessionId, model } = {}) {
       '-p',
       text,
       '--output-format',
-      'json',
+      'stream-json',
       '--mode',
       'accept-edits',
       ...(sessionId ? ['--conversation', sessionId] : []),
@@ -56,17 +57,24 @@ export function buildCommand({ tool, prompt, nativeSessionId, model } = {}) {
 
 function extractFieldsFromObject(obj) {
   if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { text: '', sessionId: null };
+  const nestedResult = obj.event === 'result' && obj.result && typeof obj.result === 'object' ? obj.result : null;
+  const nestedStep = obj.event === 'step_update' && obj.step_update && typeof obj.step_update === 'object' ? obj.step_update : null;
   const sessionId = [
     obj.session_id,
     obj.sessionId,
     obj.conversationId,
     obj.conversation_id,
     obj.thread_id,
-    obj.threadId
+    obj.threadId,
+    nestedResult?.conversation_id,
+    nestedResult?.conversationId,
+    nestedStep?.conversation_id,
+    nestedStep?.conversationId
   ].find(val => typeof val === 'string' && val.trim()) || null;
 
   let text = '';
   if (typeof obj.result === 'string') text = obj.result;
+  else if (typeof nestedResult?.response === 'string') text = nestedResult.response;
   else if (typeof obj.response === 'string') text = obj.response;
   else if (typeof obj.text === 'string') text = obj.text;
   else if (typeof obj.output === 'string') text = obj.output;
@@ -90,6 +98,61 @@ function extractFieldsFromObject(obj) {
   }
 
   return { text: text ? text.trim() : '', sessionId: sessionId ? sessionId.trim() : null };
+}
+
+function truncateProgress(text) {
+  const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return null;
+  return cleaned.length > 200 ? `${cleaned.slice(0, 199)}…` : cleaned;
+}
+
+export function extractProgressFromEvent(tool, obj) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+  const normalizedTool = String(tool || '').trim().toLowerCase();
+
+  if (normalizedTool === 'claude') {
+    if (obj.type === 'assistant' && Array.isArray(obj.message?.content)) {
+      for (const block of obj.message.content) {
+        if (!block || typeof block !== 'object') continue;
+        if (block.type === 'tool_use' && block.name) {
+          const detail = block.input?.command || block.input?.file_path || block.input?.path || block.input?.pattern || '';
+          const suffix = detail ? `: ${String(detail).replace(/\s+/g, ' ').trim().slice(0, 80)}` : '';
+          return truncateProgress(`Running ${block.name}${suffix}…`);
+        }
+        if (block.type === 'thinking') return 'Thinking…';
+        if (block.type === 'text') return 'Writing response…';
+      }
+    }
+    return null;
+  }
+
+  if (normalizedTool === 'antigravity') {
+    if (obj.event === 'step_update' && obj.step_update?.step_type) {
+      const stepType = String(obj.step_update.step_type);
+      if (stepType === 'user_input') return null;
+      if (stepType === 'agent_response') return 'Writing response…';
+      return truncateProgress(`Running ${stepType}…`);
+    }
+    return null;
+  }
+
+  if (normalizedTool === 'codex') {
+    if (obj.type === 'turn.started') return 'Thinking…';
+    if ((obj.type === 'item.started' || obj.type === 'item.completed') && obj.item?.type) {
+      const itemType = String(obj.item.type);
+      if (itemType === 'command_execution') {
+        const cmd = obj.item.command ? `: ${String(obj.item.command).replace(/\s+/g, ' ').trim().slice(0, 80)}` : '';
+        return truncateProgress(`Running command${cmd}…`);
+      }
+      if (itemType === 'file_change') return 'Editing files…';
+      if (itemType === 'reasoning') return 'Thinking…';
+      if (itemType === 'agent_message') return 'Writing response…';
+      return truncateProgress(`Running ${itemType}…`);
+    }
+    return null;
+  }
+
+  return null;
 }
 
 export function parseOutput(_tool, stdout) {
@@ -129,8 +192,11 @@ export function parseOutput(_tool, stdout) {
         parsedAnyJson = true;
         const extracted = extractFieldsFromObject(obj);
         if (extracted.sessionId) sessionId = extracted.sessionId;
-        if (obj.type === 'result' && extracted.text) resultText = extracted.text;
-        else if (extracted.text) lastText = extracted.text;
+        if (obj.type === 'result' || obj.event === 'result') {
+          if (extracted.text) resultText = extracted.text;
+        } else if (extracted.text) {
+          lastText = extracted.text;
+        }
       }
     } catch {}
   }
@@ -199,7 +265,7 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
     return true;
   }
 
-  function runTurn({ tool, prompt, nativeSessionId, model, timeoutMs = DEFAULT_TURN_TIMEOUT_MS, agentKey = null } = {}) {
+  function runTurn({ tool, prompt, nativeSessionId, model, timeoutMs = DEFAULT_TURN_TIMEOUT_MS, agentKey = null, onProgress = null } = {}) {
     return new Promise(resolve => {
       let command;
       try {
@@ -296,7 +362,31 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
         }, timeoutMs);
       }
 
-      child.stdout?.on('data', chunk => { stdout += String(chunk); });
+      let lineBuffer = '';
+      let lastProgressText = '';
+      const emitLine = rawLine => {
+        if (typeof onProgress !== 'function') return;
+        const trimmedLine = rawLine.trim();
+        if (!trimmedLine.startsWith('{')) return;
+        try {
+          const obj = JSON.parse(trimmedLine);
+          const progressText = extractProgressFromEvent(tool, obj);
+          if (progressText && progressText !== lastProgressText) {
+            lastProgressText = progressText;
+            try { onProgress(progressText); } catch {}
+          }
+        } catch {}
+      };
+      child.stdout?.on('data', chunk => {
+        const textChunk = String(chunk);
+        stdout += textChunk;
+        if (typeof onProgress === 'function') {
+          lineBuffer += textChunk;
+          const parts = lineBuffer.split(/\r?\n/);
+          lineBuffer = parts.pop() || '';
+          for (const line of parts) emitLine(line);
+        }
+      });
       child.stderr?.on('data', chunk => { stderr += String(chunk); });
 
       child.on('error', error => {
@@ -386,7 +476,31 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
         }, timeoutMs);
       }
 
-      child.stdout?.on('data', chunk => { stdout += String(chunk); });
+      let lineBuffer = '';
+      let lastProgressText = '';
+      const emitLine = rawLine => {
+        if (typeof onProgress !== 'function') return;
+        const trimmedLine = rawLine.trim();
+        if (!trimmedLine.startsWith('{')) return;
+        try {
+          const obj = JSON.parse(trimmedLine);
+          const progressText = extractProgressFromEvent(tool, obj);
+          if (progressText && progressText !== lastProgressText) {
+            lastProgressText = progressText;
+            try { onProgress(progressText); } catch {}
+          }
+        } catch {}
+      };
+      child.stdout?.on('data', chunk => {
+        const textChunk = String(chunk);
+        stdout += textChunk;
+        if (typeof onProgress === 'function') {
+          lineBuffer += textChunk;
+          const parts = lineBuffer.split(/\r?\n/);
+          lineBuffer = parts.pop() || '';
+          for (const line of parts) emitLine(line);
+        }
+      });
       child.stderr?.on('data', chunk => { stderr += String(chunk); });
       child.on('error', error => {
         finish({ ok: false, error: error.message || 'Failed to execute codex queue.' });

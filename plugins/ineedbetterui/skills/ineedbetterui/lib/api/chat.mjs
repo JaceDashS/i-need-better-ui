@@ -213,7 +213,17 @@ export async function handleChatRoutes(req, res, url, context) {
         prompt,
         nativeSessionId: nativeSessionId || undefined,
         model: model || undefined,
-        agentKey: agentName
+        agentKey: agentName,
+        onProgress: progressText => {
+          if (!progressText) return;
+          const rt = runtime();
+          if (!rt.current.answering.open || rt.current.answering.question !== questionId) return;
+          rt.current.answering.since = context.nowIso();
+          rt.progress = String(progressText).slice(0, 200);
+          rt.stateVersion += 1;
+          context.notifyWatchers();
+          context.answerWatch?.check?.();
+        }
       });
     } catch (error) {
       result = {
