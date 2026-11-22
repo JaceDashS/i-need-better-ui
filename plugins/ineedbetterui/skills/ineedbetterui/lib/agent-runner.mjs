@@ -1,6 +1,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 
 export const SUPPORTED_TOOLS = ['antigravity', 'claude', 'codex'];
+const TOOL_PLACEHOLDER_MODELS = new Set(['antigravity', 'agy', 'claude', 'codex']);
 
 const TOOL_BINARIES = {
   antigravity: 'agy',
@@ -12,7 +13,8 @@ export function buildCommand({ tool, prompt, nativeSessionId, model } = {}) {
   const normalizedTool = String(tool || '').trim().toLowerCase();
   const text = String(prompt ?? '');
   const sessionId = typeof nativeSessionId === 'string' && nativeSessionId.trim() ? nativeSessionId.trim() : '';
-  const modelName = typeof model === 'string' && model.trim() ? model.trim() : '';
+  const rawModel = typeof model === 'string' && model.trim() ? model.trim() : '';
+  const modelName = rawModel && !TOOL_PLACEHOLDER_MODELS.has(rawModel.toLowerCase()) ? rawModel : '';
 
   if (normalizedTool === 'claude') {
     return [

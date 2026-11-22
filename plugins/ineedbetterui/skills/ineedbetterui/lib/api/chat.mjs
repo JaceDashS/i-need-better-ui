@@ -293,7 +293,7 @@ export async function handleChatRoutes(req, res, url, context) {
       const turnPromise = executeTurn({
         agentName: target.name,
         tool: target.tool,
-        model: target.model || '',
+        model: target.model && target.model.toLowerCase() !== target.tool ? target.model : '',
         nativeSessionId: target.nativeSessionId || null,
         prompt: text,
         questionId: entry.id
@@ -371,7 +371,7 @@ export async function handleChatRoutes(req, res, url, context) {
       const turnPromise = executeTurn({
         agentName: target.name,
         tool: target.tool,
-        model: target.model || '',
+        model: target.model && target.model.toLowerCase() !== target.tool ? target.model : '',
         nativeSessionId: target.nativeSessionId,
         prompt,
         questionId: entry ? entry.id : null

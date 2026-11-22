@@ -201,8 +201,9 @@ button:disabled{cursor:not-allowed;opacity:.55}
 /* --rail is the collapsed sidebar, --gutter the space between it and a
    message. The right side has no rail, so it takes the gutter alone: what the
    eye measures is the same distance on both sides. */
-.content{font-size:var(--content-font-size,15px);width:100%;min-width:0;padding:16px var(--gutter) 24px calc(var(--rail) + var(--gutter))}
-.scroll-bottom-button{position:fixed;right:20px;bottom:20px;z-index:16;display:grid;place-items:center;width:42px;height:42px;padding:0;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:50%;box-shadow:0 4px 14px var(--shadow-3)}
+.content{font-size:var(--content-font-size,15px);width:100%;min-width:0;min-height:100vh;display:flex;flex-direction:column;padding:16px var(--gutter) 16px calc(var(--rail) + var(--gutter))}
+.content>section:not(.pinned){flex:1 0 auto}
+.scroll-bottom-button{position:fixed;right:20px;bottom:132px;z-index:16;display:grid;place-items:center;width:42px;height:42px;padding:0;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:50%;box-shadow:0 4px 14px var(--shadow-3)}
 .scroll-bottom-button svg{display:block;width:20px;height:20px}
 .scroll-bottom-button:hover,.scroll-bottom-button:focus-visible{color:var(--accent);border-color:var(--accent)}
 .scroll-bottom-button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
@@ -381,7 +382,7 @@ body{isolation:isolate}
 .hooks-toast-copy:hover,.hooks-toast-copy:focus-visible{color:var(--accent);border-color:var(--accent)}
 .hooks-toast-close{margin-left:auto;padding:0 6px;font-size:16px;line-height:1.2;color:var(--muted);background:transparent;border:none;border-radius:4px}
 .hooks-toast-close:hover,.hooks-toast-close:focus-visible{color:var(--fg)}
-.native-chat{position:sticky;bottom:12px;z-index:14;display:flex;flex-direction:column;gap:8px;margin:20px 0 0;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px var(--shadow-3)}
+.native-chat{position:sticky;bottom:12px;z-index:14;display:flex;flex-direction:column;gap:8px;margin:auto 0 0;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px var(--shadow-3)}
 .native-chat-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .chat-agent-select{min-width:180px;max-width:100%;padding:5px 8px;font-size:13px}
 .chat-agent-status{display:inline-flex;align-items:center;padding:2px 8px;border:1px solid var(--line);border-radius:999px;font-size:11px;font-weight:600;text-transform:lowercase;color:var(--muted);background:var(--nested-bg)}

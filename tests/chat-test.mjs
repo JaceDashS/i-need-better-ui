@@ -59,6 +59,19 @@ const codexResumeCmd = buildCommand({
   prompt: 'Resume Codex',
   nativeSessionId: 'codex-thread-99'
 });
+const claudePlaceholderModelCmd = buildCommand({
+  tool: 'claude',
+  prompt: 'hi',
+  nativeSessionId: 's1',
+  model: 'claude'
+});
+check(
+  'buildCommand omits tool-name placeholder model for claude, codex, and antigravity',
+  !claudePlaceholderModelCmd.includes('--model') &&
+    !buildCommand({ tool: 'codex', prompt: 'hi', model: 'codex' }).includes('-m') &&
+    !buildCommand({ tool: 'antigravity', prompt: 'hi', model: 'antigravity' }).includes('--model'),
+  claudePlaceholderModelCmd
+);
 check(
   'buildCommand constructs Codex fresh and resume JSON commands',
   JSON.stringify(codexFreshCmd) === JSON.stringify(['codex', 'exec', 'Hello Codex', '--json', '-m', 'gpt-5-codex']) &&
