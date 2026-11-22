@@ -634,6 +634,13 @@
   const chatInput = document.getElementById('chat-input');
   const chatSend = document.getElementById('chat-send');
   const chatResumeBtn = document.getElementById('chat-resume-btn');
+  function autoSizeTextarea(el, maxHeight = 140) {
+    if (!el) return;
+    el.style.height = 'auto';
+    const next = Math.min(el.scrollHeight, maxHeight);
+    el.style.height = next + 'px';
+    el.style.overflowY = el.scrollHeight > maxHeight ? 'auto' : 'hidden';
+  }
   if (chatAgentSelect) {
     chatAgentSelect.addEventListener('change', () => {
       selectedChatAgent = chatAgentSelect.value;
@@ -656,6 +663,7 @@
           body: JSON.stringify({ tool, text })
         });
         chatInput.value = '';
+        autoSizeTextarea(chatInput);
         if (result.agent) { selectedChatAgent = 'agent:' + result.agent; chatAgentUserChosen = true; }
         if (result.state) transcript.setState(result.state);
       } else if (selectedChatAgent.startsWith('agent:')) {
@@ -666,6 +674,7 @@
           body: JSON.stringify({ agent, text })
         });
         chatInput.value = '';
+        autoSizeTextarea(chatInput);
         if (result.state) transcript.setState(result.state);
       }
       await loadChatTools();
@@ -690,7 +699,10 @@
         headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' },
         body: JSON.stringify(text ? { agent, text } : { agent })
       });
-      if (text && chatInput) chatInput.value = '';
+      if (text && chatInput) {
+        chatInput.value = '';
+        autoSizeTextarea(chatInput);
+      }
       if (result.state) transcript.setState(result.state);
       await loadChatTools();
       transcript.scheduleRefresh();
@@ -709,6 +721,7 @@
     chatResumeBtn.addEventListener('click', () => { void submitChatResume(); });
   }
   if (chatInput) {
+    chatInput.addEventListener('input', () => autoSizeTextarea(chatInput));
     chatInput.addEventListener('keydown', event => {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
@@ -788,6 +801,7 @@
     if (chatInput && !chatInput.closest('[hidden]')) {
       const existing = chatInput.value ? `${chatInput.value.replace(/\s*$/, '')}\n\n` : '';
       chatInput.value = existing + snippet;
+      autoSizeTextarea(chatInput);
       chatInput.focus();
       return;
     }
@@ -939,6 +953,7 @@
         body: JSON.stringify({ text, tool })
       });
       sideChatInput.value = '';
+      autoSizeTextarea(sideChatInput);
       if (result.state) transcript.setState(result.state);
       sideChatEntries = Array.isArray(result.entries) ? result.entries : (result.thread?.entries || []);
       await refreshSideThreadsForAnchor(sideChatAnchorId, threadId);
@@ -970,6 +985,7 @@
     sideChatForm.addEventListener('submit', submitSideChatMessage);
   }
   if (sideChatInput) {
+    sideChatInput.addEventListener('input', () => autoSizeTextarea(sideChatInput));
     sideChatInput.addEventListener('keydown', event => {
       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
         event.preventDefault();
