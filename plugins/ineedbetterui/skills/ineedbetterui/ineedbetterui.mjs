@@ -535,6 +535,8 @@ export async function startProjectServer(feature = {}) {
         const body = await readJson(req);
         if (body.model !== undefined && typeof body.model !== 'string') throw new Error('model must be a string, such as the model you run as.');
         const registered = registerAgent(body.model);
+        runtime.stateVersion += 1;
+        notifyWatchers();
         return jsonResponse(res, 201, { ok: true, ...registered, next: `You are ${registered.agent}. Send token as the X-Ineedbetterui-Agent header with every write, and tell the user this name if they ask who is answering.` });
       } catch (error) {
         return errorResponse(res, 400, error.message);

@@ -385,6 +385,8 @@ body{isolation:isolate}
 .hooks-toast-copy:hover,.hooks-toast-copy:focus-visible{color:var(--accent);border-color:var(--accent)}
 .hooks-toast-close{margin-left:auto;padding:0 6px;font-size:16px;line-height:1.2;color:var(--muted);background:transparent;border:none;border-radius:4px}
 .hooks-toast-close:hover,.hooks-toast-close:focus-visible{color:var(--fg)}
+.presence-toast{position:fixed;right:20px;top:16px;z-index:26;padding:7px 14px;font-size:13px;font-weight:600;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:999px;box-shadow:0 6px 20px var(--shadow-3);pointer-events:none}
+.presence-toast[hidden]{display:none}
 .native-chat{position:sticky;bottom:12px;z-index:14;flex:0 0 auto;display:flex;flex-direction:column;gap:8px;margin:auto 0 0;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px var(--shadow-3)}
 .native-chat-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .chat-agent-select{min-width:180px;max-width:100%;padding:5px 8px;font-size:13px}

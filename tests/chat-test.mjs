@@ -565,6 +565,71 @@ try {
     { sendAfterResume: sendAfterResume.data, onlineClaude }
   );
 
+  // ---------- 2b. Real-time register SSE bump & inbox TCP disconnect -> offline ----------
+  const sseAbort = new AbortController();
+  const sseChunks = [];
+  const sseRes = await fetch(`${base}/api/events`, { signal: sseAbort.signal });
+  const sseReader = sseRes.body.getReader();
+  const sseDecoder = new TextDecoder();
+  const firstEvent = await sseReader.read();
+  sseChunks.push(sseDecoder.decode(firstEvent.value || new Uint8Array(), { stream: true }));
+
+  const regLive = await call('POST', '/api/agents', { model: 'claude-haiku' });
+  const liveAgentName = regLive.data.agent;
+  const liveToken = regLive.data.token;
+  const secondEvent = await Promise.race([
+    sseReader.read(),
+    new Promise(resolve => setTimeout(() => resolve({ value: null }), 500))
+  ]);
+  if (secondEvent.value) sseChunks.push(sseDecoder.decode(secondEvent.value, { stream: true }));
+  sseAbort.abort();
+  const sseText = sseChunks.join('');
+  const stateMatches = [...sseText.matchAll(/"state":(\d+)/g)].map(m => Number(m[1]));
+  check(
+    'POST /api/agents pushes SSE stateVersion bump for real-time UI refresh',
+    regLive.status === 201 && stateMatches.length >= 2 && stateMatches[1] > stateMatches[0],
+    { stateMatches, sseText }
+  );
+
+  const abortCtrl = new AbortController();
+  const openInboxPromise = fetch(`${base}/api/inbox/wait`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': liveToken },
+    body: '{}',
+    signal: abortCtrl.signal
+  }).catch(() => null);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  const whileConnected = (await call('GET', '/api/chat/tools', undefined, asPage)).data.agents.find(a => a.name === liveAgentName);
+  abortCtrl.abort();
+  await openInboxPromise;
+  await new Promise(resolve => setTimeout(resolve, 40));
+  const afterDisconnect = (await call('GET', '/api/chat/tools', undefined, asPage)).data.agents.find(a => a.name === liveAgentName);
+  check(
+    'aborting open /api/inbox/wait TCP connection immediately marks agent offline',
+    whileConnected?.liveBridge === true &&
+      whileConnected?.status === 'online' &&
+      afterDisconnect?.liveBridge === false &&
+      afterDisconnect?.status === 'offline',
+    { whileConnected, afterDisconnect }
+  );
+
+  const abortCtrl2 = new AbortController();
+  const reopenPromise = fetch(`${base}/api/inbox/wait`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': liveToken },
+    body: '{}',
+    signal: abortCtrl2.signal
+  }).catch(() => null);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  const afterReconnect = (await call('GET', '/api/chat/tools', undefined, asPage)).data.agents.find(a => a.name === liveAgentName);
+  abortCtrl2.abort();
+  await reopenPromise;
+  check(
+    'reopening /api/inbox/wait restores agent to online with liveBridge true',
+    afterReconnect?.liveBridge === true && afterReconnect?.status === 'online',
+    afterReconnect
+  );
+
   // ---------- 3. Non-loopback security check ----------
   remoteServer = await startProjectServer({
     projectPath: remoteDir,

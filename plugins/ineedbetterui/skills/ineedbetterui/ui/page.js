@@ -107,6 +107,32 @@
   let chatToolsLoaded = false;
   let selectedChatAgent = '';
   let chatAgentUserChosen = false;
+  let knownAgentStatuses = null;
+  let presenceToastTimer = 0;
+  function showPresenceToast(text) {
+    const toast = document.getElementById('presence-toast');
+    if (!toast || !text) return;
+    toast.textContent = text;
+    toast.hidden = false;
+    clearTimeout(presenceToastTimer);
+    presenceToastTimer = setTimeout(() => { toast.hidden = true; }, 3500);
+  }
+  function trackAgentPresence(agents) {
+    if (!isThisComputer() || !Array.isArray(agents)) return;
+    const next = new Map();
+    for (const agent of agents) next.set(agent.name, agent.status || 'online');
+    if (knownAgentStatuses !== null) {
+      const notices = [];
+      for (const [name, status] of next.entries()) {
+        const prev = knownAgentStatuses.get(name);
+        if (!prev) notices.push(`${name} joined`);
+        else if (prev !== 'offline' && status === 'offline') notices.push(`${name} went offline`);
+        else if (prev === 'offline' && status === 'online') notices.push(`${name} is back online`);
+      }
+      if (notices.length) showPresenceToast(notices[notices.length - 1]);
+    }
+    knownAgentStatuses = next;
+  }
   const NEW_AGENT_OPTIONS = [
     { value: 'new:antigravity', label: '+ New Antigravity', tool: 'antigravity' },
     { value: 'new:claude', label: '+ New Claude Code', tool: 'claude' },
@@ -120,6 +146,7 @@
     if (!local) return;
     if (Array.isArray(transcript.state.agents)) {
       chatAgents = transcript.state.agents;
+      trackAgentPresence(chatAgents);
     }
     const select = document.getElementById('chat-agent-select');
     const statusBadge = document.getElementById('chat-agent-status');

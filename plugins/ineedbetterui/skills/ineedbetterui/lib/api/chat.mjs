@@ -97,11 +97,15 @@ export async function handleChatRoutes(req, res, url, context) {
       const waiter = { res, timer: null };
       inboxWaiters?.set(agentName, waiter);
 
-      req.on('close', () => {
-        if (inboxWaiters?.get(agentName)?.res === res) {
+      res.on('close', () => {
+        if (!res.writableFinished && inboxWaiters?.get(agentName)?.res === res) {
           inboxWaiters.delete(agentName);
           if (waiter.timer) clearTimeout(waiter.timer);
-          context.updateAgentSession(agentName, { liveBridge: false });
+          const isAnswering = Boolean(runtime().current.answering?.open && runtime().current.answering?.agent === agentName);
+          context.updateAgentSession(agentName, {
+            liveBridge: false,
+            ...(isAnswering ? {} : { status: 'offline' })
+          });
           runtime().stateVersion += 1;
           context.notifyWatchers();
         }
