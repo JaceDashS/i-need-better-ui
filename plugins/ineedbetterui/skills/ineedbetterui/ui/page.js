@@ -106,6 +106,7 @@
   let chatBusy = false;
   let chatToolsLoaded = false;
   let selectedChatAgent = '';
+  let chatAgentUserChosen = false;
   const NEW_AGENT_OPTIONS = [
     { value: 'new:antigravity', label: '+ New Antigravity', tool: 'antigravity' },
     { value: 'new:claude', label: '+ New Claude Code', tool: 'claude' },
@@ -145,7 +146,7 @@
       options.push(opt);
     }
     const validValues = new Set(options.map(opt => opt.value));
-    if (!selectedChatAgent || !validValues.has(selectedChatAgent)) {
+    if (!selectedChatAgent || !validValues.has(selectedChatAgent) || (!chatAgentUserChosen && selectedChatAgent.startsWith('new:') && chatAgents.length > 0)) {
       const activeAgent = transcript.state.answering?.agent;
       if (activeAgent && validValues.has('agent:' + activeAgent)) {
         selectedChatAgent = 'agent:' + activeAgent;
@@ -636,6 +637,7 @@
   if (chatAgentSelect) {
     chatAgentSelect.addEventListener('change', () => {
       selectedChatAgent = chatAgentSelect.value;
+      chatAgentUserChosen = true;
       renderChatComposer();
     });
   }
@@ -654,7 +656,7 @@
           body: JSON.stringify({ tool, text })
         });
         chatInput.value = '';
-        if (result.agent) selectedChatAgent = 'agent:' + result.agent;
+        if (result.agent) { selectedChatAgent = 'agent:' + result.agent; chatAgentUserChosen = true; }
         if (result.state) transcript.setState(result.state);
       } else if (selectedChatAgent.startsWith('agent:')) {
         const agent = selectedChatAgent.slice('agent:'.length);

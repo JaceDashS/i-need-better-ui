@@ -32,8 +32,8 @@ export function buildCommand({ tool, prompt, nativeSessionId, model } = {}) {
 
   if (normalizedTool === 'codex') {
     const base = sessionId
-      ? ['codex', 'exec', 'resume', sessionId, text, '--json']
-      : ['codex', 'exec', text, '--json'];
+      ? ['codex', 'exec', 'resume', sessionId, text, '--json', '--skip-git-repo-check']
+      : ['codex', 'exec', text, '--json', '--skip-git-repo-check'];
     return [...base, ...(modelName ? ['-m', modelName] : [])];
   }
 
@@ -142,6 +142,29 @@ export function parseOutput(_tool, stdout) {
   return { text: trimmed, sessionId: null };
 }
 
+function resolveWindowsBinary(binary) {
+  if (process.platform !== 'win32') return binary;
+  try {
+    const res = spawnSync('where', [binary], { encoding: 'utf8', windowsHide: true });
+    if (res.status === 0 && res.stdout) {
+      const candidates = res.stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+      const exe = candidates.find(line => /\.exe$/i.test(line));
+      if (exe) return exe;
+      const cmd = candidates.find(line => /\.(cmd|bat)$/i.test(line));
+      if (cmd) return cmd;
+      if (candidates[0]) return candidates[0];
+    }
+  } catch {}
+  return binary;
+}
+
+function quoteCmdArg(value) {
+  const str = String(value);
+  if (!str) return '""';
+  if (!/[\s"&|<>^()]/.test(str)) return str;
+  return `"${str.replace(/"/g, '\\"')}"`;
+}
+
 function defaultWhich(binary) {
   const checker = process.platform === 'win32' ? 'where' : 'which';
   const res = spawnSync(checker, [binary], { stdio: 'ignore', windowsHide: true });
@@ -172,7 +195,9 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
         return;
       }
 
-      const [bin, ...args] = command;
+      const [rawBin, ...rawArgs] = command;
+      const bin = spawnImpl === spawn && process.platform === 'win32' ? resolveWindowsBinary(rawBin) : rawBin;
+      const isWinCmd = spawnImpl === spawn && process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
       let settled = false;
       let stdout = '';
       let stderr = '';
@@ -187,11 +212,34 @@ export function createAgentRunner({ projectPath = process.cwd(), spawnImpl = spa
       };
 
       try {
-        child = spawnImpl(bin, args, {
-          cwd: projectPath,
-          windowsHide: true,
-          stdio: ['ignore', 'pipe', 'pipe']
-        });
+        if (isWinCmd) {
+          const normalizedTool = String(tool || '').trim().toLowerCase();
+          const cmdArgs = rawArgs.slice();
+          let stdinText = null;
+          if (normalizedTool === 'codex') {
+            const promptText = String(prompt ?? '');
+            const idx = cmdArgs.indexOf(promptText);
+            if (idx >= 0) {
+              cmdArgs[idx] = '-';
+              stdinText = promptText;
+            }
+          }
+          const cmdLine = [quoteCmdArg(bin), ...cmdArgs.map(quoteCmdArg)].join(' ');
+          child = spawnImpl(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], {
+            cwd: projectPath,
+            windowsHide: true,
+            stdio: [stdinText !== null ? 'pipe' : 'ignore', 'pipe', 'pipe']
+          });
+          if (stdinText !== null && child.stdin) {
+            child.stdin.end(stdinText);
+          }
+        } else {
+          child = spawnImpl(bin, rawArgs, {
+            cwd: projectPath,
+            windowsHide: true,
+            stdio: ['ignore', 'pipe', 'pipe']
+          });
+        }
       } catch (error) {
         finish({
           ok: false,

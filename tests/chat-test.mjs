@@ -74,9 +74,10 @@ check(
 );
 check(
   'buildCommand constructs Codex fresh and resume JSON commands',
-  JSON.stringify(codexFreshCmd) === JSON.stringify(['codex', 'exec', 'Hello Codex', '--json', '-m', 'gpt-5-codex']) &&
+  JSON.stringify(codexFreshCmd) ===
+    JSON.stringify(['codex', 'exec', 'Hello Codex', '--json', '--skip-git-repo-check', '-m', 'gpt-5-codex']) &&
     JSON.stringify(codexResumeCmd) ===
-      JSON.stringify(['codex', 'exec', 'resume', 'codex-thread-99', 'Resume Codex', '--json']),
+      JSON.stringify(['codex', 'exec', 'resume', 'codex-thread-99', 'Resume Codex', '--json', '--skip-git-repo-check']),
   { codexFreshCmd, codexResumeCmd }
 );
 
