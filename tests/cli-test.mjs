@@ -198,11 +198,12 @@ try {
   check('project-local install does not register skills', local.code === 0 && !fs.existsSync(claudeSkill(dirs.home3)) && !fs.existsSync(codexSkill(dirs.home3)) && !fs.existsSync(antigravitySkill(dirs.home3)), local.out);
 
   // ---------- uninstall ----------
+  run(bin, ['hooks', 'install', '--all']);
   const remove = run(bin, ['uninstall']);
   check('uninstall removes all skill folders', !fs.existsSync(codexSkill(dirs.home)) && !fs.existsSync(claudeSkill(dirs.home)) && !fs.existsSync(antigravitySkill(dirs.home)), remove.out);
+  check('uninstall removes installed hooks', !fs.readFileSync(path.join(dirs.home, '.claude', 'settings.json'), 'utf8').includes('ineedbetterui') && !fs.readFileSync(path.join(dirs.home, '.codex', 'hooks.json'), 'utf8').includes('ineedbetterui') && !fs.readFileSync(path.join(dirs.home, '.gemini', 'config', 'hooks.json'), 'utf8').includes('ineedbetterui'), remove.out);
+  check('uninstall removes the global command', remove.code === 0 && !fs.existsSync(bin), remove.out);
   check('uninstall keeps the project records', fs.existsSync(path.join(projectRecords, 'project.json')), remove.out);
-  const npmRemove = run('npm', ['uninstall', '-g', '--prefix', dirs.prefix, '@jace-s/ineedbetterui']);
-  check('npm uninstall -g removes the command', npmRemove.code === 0 && !fs.existsSync(bin), npmRemove.out);
 } finally {
   if (server && server.exitCode === null) server.kill();
   await sleep(400);

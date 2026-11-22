@@ -14,6 +14,8 @@ import { installSkillTargets, uninstallSkillTargets } from '../plugins/ineedbett
 import { detectHookStatus, installHooks, runHookEvent, uninstallHooks } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
 
 const APP_NAME = 'ineedbetterui';
+const BROADCAST_APP_NAME = 'ineedbetterui-broadcast';
+const BROADCAST_PACKAGE = '@jace-s/ineedbetterui-broadcast';
 const INSTALL_MARKER = '.ineedbetterui-install.json';
 const HEALTH_TIMEOUT_MS = 600;
 
@@ -28,6 +30,15 @@ function skillTargets() {
     { tool: 'Codex', dir: path.join(home, '.agents', 'skills', APP_NAME), usage: `$${APP_NAME}`, source: skillSource },
     { tool: 'Claude Code', dir: path.join(home, '.claude', 'skills', APP_NAME), usage: `/${APP_NAME}`, source: skillSource },
     { tool: 'Antigravity', dir: path.join(home, '.gemini', 'config', 'skills', APP_NAME), usage: `/${APP_NAME}`, source: skillSource }
+  ];
+}
+
+function broadcastSkillTargets() {
+  const home = os.homedir();
+  return [
+    { tool: 'Codex', dir: path.join(home, '.agents', 'skills', BROADCAST_APP_NAME), usage: `$${BROADCAST_APP_NAME}` },
+    { tool: 'Claude Code', dir: path.join(home, '.claude', 'skills', BROADCAST_APP_NAME), usage: `/${BROADCAST_APP_NAME}` },
+    { tool: 'Antigravity', dir: path.join(home, '.gemini', 'config', 'skills', BROADCAST_APP_NAME), usage: `/${BROADCAST_APP_NAME}` }
   ];
 }
 
@@ -133,11 +144,46 @@ function banner(useDevice = false) {
   out.write(`\n${lines.map(line => (line ? `  ${line}` : line)).join('\n')}\n\n`);
 }
 
+const quote = value => (/[\s"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
+
+function detectInstallPrefix(pkgRoot) {
+  const normalized = String(pkgRoot || '').replace(/\\/g, '/').replace(/\/+$/, '');
+  if (normalized.endsWith('/lib/node_modules/@jace-s/ineedbetterui')) return path.resolve(pkgRoot, '../../../..');
+  if (normalized.endsWith('/node_modules/@jace-s/ineedbetterui')) return path.resolve(pkgRoot, '../../..');
+  return process.env.npm_config_prefix || null;
+}
+
+function uninstallGlobalPackages() {
+  const prefix = detectInstallPrefix(packageRoot);
+  const args = ['uninstall', '-g', ...(prefix ? ['--prefix', prefix] : []), packageJson.name, BROADCAST_PACKAGE];
+  const fallback = ['npm', ...args.map(quote)].join(' ');
+  try {
+    const result = process.platform === 'win32'
+      ? spawnSync(['npm.cmd', ...args].map(quote).join(' '), {
+          encoding: 'utf8',
+          shell: true,
+          windowsHide: true
+        })
+      : spawnSync('npm', args, {
+          encoding: 'utf8',
+          windowsHide: true
+        });
+    if (result.status === 0) {
+      console.log(`Removed global npm packages (${packageJson.name}, ${BROADCAST_PACKAGE}).`);
+    } else {
+      console.log(`\nTo remove the global npm packages manually, run: ${fallback}`);
+    }
+  } catch {
+    console.log(`\nTo remove the global npm packages manually, run: ${fallback}`);
+  }
+}
+
 function uninstall() {
   uninstallSkillTargets(skillTargets(), APP_NAME);
+  uninstallSkillTargets(broadcastSkillTargets(), BROADCAST_APP_NAME);
   try { uninstallHooks({ homeDir: os.homedir() }); } catch {}
+  uninstallGlobalPackages();
   console.log(`Transcripts were kept in each project's node_modules/.${APP_NAME} folder.`);
-  console.log(`\nTo remove the command as well, run: npm uninstall -g ${packageJson.name}`);
 }
 
 function checkHealth(port) {
@@ -589,7 +635,7 @@ Usage:
   ${APP_NAME} tutorial           Start a practice server in a new temporary folder
   ${APP_NAME} messages --beforeHead H [--limit N] Request an older message batch
   ${APP_NAME} install            Register the skill for Codex, Claude Code, and Antigravity
-  ${APP_NAME} uninstall          Remove the skill (transcripts stay in each project)
+  ${APP_NAME} uninstall          Remove skills, hooks, and global packages (transcripts stay in each project)
   ${APP_NAME} --version | --help
 
 Transcripts are kept in <project>/node_modules/.${APP_NAME}/.
