@@ -38,6 +38,7 @@ node <skill folder>/ineedbetterui.mjs              # this computer only
 - **Tutorial**: on the user's request, follow [references/tutorial.md](references/tutorial.md). No other skill or download is needed.
 - **Broadcast**: LAN sharing is the separate npm package `@jace-s/ineedbetterui-broadcast`, left out of the default install because some security software flags its network code. The user cannot turn it on from the page; **only on the user's explicit request to turn broadcast on or off**, follow [references/broadcast.md](references/broadcast.md). A question about broadcast is not a request to enable it.
 - **Stop**: on the user's request, run `ineedbetterui stop` from the project folder.
+- **Automatic hooks**: users can install optional 3-tool recording hooks (`ineedbetterui hooks install`) so active sessions receive turn reminders and cannot stop while an answer is still open; when hooks are not installed, follow these skill instructions directly as the prompt fallback.
 - Records are in `<project>/node_modules/.ineedbetterui/`. Warn before any command, such as `npm ci`, that deletes `node_modules`. If that folder cannot be created, show the error; never record elsewhere.
 
 ## Record

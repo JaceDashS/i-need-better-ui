@@ -16,6 +16,7 @@ import { handleMutationRoutes } from './lib/api/mutations.mjs';
 import { handleFileRoutes } from './lib/api/files.mjs';
 import { createLocalFileRoutes } from './lib/api/local-files.mjs';
 import { createAgentRegistry, USER_NAME } from './lib/agents.mjs';
+import { detectHookStatus } from './lib/hooks.mjs';
 import { createProjectInfoStore } from './lib/project-info.mjs';
 import { createServerRuntime } from './lib/server-runtime.mjs';
 import { createAnswerWatch, PROMPT_MS, QUIET_MS } from './lib/answer-watch.mjs';
@@ -201,6 +202,7 @@ export async function startProjectServer(feature = {}) {
         replyPersistent: replyActive && current.pinReplyPersistent === true
       } : null,
       answering: answeringSummary(),
+      hooksInstalled: detectHookStatus().installed,
       questionMode: current.questionMode,
       broadcast: serverRuntime.state().broadcastInfo ? { ...serverRuntime.state().broadcastInfo } : null,
       maxResponseChars: current.maxResponseChars,
@@ -356,7 +358,7 @@ export async function startProjectServer(feature = {}) {
     appName: APP_NAME, sessionId, projectPath, sessionDir, nowIso
   });
   const { readProjectInfo, writeProjectInfo } = projectInfoStore;
-  const { identify, listAgents, registerAgent } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
+  const { bindAgentSession, identify, listAgents, registerAgent } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
   const outlineLinkStore = createOutlineLinkStore({
     readProjectInfo,
     writeProjectInfo,
@@ -380,7 +382,7 @@ export async function startProjectServer(feature = {}) {
     requestHandler, ensureSessionDir, nowIso, appendEvent, projectInfoStore
   });
 
-  const OPEN_ROUTES = new Set(['/api/agents', '/api/outline/link']);
+  const OPEN_ROUTES = new Set(['/api/agents', '/api/agents/session', '/api/outline/link']);
 
   const fileApiContext = { sessionDir, readJson, jsonResponse, errorResponse };
   const handleLocalFileRoutes = createLocalFileRoutes({
@@ -477,6 +479,30 @@ export async function startProjectServer(feature = {}) {
         if (body.model !== undefined && typeof body.model !== 'string') throw new Error('model must be a string, such as the model you run as.');
         const registered = registerAgent(body.model);
         return jsonResponse(res, 201, { ok: true, ...registered, next: `You are ${registered.agent}. Send token as the X-Ineedbetterui-Agent header with every write, and tell the user this name if they ask who is answering.` });
+      } catch (error) {
+        return errorResponse(res, 400, error.message);
+      }
+    }
+    if (req.method === 'POST' && url.pathname === '/api/agents/session') {
+      if (!res.writer && !serverRuntime.isLoopbackRequest(req)) {
+        return errorResponse(res, 401, 'Say who you are: send the token from POST /api/agents as the X-Ineedbetterui-Agent header.');
+      }
+      try {
+        const body = await readJson(req);
+        if (body.agent !== undefined && body.agent !== null && typeof body.agent !== 'string') throw new Error('agent must be a string.');
+        if (typeof body.tool !== 'string' || !body.tool.trim()) throw new Error('tool must be a non-empty string.');
+        if (typeof body.nativeSessionId !== 'string' || !body.nativeSessionId.trim()) throw new Error('nativeSessionId must be a non-empty string.');
+        const token = typeof req.headers['x-ineedbetterui-agent'] === 'string' && req.headers['x-ineedbetterui-agent'] !== USER_NAME
+          ? req.headers['x-ineedbetterui-agent']
+          : null;
+        const agentName = body.agent || (res.writer && res.writer !== USER_NAME ? res.writer : null);
+        const bound = bindAgentSession({
+          agentName,
+          token,
+          tool: body.tool,
+          nativeSessionId: body.nativeSessionId
+        });
+        return jsonResponse(res, 200, { ok: true, ...bound });
       } catch (error) {
         return errorResponse(res, 400, error.message);
       }

@@ -21,6 +21,7 @@
   const pinnedHKey = 'agent-pinned-h:' + pageKey;
   const outlineColumnsKey = 'agent-outline-columns:' + pageKey;
   const fontSizeKey = 'agent-font-size:' + pageKey;
+  const hooksToastDismissedKey = 'agent-hooks-toast-dismissed';
   // Text size of the conversation: a viewing preference kept in this browser,
   // like the theme, not a setting shared through the server.
   const FONT_SIZES = { 13: 'Small', 15: 'Medium', 17: 'Large', 19: 'Extra large' };
@@ -238,6 +239,11 @@
     }
     const clear = document.getElementById('outline-clear');
     clear.title = L().clearOutline; clear.setAttribute('aria-label', L().clearOutline); clear.hidden = !isThisComputer() || Boolean(linkInfo && linkInfo.port); empty.textContent = L().empty;
+    const hooksToast = document.getElementById('hooks-toast');
+    if (hooksToast) {
+      const dismissed = read(localStorage, hooksToastDismissedKey) === '1' || read(localStorage, hooksToastDismissedKey) === 'true';
+      hooksToast.hidden = !(isThisComputer() && transcript.state.hooksInstalled === false && !dismissed);
+    }
     settings.syncForm(false);
     document.getElementById('settings-heading').textContent = L().settings;
     const settingsButton = document.getElementById('settings-button');
@@ -511,6 +517,23 @@
         if (result.state) transcript.setState(result.state);
         render();
       } catch (error) { window.alert(error.message); }
+    });
+  }
+  const hooksToastClose = document.getElementById('hooks-toast-close');
+  if (hooksToastClose) {
+    hooksToastClose.addEventListener('click', () => {
+      write(localStorage, hooksToastDismissedKey, '1');
+      render();
+    });
+  }
+  const hooksToastCopy = document.getElementById('hooks-toast-copy');
+  if (hooksToastCopy) {
+    hooksToastCopy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText('ineedbetterui hooks install');
+        hooksToastCopy.textContent = L().codeCopied;
+        setTimeout(() => { hooksToastCopy.textContent = 'Copy'; }, 1400);
+      } catch {}
     });
   }
   // Clearing the outline is the user's call; the agent only moves items to done.

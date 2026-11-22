@@ -13,7 +13,8 @@
 | [lib/checks.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/checks.mjs) | 입력 검사: 필수 텍스트, 답변 길이 제한, 고정 문서 편집용 `applyPatch`, 깨진 텍스트 검사 `brokenTextPath`(CLI와 공유) |
 | [lib/outline.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/outline.mjs) | 개요 검증, 병합, 단계 점유 잠금(`claim`)·하트비트·해제, 상태 단계, 상위 항목 상태 계산, 개요 안내 |
 | [lib/outline-link.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/outline-link.mjs) | 포트 기반 허브-스포크 개요 공유, 루프백 프록시, 백그라운드 SSE 동기화, 허브 재시작 포트 재탐색 |
-| [lib/agents.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/agents.mjs) | `project.json`의 에이전트 등록부: 등록, 식별, 목록, 만료 정리 |
+| [lib/agents.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/agents.mjs) | `project.json`의 에이전트 등록부: 등록, 식별, 세션 바인딩(`/api/agents/session`), 목록, 만료 정리 |
+| [lib/hooks.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs) | 3도구(Antigravity, Claude Code, Codex CLI) 자동 기록 훅 설치·제거·상태 감지 및 훅 이벤트 실행기(`runHookEvent`) |
 | [lib/names.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/names.mjs) | 에이전트 이름: 모델 계열 + 쓰지 않은 동물 이름 |
 | [lib/project-info.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/project-info.mjs) | `project.json` 읽기·쓰기, `open.html`, 예전 `server-<port>.html` 파일 |
 | [lib/server-runtime.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/server-runtime.mjs) | HTTP 수명 주기: 시작 잠금, 포트 선택, 재사용, 재바인딩, 종료 정리, 루프백 확인 |

@@ -57,8 +57,49 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
     sweepAgents();
     return Object.values(readAgents())
       .filter(agent => agent?.name)
-      .map(agent => ({ name: agent.name, model: agent.model || '', createdAt: agent.createdAt, lastSeenAt: agent.lastSeenAt }));
+      .map(agent => ({
+        name: agent.name,
+        model: agent.model || '',
+        createdAt: agent.createdAt,
+        lastSeenAt: agent.lastSeenAt,
+        ...(agent.tool ? { tool: agent.tool } : {}),
+        ...(agent.nativeSessionId ? { nativeSessionId: agent.nativeSessionId } : {})
+      }));
   }
 
-  return { identify, listAgents, registerAgent };
+  function bindAgentSession({ agentName, token, tool, nativeSessionId } = {}) {
+    sweepAgents();
+    const agents = readAgents();
+    let target = null;
+    if (typeof token === 'string' && token && agents[token]?.name) {
+      target = agents[token];
+    } else if (typeof agentName === 'string' && agentName) {
+      target = Object.values(agents).find(agent => agent?.name === agentName) || null;
+    } else {
+      const sorted = Object.values(agents)
+        .filter(agent => agent?.name)
+        .sort((a, b) => String(b.lastSeenAt || b.createdAt || '').localeCompare(String(a.lastSeenAt || a.createdAt || '')));
+      target = sorted[0] || null;
+    }
+    if (!target) {
+      return {
+        bound: false,
+        agent: agentName || null,
+        tool: tool ? String(tool).slice(0, 40) : null,
+        nativeSessionId: nativeSessionId ? String(nativeSessionId).slice(0, 120) : null
+      };
+    }
+    if (typeof tool === 'string' && tool.trim()) target.tool = tool.trim().slice(0, 40);
+    if (typeof nativeSessionId === 'string' && nativeSessionId.trim()) target.nativeSessionId = nativeSessionId.trim().slice(0, 120);
+    target.lastSeenAt = nowIso();
+    writeAgents(agents);
+    return {
+      bound: true,
+      agent: target.name,
+      tool: target.tool || null,
+      nativeSessionId: target.nativeSessionId || null
+    };
+  }
+
+  return { bindAgentSession, identify, listAgents, registerAgent };
 }

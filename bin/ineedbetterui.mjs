@@ -11,6 +11,7 @@ import { recordsDirFor, sessionIdFor } from '../plugins/ineedbetterui/skills/ine
 import { BROKEN_TEXT_HINT } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/checks.mjs';
 
 import { installSkillTargets, uninstallSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
+import { detectHookStatus, installHooks, runHookEvent, uninstallHooks } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
 
 const APP_NAME = 'ineedbetterui';
 const INSTALL_MARKER = '.ineedbetterui-install.json';
@@ -107,6 +108,7 @@ function banner(useDevice = false) {
     `${APP_NAME} ${packageJson.version} is installed.`,
     `Manual  ->  ${packageJson.homepage}`,
     `Skill   ->  Codex "$${APP_NAME}", Claude Code "/${APP_NAME}", Antigravity "/${APP_NAME}"`,
+    `Hooks   ->  Run "${APP_NAME} hooks install" for automatic recording guards`,
     `Tutorial -> Start the skill, then ask your AI: "Start the tutorial"`
   ];
   // Colour only where the banner lands on a terminal.
@@ -133,6 +135,7 @@ function banner(useDevice = false) {
 
 function uninstall() {
   uninstallSkillTargets(skillTargets(), APP_NAME);
+  try { uninstallHooks({ homeDir: os.homedir() }); } catch {}
   console.log(`Transcripts were kept in each project's node_modules/.${APP_NAME} folder.`);
   console.log(`\nTo remove the command as well, run: npm uninstall -g ${packageJson.name}`);
 }
@@ -520,6 +523,50 @@ async function outline(argv) {
   throw new Error(`Unknown outline command "${sub}". Use "${APP_NAME} outline [status]", "${APP_NAME} outline link --port <port>", or "${APP_NAME} outline unlink".`);
 }
 
+function hooks(argv) {
+  const { flags, rest } = readFlags(argv);
+  const sub = rest[0] || 'status';
+  const homeDir = os.homedir();
+  const cliPath = fileURLToPath(import.meta.url);
+  if (sub === 'install') {
+    const results = installHooks({ homeDir, cliPath, all: Boolean(flags.all) });
+    const status = detectHookStatus({ homeDir });
+    console.log(JSON.stringify({ ok: true, action: 'install', results, ...status }, null, 2));
+    return;
+  }
+  if (sub === 'uninstall') {
+    const results = uninstallHooks({ homeDir });
+    const status = detectHookStatus({ homeDir });
+    console.log(JSON.stringify({ ok: true, action: 'uninstall', results, ...status }, null, 2));
+    return;
+  }
+  if (sub === 'status') {
+    const status = detectHookStatus({ homeDir });
+    console.log(JSON.stringify({ ok: true, ...status }, null, 2));
+    return;
+  }
+  throw new Error(`Unknown hooks command "${sub}". Use "${APP_NAME} hooks [status]", "${APP_NAME} hooks install [--all]", or "${APP_NAME} hooks uninstall".`);
+}
+
+async function hook(argv) {
+  const [tool, event] = argv;
+  if (!tool || !event) {
+    console.log('{}');
+    return;
+  }
+  let input = {};
+  const raw = readStdin().trim();
+  if (raw) {
+    try { input = JSON.parse(raw); } catch { input = {}; }
+  }
+  try {
+    const result = await runHookEvent({ tool, event, input, cwd: process.cwd() });
+    console.log(JSON.stringify(result || {}));
+  } catch {
+    console.log('{}');
+  }
+}
+
 function help() {
   console.log(`${APP_NAME} ${packageJson.version}
 
@@ -535,6 +582,10 @@ Usage:
   ${APP_NAME} outline [status]          Show outline items and port-link status
   ${APP_NAME} outline link --port P     Share the outline from another local ${APP_NAME} port
   ${APP_NAME} outline unlink            Stop sharing and return to this project's own outline
+  ${APP_NAME} hooks [status]            Show automatic recording hook status across tools
+  ${APP_NAME} hooks install [--all]     Install recording hooks for detected (or --all) tools
+  ${APP_NAME} hooks uninstall           Remove recording hooks from tool configs
+  ${APP_NAME} hook <tool> <event>       Run a single hook event from stdin JSON
   ${APP_NAME} tutorial           Start a practice server in a new temporary folder
   ${APP_NAME} messages --beforeHead H [--limit N] Request an older message batch
   ${APP_NAME} install            Register the skill for Codex, Claude Code, and Antigravity
@@ -571,6 +622,10 @@ try {
     await attach(process.argv.slice(3));
   } else if (command === 'outline') {
     await outline(process.argv.slice(3));
+  } else if (command === 'hooks') {
+    hooks(process.argv.slice(3));
+  } else if (command === 'hook') {
+    await hook(process.argv.slice(3));
   } else if (command === 'messages') {
     await messages(process.argv.slice(3));
   } else if (command === 'tutorial') {

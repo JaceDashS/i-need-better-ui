@@ -46,7 +46,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | Path | Role |
 |---|---|
 | `package.json` | npm package `@jace-s/ineedbetterui` (command `ineedbetterui`, install script, `files`) |
-| `bin/ineedbetterui.mjs` | Command: start the server, `stop`, `status`, `register`, `record`, `progress`, `attach`, `outline`, `messages`, `install`, `uninstall` ([3.3](#33-npm-commands)) |
+| `bin/ineedbetterui.mjs` | Command: start the server, `stop`, `status`, `register`, `record`, `progress`, `attach`, `outline`, `hooks`, `hook`, `messages`, `install`, `uninstall` ([3.3](#33-npm-commands)) |
 | `plugins/ineedbetterui/skills/ineedbetterui/` | The skill folder, shared by the npm package and the (phase 2) marketplace |
 | `…/ineedbetterui.mjs` | Server: record storage, API, server lifecycle |
 | `…/lib/paths.mjs` | Session ID and records folder rules, shared by the server and `bin` |
@@ -59,7 +59,8 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `.../lib/checks.mjs` | Reply limits, exact text-patch validation and broken-text detection (`brokenTextPath`, shared with the command) |
 | `.../lib/project-info.mjs` | Atomic project.json updates, open.html and legacy server files |
 | `.../lib/server-runtime.mjs` | Port selection, start locking, server reuse and caller-supplied transport hooks |
-| `.../lib/agents.mjs` | Persistent agent registration, identity and expiry |
+| `.../lib/agents.mjs` | Persistent agent registration, identity, session binding and expiry |
+| `.../lib/hooks.mjs` | 3-tool automatic recording hook installer, uninstaller, detector and event runner (`antigravity`, `claude`, `codex`) |
 | `.../lib/api/read.mjs` | Read-only API routes for health, state, sync, registered agents and entry lists |
 | `.../lib/api/settings.mjs` | Local settings with optional caller-supplied setting hooks |
 | `.../lib/api/outline.mjs` | Outline API routes |
@@ -89,6 +90,7 @@ The npm package holds only `package.json`, `README.md`, `bin/` and `plugins/inee
 | `.gitignore` | `*`; keeps the folder out of git. Left alone if it exists |
 | `transcript.jsonl` | The transcript |
 | `cli-heads.json` | Each agent token's last head, so `record` can send `knownHead` by itself ([3.4](#34-recording-from-the-command-line)). Once it holds more than 100, the heads of tokens no longer in `project.json` are dropped on the next write: those agents were forgotten after 7 days and their tokens are refused from then on |
+| `hook-sessions.json` | Maps each active tool conversation/session ID to `{tool, active, agentName, updatedAt}` so automatic hooks only remind or block sessions actively using `ineedbetterui` |
 | `files/<id>/<name>` | Copies of the files agents attached, one folder per upload. Kept across resets; delete a folder to remove its file ([6.8](#68-attached-files)) |
 | `project.json` | `app`, `sessionId`, `projectPath`, `createdAt`, `lastStartedAt`, while a server runs `server: {port, pid, startedAt}` (the one place that says where it runs), `agents`, the registered agents keyed by their token ([6.5](#65-who-wrote-it)), and optional `outlineLink: {port, sessionId, projectPath, label, linkedAt}` when sharing another local server's outline |
 | `open.html` | While a server runs: open it in a browser to go to the page |
@@ -143,11 +145,15 @@ Running again in the same folder reuses that project's server in the same mode. 
 | `ineedbetterui outline [status]` | Print the current outline items, version and port-link status ([6.7](#67-outline)) |
 | `ineedbetterui outline link --port P` | Link this project's outline to another running local `ineedbetterui` server on `--port` `P` |
 | `ineedbetterui outline unlink` | Stop sharing a linked outline port and return to this project's own outline |
+| `ineedbetterui hooks [status]` | Show whether automatic recording hooks are installed across Antigravity, Claude Code and Codex CLI |
+| `ineedbetterui hooks install [--all]` | Install automatic recording hooks for detected tool home folders (or all 3 tools when `--all` is passed) |
+| `ineedbetterui hooks uninstall` | Remove only `ineedbetterui` hook entries from all 3 tool config files, leaving user hooks intact |
+| `ineedbetterui hook <tool> <event>` | Internal hook runner: reads event JSON from stdin, runs `runHookEvent`, and prints hook output JSON to stdout |
 | `ineedbetterui messages --beforeHead H [--limit N]` | Request one older message batch |
 | `ineedbetterui tutorial` | Create a fresh folder under the OS temporary directory, start an independent tutorial server there on its own port, and print `{ok, purpose, folder, url, pid}` |
 | `ineedbetterui stop` | Stop this folder's server (found through `project.json` and checked through the health session ID), then clear its `server` entry and `open.html` |
 | `ineedbetterui install` | Copy the skill folder (without `*.private.*`) to `~/.agents/skills/ineedbetterui/` (Codex), `~/.claude/skills/ineedbetterui/` (Claude Code), and `~/.gemini/config/skills/ineedbetterui/` (Antigravity) with a `.ineedbetterui-install.json` marker. A folder without the marker is left alone. Ends with a banner that links the manual |
-| `ineedbetterui uninstall` | Remove this package's marked skill registrations. Records stay in each project. Run it before `npm uninstall -g @jace-s/ineedbetterui`, since npm runs no uninstall scripts |
+| `ineedbetterui uninstall` | Remove this package's marked skill registrations and installed hooks. Records stay in each project. Run it before `npm uninstall -g @jace-s/ineedbetterui`, since npm runs no uninstall scripts |
 | `ineedbetterui --version`, `--help` | Version, help |
 
 Each package installs its own skill through `lib/skill-install.mjs`; the tutorial is part of the local skill. The installed broadcast skill's `references/product.md` points to its owning core runtime. `postinstall` runs `install` for global installs only (`npm_config_global=true`) and never fails the npm install. It ends with the banner, which links the manual. npm captures the output of install scripts, so from `postinstall` the banner is written to the terminal device (`\\.\CONOUT$` on Windows, `/dev/tty` elsewhere) and falls back to standard output where there is no terminal.
@@ -286,6 +292,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 | `GET` | `/api/messages` | An older message batch selected by a head-hash cursor | `200`, `400`, `409` |
 | `GET` | `/api/agents` | Who is registered, how far each one got, and who is answering | `200` |
 | `POST` | `/api/agents` | Register and get a name and a token | `201` |
+| `POST` | `/api/agents/session` | Bind a tool session (`{agent?, tool, nativeSessionId}`) to a registered agent in `project.json` | `200`, `400`, `401` |
 | `POST` | `/api/progress` | Say what you are doing while answering. Shown to the user, never recorded. With `wait:true` the response comes when progress is overdue | `200`, `409` |
 | `POST` | `/api/files` | Attach a file: `{name, content}` with the bytes in base64, up to 20 MB. Returns its download link | `201`; `200` for a file already attached; `400` |
 | `GET` | `/api/files/:id/:name` | Download an attached file, always as an attachment | `200`, `404` |
@@ -320,7 +327,7 @@ Records from earlier versions may also hold `note` and `revision` lines and entr
 
 ### 5.4 GET /api/state
 
-`mode`, `outline` (with derived parent statuses), `pin` (`{target, source, revisionCount, replyActive, replyPersistent}` or `null`; `replyActive` is Add reply), `answering` (`{open, since, agent, question, progress, quiet, waiting, cancelled}`; `quiet` is true once 5 minutes pass without progress, until the next one; `waiting` says a `progress --wait` is open; `question` is the ID of the latest question waiting for the reply; `since` is the answer's last sign of life, which a progress line moves forward; `cancelled` is the ID of the last question the user cancelled, until the next entry; `open` turns false once the 10-minute limit passes, and `agent`, `question` and `progress` are `null` unless it is open), `questionMode`, `broadcast` (`{enabled, url, port, qr, windows}` or `null`; `windows` is true when the server runs on Windows, and the page then shows a firewall hint under the QR code), `maxResponseChars`, `messageBatchSize`, `head`, `eventCount`, `lastEntry` (`{id, kind, time}`), `entryCount`.
+`mode`, `outline` (with derived parent statuses), `outlineLink`, `pin` (`{target, source, revisionCount, replyActive, replyPersistent}` or `null`; `replyActive` is Add reply), `answering` (`{open, since, agent, question, progress, quiet, waiting, cancelled}`; `quiet` is true once 5 minutes pass without progress, until the next one; `waiting` says a `progress --wait` is open; `question` is the ID of the latest question waiting for the reply; `since` is the answer's last sign of life, which a progress line moves forward; `cancelled` is the ID of the last question the user cancelled, until the next entry; `open` turns false once the 10-minute limit passes, and `agent`, `question` and `progress` are `null` unless it is open), `hooksInstalled` (boolean: true when at least one tool has `ineedbetterui` hooks installed), `questionMode`, `broadcast` (`{enabled, url, port, qr, windows}` or `null`; `windows` is true when the server runs on Windows, and the page then shows a firewall hint under the QR code), `maxResponseChars`, `messageBatchSize`, `head`, `eventCount`, `lastEntry` (`{id, kind, time}`), `entryCount`.
 
 ### 5.5 GET /api/sync
 
@@ -390,6 +397,7 @@ Everything else stays in `state`. `next` repeats the essentials in words (Add re
 | `POST /api/entries/:id/notes`, `POST /api/entries/:id/revisions` | Refused with a message: to correct a reply, say so in a new reply; to work on it as a document, pin it and use Add reply |
 | `PATCH /api/settings` | Any of `questionMode` (`cleaned`/`raw`), `maxResponseChars`, `messageBatchSize` (integer ≥ 0), and, only in the broadcast package, `broadcast` (boolean, this computer only, [8](#8-broadcast)). Every field is checked first, so a request applies whole or not at all. Unknown settings and broadcast settings in local mode are refused. The first three are kept across restarts; `broadcast` is not |
 | `POST /api/agents` | `{model}`, the model the agent runs as, or nothing. Returns `{agent, token}`. Needs no identity of its own |
+| `POST /api/agents/session` | `{agent?, tool, nativeSessionId}`: accepted from an authenticated agent or loopback hook runner; updates the matching (or latest) registered agent in `project.json` with `tool` and `nativeSessionId` |
 | `POST /api/answer/cancel` | `{question?}`, the question the page means to cancel. Refused unless the page on this computer sends it, and with `409` when no question is waiting or when `question` is no longer the open answer's (another agent, or a newer message, has taken the answer since). It works past the 10-minute lock too, for an answer nobody gave. It appends a `cancel` event that closes the answer, marks the question `cancelled` and leaves the transcript otherwise untouched |
 | `POST /api/progress` | `{text}`, 1 to 200 characters, in the language of the conversation. It starts the answer's ten minutes again ([6.4](#64-answers-and-the-pinned-document)). Refused with `409` when no question is waiting. It writes nothing (`written` is `false`), replaces whatever was there, and is cleared by any entry, so a stopped answer leaves no stale line behind. It lives in memory only, so a restarted server has none. With `wait:true` the response is held: it comes with `waited:"prompt"` once 3 minutes pass without progress, `"cancelled"` the moment the user cancels the answer, `"closed"` when it closes otherwise, or `"replaced"` when another `wait:true` arrives. Progress without `wait` moves the clock and leaves an open wait as it is; `wait` other than a boolean is refused |
 | `PATCH /api/outline` | `{items}`, an array of `{no, title, type, description?}` with a non-empty `no` and `title`, an optional Markdown `description` (trimmed, up to 4,000 Unicode characters; omitted when empty), and no repeated `no`. A `status` in an item is refused. With no outline this makes one, every item `pending`. With an outline this edits it and needs the current `version` (`409` otherwise): each `no` that was already there keeps its status, each new `no` starts `pending`, the list may not get shorter, and a `no` that is not `pending` may not disappear. A request that would leave the outline as it is writes nothing and returns `deduplicated:true`, whatever its `version` ([6.6](#66-repeated-writes)). The response carries the new `outlineVersion` |
@@ -608,6 +616,8 @@ Send-Entry @{ kind = 'question'; rawBody = 'original question'; cleanedBody = 'c
 
 **Antigravity**: the skill works in Google Antigravity (`/ineedbetterui`; global skills in `~/.gemini/config/skills/` or workspace skills in `.agents/skills/`). The model family resolves automatically (e.g. `gemini` for Gemini models), and records reside within `node_modules/.ineedbetterui/`.
 
+**Automatic recording hooks (`lib/hooks.mjs`)**: running `ineedbetterui hooks install` (or `ineedbetterui hooks install --all`) installs non-destructive recording hooks for Antigravity (`~/.gemini/config/hooks.json`), Claude Code (`~/.claude/settings.json`, creating `settings.json.bak` on first edit), and Codex CLI (`~/.codex/hooks.json`, reporting `needsTrustApproval: true`). When a project server is running and a session invokes `ineedbetterui`, `PreInvocation` / `UserPromptSubmit` injects a recording reminder, `PostToolUse` binds the native session ID to the registered agent via `POST /api/agents/session`, and `Stop` blocks stopping (`decision: "continue"` in Antigravity, `decision: "block"` in Claude/Codex) while that agent's answer is still open (unless `continuationActive` / `stop_hook_active` is set or the answer was cancelled). Sessions that have not invoked `ineedbetterui` or folders without a running server receive `{}` immediately. When `state.hooksInstalled` is `false`, the local browser page displays a dismissible `#hooks-toast` banner with the `ineedbetterui hooks install` command.
+
 ## 10. Tests
 
 ~~~bash
@@ -620,6 +630,7 @@ node tests/run-all.mjs
 | `tests/render-test.mjs` | Highlighting, Markdown escaping, notes refused, paging past 1000 entries |
 | `tests/core-test.mjs` | Question mode, deduplication, answers and progress (with the progress clock shortened through `INEEDBETTERUI_PROGRESS_PROMPT_MS` and `INEEDBETTERUI_PROGRESS_QUIET_MS`), agent names and who may answer, character limit, revisions refused, pin edits, outline, `next`, request checks, event stream, entry paging, the page without data, multi-agent sync, reset |
 | `tests/outline-share-test.mjs` | Multi-agent outline step claim locking, 409 conflicts, per-agent `brief.outline` and `outlineNo` scoping, heartbeat refresh, stale claim takeover, manual claim release, hub-spoke port linking, hub restart port rediscovery, `ineedbetterui outline` CLI |
+| `tests/hooks-test.mjs` | 3-tool hook installation, idempotency, user hook preservation, Claude `.bak` backup, Codex `needsTrustApproval`, hook event runner (`PreInvocation`/`UserPromptSubmit`, `PostToolUse`, `Stop` blocking and anti-loop guards), `/api/agents/session`, local UI `#hooks-toast` and `ineedbetterui hooks` CLI |
 | `tests/broadcast-test.mjs` | Broadcast package contents, both packages installed into a temporary global prefix, finding the core, version refusal, mode switching, access tokens, QR and broadcast UI, the install hint in local settings, the development switch |
 | `tests/cli-test.mjs` | Package contents, global install into a temporary prefix, skill registration, `stop`, `uninstall` |
 | `tests/docs-test.mjs` | This document names every endpoint, query option, event type, command, flag and skill file in the code |
