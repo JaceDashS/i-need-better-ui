@@ -227,6 +227,46 @@
       cacheBadge.hidden = true;
     }
   }
+  function getAgentLastMessageMs(agent) {
+    if (!agent?.name) return 0;
+    let latest = Number.isFinite(Date.parse(agent.lastUsedAt || '')) ? Date.parse(agent.lastUsedAt) : 0;
+    const entries = Array.isArray(transcript.entries) ? transcript.entries : [];
+    for (let i = entries.length - 1; i >= 0; i -= 1) {
+      const entry = entries[i];
+      if (entry?.agent !== agent.name) continue;
+      const ts = Date.parse(entry.time || '');
+      if (Number.isFinite(ts) && ts > latest) latest = ts;
+      break;
+    }
+    return latest;
+  }
+  function formatRelativeAgo(timestampMs) {
+    if (!timestampMs) return '';
+    const elapsed = Math.max(0, Date.now() - timestampMs);
+    if (elapsed < 10000) return 'just now';
+    if (elapsed < 60000) return `${Math.floor(elapsed / 1000)}s ago`;
+    if (elapsed < 3600000) return `${Math.floor(elapsed / 60000)}m ago`;
+    if (elapsed < 86400000) return `${Math.floor(elapsed / 3600000)}h ago`;
+    return `${Math.floor(elapsed / 86400000)}d ago`;
+  }
+  function formatAgentOptionLabel(agent, status, lastMsgMs) {
+    const ago = formatRelativeAgo(lastMsgMs);
+    const metaParts = [agent.tool, agent.model && agent.model !== agent.tool ? agent.model : '', agent.effort].filter(Boolean);
+    return `${agent.name}${ago ? ' · ' + ago : ''}${metaParts.length ? ' (' + metaParts.join(' · ') + ')' : ''} · ${status}${agent.liveBridge ? ' · live' : ''}`;
+  }
+  function refreshAgentOptionLabels() {
+    const select = document.getElementById('chat-agent-select');
+    if (!select || document.activeElement === select) return;
+    for (const opt of select.options) {
+      if (!opt.value || !opt.value.startsWith('agent:')) continue;
+      const agentName = opt.value.slice('agent:'.length);
+      const agent = chatAgents.find(item => item.name === agentName);
+      if (!agent) continue;
+      const isAnswering = Boolean(transcript.state.answering?.open && transcript.state.answering?.agent === agent.name);
+      const status = isAnswering ? 'busy' : (agent.status || 'online');
+      opt.textContent = formatAgentOptionLabel(agent, status, getAgentLastMessageMs(agent));
+    }
+  }
   function renderChatComposer() {
     const nativeChat = document.getElementById('native-chat');
     if (!nativeChat) return;
@@ -252,14 +292,21 @@
     const sendBtn = document.getElementById('chat-send');
     if (!select || !statusBadge || !resumeBtn || !input || !sendBtn) return;
 
+    const sortedAgents = [...chatAgents]
+      .map(agent => ({ agent, lastMsgMs: getAgentLastMessageMs(agent) }))
+      .sort((a, b) => {
+        if (b.lastMsgMs !== a.lastMsgMs) return b.lastMsgMs - a.lastMsgMs;
+        const bCreated = Date.parse(b.agent.createdAt || '') || 0;
+        const aCreated = Date.parse(a.agent.createdAt || '') || 0;
+        return bCreated - aCreated;
+      });
     const options = [];
-    for (const agent of chatAgents) {
+    for (const { agent, lastMsgMs } of sortedAgents) {
       const isAnswering = Boolean(transcript.state.answering?.open && transcript.state.answering?.agent === agent.name);
       const status = isAnswering ? 'busy' : (agent.status || 'online');
       const opt = document.createElement('option');
       opt.value = 'agent:' + agent.name;
-      const metaParts = [agent.tool, agent.model && agent.model !== agent.tool ? agent.model : '', agent.effort].filter(Boolean);
-      opt.textContent = `${agent.name}${metaParts.length ? ' (' + metaParts.join(' · ') + ')' : ''} · ${status}${agent.liveBridge ? ' · live' : ''}`;
+      opt.textContent = formatAgentOptionLabel(agent, status, lastMsgMs);
       opt.dataset.status = status;
       opt.dataset.canResume = String(Boolean(agent.canResume));
       options.push(opt);
@@ -276,8 +323,8 @@
       const activeAgent = transcript.state.answering?.agent;
       if (activeAgent && validValues.has('agent:' + activeAgent)) {
         selectedChatAgent = 'agent:' + activeAgent;
-      } else if (chatAgents.length > 0) {
-        selectedChatAgent = 'agent:' + chatAgents[chatAgents.length - 1].name;
+      } else if (sortedAgents.length > 0) {
+        selectedChatAgent = 'agent:' + sortedAgents[0].agent.name;
       } else {
         selectedChatAgent = '';
       }
@@ -986,9 +1033,11 @@
     });
   }
   setInterval(() => {
-    if (isThisComputer() && !chatSpawnMode && selectedChatAgent.startsWith('agent:')) {
+    if (!isThisComputer()) return;
+    if (!chatSpawnMode && selectedChatAgent.startsWith('agent:')) {
       updateChatCacheBadge();
     }
+    refreshAgentOptionLabels();
   }, 15000);
   async function submitNativeChat() {
     if (!isThisComputer() || chatBusy || answerOpen() || !chatInput) return;
