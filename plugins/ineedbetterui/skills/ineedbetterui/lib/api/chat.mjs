@@ -313,7 +313,7 @@ export async function handleChatRoutes(req, res, url, context) {
       }
       const model = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
       const effort = typeof body.effort === 'string' && body.effort.trim() ? body.effort.trim().toLowerCase() : '';
-      if (!ALLOWED_EFFORTS.has(effort)) {
+      if (effort && !ALLOWED_EFFORTS.has(effort)) {
         throw new Error('effort must be low, medium, high, xhigh, max, or ultra.');
       }
       context.requiredText(body.text, 'text');

@@ -4,7 +4,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 
 export const SUPPORTED_TOOLS = ['antigravity', 'claude', 'codex'];
-export const ALLOWED_EFFORTS = new Set(['', 'low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
+export const ALLOWED_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
 const TOOL_PLACEHOLDER_MODELS = new Set(['antigravity', 'agy', 'claude', 'codex']);
 
 const TOOL_BINARIES = {
@@ -254,64 +254,138 @@ const DEFAULT_AGY_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const DEFAULT_CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const DEFAULT_CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
 
-function detectAntigravityOptions() {
+function nonEmptyFile(filePath) {
+  try {
+    const raw = readFileSync(filePath, 'utf8');
+    return raw.trim().length > 0;
+  } catch {
+    return false;
+  }
+}
+
+function execProbe(rawBin, rawArgs, { timeoutMs = 2500, spawnImpl = spawn } = {}) {
+  return new Promise(resolve => {
+    const bin = spawnImpl === spawn && process.platform === 'win32' ? resolveWindowsBinary(rawBin) : rawBin;
+    const isWinCmd = spawnImpl === spawn && process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
+    let settled = false;
+    let stdout = '';
+    let stderr = '';
+    let timer = null;
+    let child = null;
+
+    const finish = result => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      resolve(result);
+    };
+
+    try {
+      if (isWinCmd) {
+        const cmdLine = [quoteCmdArg(bin), ...rawArgs.map(quoteCmdArg)].join(' ');
+        child = spawnImpl(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], {
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe']
+        });
+      } else {
+        child = spawnImpl(bin, rawArgs, {
+          windowsHide: true,
+          stdio: ['ignore', 'pipe', 'pipe']
+        });
+      }
+    } catch {
+      finish({ code: -1, stdout: '', stderr: '' });
+      return;
+    }
+
+    if (timeoutMs > 0) {
+      timer = setTimeout(() => {
+        try { child?.kill(); } catch {}
+        finish({ code: -1, stdout, stderr });
+      }, timeoutMs);
+    }
+
+    child.stdout?.on('data', chunk => { stdout += String(chunk); });
+    child.stderr?.on('data', chunk => { stderr += String(chunk); });
+    child.on('error', () => finish({ code: -1, stdout, stderr }));
+    child.on('close', code => finish({ code: code ?? -1, stdout, stderr }));
+  });
+}
+
+async function detectAntigravityOptions({ whichImpl = defaultWhich, spawnImpl = spawn } = {}) {
   const fallbackModels = [
     { id: '', label: 'Default (latest)', efforts: DEFAULT_AGY_EFFORTS, defaultEffort: 'medium' }
   ];
+  let available = false;
   try {
-    const bin = process.platform === 'win32' ? resolveWindowsBinary('agy') : 'agy';
-    const isWinCmd = process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
-    const res = isWinCmd
-      ? spawnSync(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `${quoteCmdArg(bin)} models`], {
-        encoding: 'utf8',
-        timeout: 3000,
-        windowsHide: true
-      })
-      : spawnSync(bin, ['models'], {
-        encoding: 'utf8',
-        timeout: 3000,
-        windowsHide: true
-      });
-    if (res.status === 0 && typeof res.stdout === 'string' && res.stdout.trim()) {
-      const models = [];
-      for (const rawLine of res.stdout.split(/\r?\n/)) {
-        const line = rawLine.trim();
-        if (!line) continue;
-        const tabIdx = line.indexOf('\t');
-        const id = (tabIdx >= 0 ? line.slice(0, tabIdx) : line).trim();
-        const label = (tabIdx >= 0 ? line.slice(tabIdx + 1) : line).trim() || id;
-        if (!id) continue;
-        models.push({
-          id,
-          label,
-          efforts: DEFAULT_AGY_EFFORTS,
-          defaultEffort: 'medium'
-        });
+    available = Boolean(whichImpl('agy', 'antigravity'));
+  } catch {
+    available = false;
+  }
+  const parsedModels = [];
+  if (available) {
+    try {
+      const res = await execProbe('agy', ['models'], { timeoutMs: 3000, spawnImpl });
+      if (res.code === 0 && typeof res.stdout === 'string' && res.stdout.trim()) {
+        for (const rawLine of res.stdout.split(/\r?\n/)) {
+          const line = rawLine.trim();
+          if (!line || line.startsWith('{')) continue;
+          const tabIdx = line.indexOf('\t');
+          const id = (tabIdx >= 0 ? line.slice(0, tabIdx) : line).trim();
+          const label = (tabIdx >= 0 ? line.slice(tabIdx + 1) : line).trim() || id;
+          if (!id) continue;
+          parsedModels.push({
+            id,
+            label,
+            efforts: DEFAULT_AGY_EFFORTS,
+            defaultEffort: 'medium'
+          });
+        }
       }
-      if (models.length > 0) {
-        return {
-          models,
-          defaultModel: models[0].id,
-          defaultEffort: models[0].defaultEffort
-        };
-      }
-    }
-  } catch {}
+    } catch {}
+  }
+  const loggedIn = available && parsedModels.length > 0;
+  const models = parsedModels.length > 0 ? parsedModels : fallbackModels;
   return {
-    models: fallbackModels,
-    defaultModel: fallbackModels[0].id,
-    defaultEffort: fallbackModels[0].defaultEffort
+    available,
+    loggedIn,
+    models,
+    defaultModel: models[0].id,
+    defaultEffort: models[0].defaultEffort
   };
 }
 
-function detectCodexOptions() {
+async function detectCodexOptions({ whichImpl = defaultWhich, spawnImpl = spawn } = {}) {
   const fallbackModels = [
     { id: '', label: 'Default (latest)', efforts: DEFAULT_CODEX_EFFORTS, defaultEffort: 'medium' }
   ];
+  let available = false;
   try {
-    const codexHome = process.env.CODEX_HOME && process.env.CODEX_HOME.trim()
-      ? process.env.CODEX_HOME.trim()
-      : join(homedir(), '.codex');
+    available = Boolean(whichImpl('codex', 'codex'));
+  } catch {
+    available = false;
+  }
+  const codexHome = process.env.CODEX_HOME && process.env.CODEX_HOME.trim()
+    ? process.env.CODEX_HOME.trim()
+    : join(homedir(), '.codex');
+  let loggedIn = false;
+  if (available) {
+    if (
+      Boolean(process.env.OPENAI_API_KEY && process.env.OPENAI_API_KEY.trim()) ||
+      nonEmptyFile(join(codexHome, 'auth.json'))
+    ) {
+      loggedIn = true;
+    } else {
+      try {
+        const res = await execProbe('codex', ['login', 'status'], { timeoutMs: 2500, spawnImpl });
+        const out = `${res.stdout}\n${res.stderr}`.toLowerCase();
+        loggedIn = res.code === 0 && !out.includes('not logged in') && !out.includes('logged out');
+      } catch {
+        loggedIn = false;
+      }
+    }
+  }
+  try {
     const raw = readFileSync(join(codexHome, 'models_cache.json'), 'utf8');
     const parsed = JSON.parse(raw);
     const list = Array.isArray(parsed?.models) ? parsed.models : [];
@@ -319,11 +393,15 @@ function detectCodexOptions() {
       .filter(m => m && typeof m.slug === 'string' && m.slug.trim() && m.visibility !== 'hide')
       .map(m => {
         const efforts = Array.isArray(m.supported_reasoning_levels)
-          ? m.supported_reasoning_levels.map(r => (typeof r === 'string' ? r : r?.effort)).filter(Boolean)
+          ? m.supported_reasoning_levels
+              .map(r => (typeof r === 'string' ? r : r?.effort))
+              .map(e => (typeof e === 'string' ? e.trim().toLowerCase() : ''))
+              .filter(e => e && ALLOWED_EFFORTS.has(e))
           : [];
         const effectiveEfforts = efforts.length > 0 ? efforts : DEFAULT_CODEX_EFFORTS;
-        const defaultEffort = typeof m.default_reasoning_level === 'string' && m.default_reasoning_level.trim()
-          ? m.default_reasoning_level.trim()
+        const rawDefault = typeof m.default_reasoning_level === 'string' ? m.default_reasoning_level.trim().toLowerCase() : '';
+        const defaultEffort = rawDefault && effectiveEfforts.includes(rawDefault)
+          ? rawDefault
           : (effectiveEfforts.includes('medium') ? 'medium' : effectiveEfforts[0] || 'medium');
         return {
           id: m.slug.trim(),
@@ -334,6 +412,8 @@ function detectCodexOptions() {
       });
     if (models.length > 0) {
       return {
+        available,
+        loggedIn,
         models,
         defaultModel: models[0].id,
         defaultEffort: models[0].defaultEffort
@@ -341,16 +421,47 @@ function detectCodexOptions() {
     }
   } catch {}
   return {
+    available,
+    loggedIn,
     models: fallbackModels,
     defaultModel: fallbackModels[0].id,
     defaultEffort: fallbackModels[0].defaultEffort
   };
 }
 
-function detectClaudeOptions() {
+async function detectClaudeOptions({ whichImpl = defaultWhich, spawnImpl = spawn } = {}) {
+  let available = false;
+  try {
+    available = Boolean(whichImpl('claude', 'claude'));
+  } catch {
+    available = false;
+  }
+  const claudeHome = process.env.CLAUDE_CONFIG_DIR && process.env.CLAUDE_CONFIG_DIR.trim()
+    ? process.env.CLAUDE_CONFIG_DIR.trim()
+    : join(homedir(), '.claude');
+  let loggedIn = false;
+  if (available) {
+    let parsedAuth = false;
+    try {
+      const res = await execProbe('claude', ['auth', 'status'], { timeoutMs: 2500, spawnImpl });
+      if (typeof res.stdout === 'string' && res.stdout.trim()) {
+        const parsed = JSON.parse(res.stdout.trim());
+        if (parsed && typeof parsed === 'object' && 'loggedIn' in parsed) {
+          loggedIn = Boolean(parsed.loggedIn);
+          parsedAuth = true;
+        }
+      }
+    } catch {}
+    if (!parsedAuth) {
+      loggedIn = Boolean(
+        (process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_API_KEY.trim()) ||
+        nonEmptyFile(join(claudeHome, '.credentials.json'))
+      );
+    }
+  }
   let configuredModel = '';
   try {
-    const raw = readFileSync(join(homedir(), '.claude', 'settings.json'), 'utf8');
+    const raw = readFileSync(join(claudeHome, 'settings.json'), 'utf8');
     const parsed = JSON.parse(raw);
     if (typeof parsed?.model === 'string' && parsed.model.trim()) {
       configuredModel = parsed.model.trim();
@@ -369,17 +480,24 @@ function detectClaudeOptions() {
     ]
     : baseAliases;
   return {
+    available,
+    loggedIn,
     models,
     defaultModel: configuredModel || models[0].id,
     defaultEffort: 'medium'
   };
 }
 
-export function defaultDetectToolOptions() {
+export async function defaultDetectToolOptions(opts = {}) {
+  const [antigravity, claude, codex] = await Promise.all([
+    detectAntigravityOptions(opts),
+    detectClaudeOptions(opts),
+    detectCodexOptions(opts)
+  ]);
   return {
-    antigravity: detectAntigravityOptions(),
-    claude: detectClaudeOptions(),
-    codex: detectCodexOptions()
+    antigravity,
+    claude,
+    codex
   };
 }
 
@@ -390,8 +508,9 @@ export function createAgentRunner({
   detectToolOptionsImpl = null
 } = {}) {
   const activeChildren = new Map();
-  let cachedToolOptions = null;
-  let cachedToolOptionsAt = 0;
+  let toolOptionsCache = null;
+  let toolOptionsCacheAt = 0;
+  let toolOptionsPromise = null;
 
   function detectTools() {
     const result = {};
@@ -406,17 +525,35 @@ export function createAgentRunner({
     return result;
   }
 
-  function detectToolOptions() {
+  async function detectToolOptions() {
     if (typeof detectToolOptionsImpl === 'function') {
-      return detectToolOptionsImpl();
+      return await detectToolOptionsImpl();
     }
     const now = Date.now();
-    if (cachedToolOptions && now - cachedToolOptionsAt < TOOL_OPTIONS_CACHE_TTL_MS) {
-      return cachedToolOptions;
+    if (toolOptionsCache && now - toolOptionsCacheAt < TOOL_OPTIONS_CACHE_TTL_MS) {
+      return toolOptionsCache;
     }
-    cachedToolOptions = defaultDetectToolOptions();
-    cachedToolOptionsAt = now;
-    return cachedToolOptions;
+    if (toolOptionsPromise) {
+      return toolOptionsPromise;
+    }
+    toolOptionsPromise = defaultDetectToolOptions({ whichImpl, spawnImpl })
+      .then(result => {
+        toolOptionsCache = result;
+        toolOptionsCacheAt = Date.now();
+        toolOptionsPromise = null;
+        return result;
+      })
+      .catch(error => {
+        toolOptionsPromise = null;
+        throw error;
+      });
+    return toolOptionsPromise;
+  }
+
+  function prefetchToolOptions() {
+    return Promise.resolve()
+      .then(() => detectToolOptions())
+      .catch(() => null);
   }
 
   function cancelActive(agentKey) {
@@ -688,6 +825,7 @@ export function createAgentRunner({
     detectToolOptions,
     detectTools,
     parseOutput,
+    prefetchToolOptions,
     queueCodex,
     runTurn
   };

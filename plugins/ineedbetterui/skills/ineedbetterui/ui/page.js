@@ -110,9 +110,17 @@
   let chatToolsLoaded = false;
   let selectedChatAgent = '';
   let chatAgentUserChosen = false;
+  let chatSpawnMode = false;
+  let selectedChatTool = '';
   let knownAgentStatuses = null;
   let presenceToastTimer = 0;
   const CACHE_TTL_MS = 5 * 60 * 1000;
+  const CHAT_TOOL_ORDER = ['antigravity', 'claude', 'codex'];
+  const CHAT_TOOL_LABELS = {
+    antigravity: 'Antigravity',
+    claude: 'Claude Code',
+    codex: 'Codex'
+  };
   function formatCacheDuration(ms) {
     const totalSec = Math.max(0, Math.round(ms / 1000));
     if (totalSec < 60) return `${totalSec}s`;
@@ -138,6 +146,15 @@
     if (cfg && Array.isArray(cfg.models) && cfg.models.length > 0) return cfg;
     return defaultToolOptionFallback(tool);
   }
+  function getLoggedInChatTools() {
+    const hasToolOptions = Boolean(chatToolOptions && Object.keys(chatToolOptions).length > 0);
+    return CHAT_TOOL_ORDER.filter(tool => {
+      const cfg = chatToolOptions && chatToolOptions[tool];
+      if (cfg && typeof cfg.loggedIn === 'boolean') return cfg.loggedIn;
+      if (!hasToolOptions) return Boolean(chatTools && chatTools[tool]);
+      return false;
+    });
+  }
   function showPresenceToast(text) {
     const toast = document.getElementById('presence-toast');
     if (!toast || !text) return;
@@ -152,21 +169,64 @@
     for (const agent of agents) next.set(agent.name, agent.status || 'online');
     if (knownAgentStatuses !== null) {
       const notices = [];
-      for (const [name, status] of next.entries()) {
+      for (const agent of agents) {
+        const name = agent.name;
+        const status = agent.status || 'online';
         const prev = knownAgentStatuses.get(name);
-        if (!prev) notices.push(`${name} joined`);
-        else if (prev !== 'offline' && status === 'offline') notices.push(`${name} went offline`);
-        else if (prev === 'offline' && status === 'online') notices.push(`${name} is back online`);
+        const label = `${name}${agent.model ? ' (' + agent.model + ')' : ''}`;
+        if (!prev) {
+          notices.push(`${label} joined`);
+          if (!chatAgentUserChosen && !chatSpawnMode) {
+            selectedChatAgent = 'agent:' + name;
+          }
+        } else if (prev !== 'offline' && status === 'offline') {
+          notices.push(`${name} went offline`);
+        } else if (prev === 'offline' && status === 'online') {
+          notices.push(`${name} is back online`);
+        }
       }
       if (notices.length) showPresenceToast(notices[notices.length - 1]);
     }
     knownAgentStatuses = next;
   }
-  const NEW_AGENT_OPTIONS = [
-    { value: 'new:antigravity', label: '+ New Antigravity', tool: 'antigravity' },
-    { value: 'new:claude', label: '+ New Claude Code', tool: 'claude' },
-    { value: 'new:codex', label: '+ New Codex', tool: 'codex' }
-  ];
+  function updateChatCacheBadge() {
+    const cacheBadge = document.getElementById('chat-cache-badge');
+    if (!cacheBadge) return;
+    if (chatSpawnMode || !selectedChatAgent.startsWith('agent:')) {
+      cacheBadge.hidden = true;
+      return;
+    }
+    const agentName = selectedChatAgent.slice('agent:'.length);
+    const agent = chatAgents.find(item => item.name === agentName);
+    if (!agent) {
+      cacheBadge.hidden = true;
+      return;
+    }
+    const isAnswering = Boolean(transcript.state.answering?.open && transcript.state.answering?.agent === agentName);
+    const status = isAnswering ? 'busy' : (agent.status || 'online');
+    const lastUsedMs = agent.lastUsedAt ? Date.parse(agent.lastUsedAt) : NaN;
+    if (status === 'busy') {
+      cacheBadge.hidden = false;
+      cacheBadge.dataset.cache = 'warm';
+      cacheBadge.textContent = 'Cache active';
+      cacheBadge.title = 'Prompt cache is active while the agent is running a turn.';
+    } else if (Number.isFinite(lastUsedMs)) {
+      const elapsed = Math.max(0, Date.now() - lastUsedMs);
+      cacheBadge.hidden = false;
+      if (elapsed < CACHE_TTL_MS) {
+        const remaining = CACHE_TTL_MS - elapsed;
+        cacheBadge.dataset.cache = 'warm';
+        cacheBadge.textContent = `Cache ~${formatCacheDuration(remaining)} left`;
+        cacheBadge.title = `Last turn completed ${formatCacheDuration(elapsed)} ago (~5m prompt cache window).`;
+      } else {
+        cacheBadge.dataset.cache = 'expired';
+        cacheBadge.textContent = `Cache expired (${formatCacheDuration(elapsed)} ago)`;
+        cacheBadge.title = `Last turn completed ${formatCacheDuration(elapsed)} ago (exceeds ~5m prompt cache TTL).`;
+      }
+    } else {
+      cacheBadge.hidden = true;
+    }
+  }
   function renderChatComposer() {
     const nativeChat = document.getElementById('native-chat');
     if (!nativeChat) return;
@@ -178,10 +238,12 @@
       trackAgentPresence(chatAgents);
     }
     const select = document.getElementById('chat-agent-select');
+    const spawnBar = document.getElementById('chat-spawn-bar');
+    const toolSelect = document.getElementById('chat-tool-select');
     const modelSelect = document.getElementById('chat-model-select');
     const effortSelect = document.getElementById('chat-effort-select');
+    const newBtn = document.getElementById('chat-new-btn');
     const statusBadge = document.getElementById('chat-agent-status');
-    const cacheBadge = document.getElementById('chat-cache-badge');
     const resumeBtn = document.getElementById('chat-resume-btn');
     const input = document.getElementById('chat-input');
     const sendBtn = document.getElementById('chat-send');
@@ -199,29 +261,126 @@
       opt.dataset.canResume = String(Boolean(agent.canResume));
       options.push(opt);
     }
-    for (const item of NEW_AGENT_OPTIONS) {
+    if (options.length === 0) {
       const opt = document.createElement('option');
-      opt.value = item.value;
-      opt.textContent = item.label;
+      opt.value = '';
+      opt.textContent = 'No agents connected';
+      opt.disabled = true;
       options.push(opt);
     }
-    const validValues = new Set(options.map(opt => opt.value));
-    if (!selectedChatAgent || !validValues.has(selectedChatAgent) || (!chatAgentUserChosen && selectedChatAgent.startsWith('new:') && chatAgents.length > 0)) {
+    const validValues = new Set(options.filter(opt => !opt.disabled && opt.value).map(opt => opt.value));
+    if (!selectedChatAgent || !validValues.has(selectedChatAgent)) {
       const activeAgent = transcript.state.answering?.agent;
       if (activeAgent && validValues.has('agent:' + activeAgent)) {
         selectedChatAgent = 'agent:' + activeAgent;
       } else if (chatAgents.length > 0) {
         selectedChatAgent = 'agent:' + chatAgents[chatAgents.length - 1].name;
       } else {
-        selectedChatAgent = 'new:claude';
+        selectedChatAgent = '';
       }
     }
     select.replaceChildren(...options);
     select.value = selectedChatAgent;
+    select.disabled = chatBusy || chatAgents.length === 0;
 
-    if (selectedChatAgent.startsWith('agent:')) {
-      if (modelSelect) modelSelect.hidden = true;
-      if (effortSelect) effortSelect.hidden = true;
+    if (newBtn) {
+      newBtn.dataset.active = String(chatSpawnMode);
+      newBtn.setAttribute('aria-pressed', String(chatSpawnMode));
+      newBtn.disabled = chatBusy;
+    }
+    if (spawnBar) {
+      spawnBar.hidden = !chatSpawnMode;
+    }
+
+    if (chatSpawnMode) {
+      statusBadge.hidden = true;
+      updateChatCacheBadge();
+      resumeBtn.hidden = true;
+      const loggedInTools = getLoggedInChatTools();
+      if (loggedInTools.length > 0) {
+        if (!selectedChatTool || !loggedInTools.includes(selectedChatTool)) {
+          selectedChatTool = loggedInTools.includes('claude') ? 'claude' : loggedInTools[0];
+        }
+        if (toolSelect) {
+          const toolOpts = loggedInTools.map(tool => {
+            const opt = document.createElement('option');
+            opt.value = tool;
+            opt.textContent = CHAT_TOOL_LABELS[tool] || tool;
+            return opt;
+          });
+          toolSelect.replaceChildren(...toolOpts);
+          toolSelect.value = selectedChatTool;
+          toolSelect.disabled = chatBusy;
+        }
+        const cfg = getToolOptionConfig(selectedChatTool);
+        const models = cfg.models;
+        let chosenModelId = selectedChatModelByTool[selectedChatTool];
+        if (chosenModelId === undefined || !models.some(m => m.id === chosenModelId)) {
+          chosenModelId = cfg.defaultModel !== undefined && models.some(m => m.id === cfg.defaultModel)
+            ? cfg.defaultModel
+            : models[0].id;
+          selectedChatModelByTool[selectedChatTool] = chosenModelId;
+        }
+        const modelEntry = models.find(m => m.id === chosenModelId) || models[0];
+        if (modelSelect) {
+          const modelOpts = models.map(m => {
+            const opt = document.createElement('option');
+            opt.value = m.id;
+            opt.textContent = m.label || m.id || 'Default (latest)';
+            return opt;
+          });
+          modelSelect.replaceChildren(...modelOpts);
+          modelSelect.value = modelEntry.id;
+          modelSelect.hidden = false;
+          modelSelect.disabled = chatBusy;
+        }
+        const efforts = Array.isArray(modelEntry.efforts) && modelEntry.efforts.length > 0
+          ? modelEntry.efforts
+          : ['low', 'medium', 'high', 'xhigh'];
+        let chosenEffort = selectedChatEffortByTool[selectedChatTool];
+        if (!chosenEffort || !efforts.includes(chosenEffort)) {
+          chosenEffort = modelEntry.defaultEffort && efforts.includes(modelEntry.defaultEffort)
+            ? modelEntry.defaultEffort
+            : (cfg.defaultEffort && efforts.includes(cfg.defaultEffort) ? cfg.defaultEffort : efforts[0]);
+          selectedChatEffortByTool[selectedChatTool] = chosenEffort;
+        }
+        if (effortSelect) {
+          const effortOpts = efforts.map(level => {
+            const opt = document.createElement('option');
+            opt.value = level;
+            opt.textContent = `Effort: ${level}`;
+            return opt;
+          });
+          effortSelect.replaceChildren(...effortOpts);
+          effortSelect.value = chosenEffort;
+          effortSelect.hidden = false;
+          effortSelect.disabled = chatBusy;
+        }
+        input.placeholder = `Send first message to spawn ${CHAT_TOOL_LABELS[selectedChatTool] || selectedChatTool}…`;
+        sendBtn.disabled = chatBusy || answerOpen();
+      } else {
+        selectedChatTool = '';
+        if (toolSelect) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = 'No logged-in tools detected';
+          opt.disabled = true;
+          toolSelect.replaceChildren(opt);
+          toolSelect.value = '';
+          toolSelect.disabled = true;
+        }
+        if (modelSelect) {
+          modelSelect.replaceChildren();
+          modelSelect.hidden = true;
+        }
+        if (effortSelect) {
+          effortSelect.replaceChildren();
+          effortSelect.hidden = true;
+        }
+        input.placeholder = 'No logged-in CLI tools available to spawn…';
+        sendBtn.disabled = true;
+      }
+    } else if (selectedChatAgent.startsWith('agent:')) {
       const agentName = selectedChatAgent.slice('agent:'.length);
       const agent = chatAgents.find(item => item.name === agentName);
       const isAnswering = Boolean(transcript.state.answering?.open && transcript.state.answering?.agent === agentName);
@@ -230,83 +389,17 @@
       statusBadge.dataset.status = status;
       statusBadge.textContent = status;
       statusBadge.title = agent?.lastError || `${status}${agent?.liveBridge ? ' · live' : ''}`;
-      if (cacheBadge) {
-        const lastUsedMs = agent?.lastUsedAt ? Date.parse(agent.lastUsedAt) : NaN;
-        if (status === 'busy') {
-          cacheBadge.hidden = false;
-          cacheBadge.dataset.cache = 'warm';
-          cacheBadge.textContent = 'Cache active';
-          cacheBadge.title = 'Prompt cache is active while the agent is running a turn.';
-        } else if (Number.isFinite(lastUsedMs)) {
-          const elapsed = Math.max(0, Date.now() - lastUsedMs);
-          cacheBadge.hidden = false;
-          if (elapsed < CACHE_TTL_MS) {
-            const remaining = CACHE_TTL_MS - elapsed;
-            cacheBadge.dataset.cache = 'warm';
-            cacheBadge.textContent = `Cache ~${formatCacheDuration(remaining)} left`;
-            cacheBadge.title = `Last turn completed ${formatCacheDuration(elapsed)} ago (~5m prompt cache window).`;
-          } else {
-            cacheBadge.dataset.cache = 'expired';
-            cacheBadge.textContent = `Cache expired (${formatCacheDuration(elapsed)} ago)`;
-            cacheBadge.title = `Last turn completed ${formatCacheDuration(elapsed)} ago (exceeds ~5m prompt cache TTL).`;
-          }
-        } else {
-          cacheBadge.hidden = true;
-        }
-      }
+      updateChatCacheBadge();
       resumeBtn.hidden = !(status === 'offline' && agent?.canResume);
       resumeBtn.disabled = chatBusy || answerOpen();
+      input.placeholder = 'Send a message to the selected agent…';
       sendBtn.disabled = chatBusy || answerOpen() || status === 'offline';
     } else {
       statusBadge.hidden = true;
-      if (cacheBadge) cacheBadge.hidden = true;
+      updateChatCacheBadge();
       resumeBtn.hidden = true;
-      const tool = selectedChatAgent.slice('new:'.length);
-      const cfg = getToolOptionConfig(tool);
-      const models = cfg.models;
-      let chosenModelId = selectedChatModelByTool[tool];
-      if (chosenModelId === undefined || !models.some(m => m.id === chosenModelId)) {
-        chosenModelId = cfg.defaultModel !== undefined && models.some(m => m.id === cfg.defaultModel)
-          ? cfg.defaultModel
-          : models[0].id;
-        selectedChatModelByTool[tool] = chosenModelId;
-      }
-      const modelEntry = models.find(m => m.id === chosenModelId) || models[0];
-      if (modelSelect) {
-        const modelOpts = models.map(m => {
-          const opt = document.createElement('option');
-          opt.value = m.id;
-          opt.textContent = m.label || m.id || 'Default (latest)';
-          return opt;
-        });
-        modelSelect.replaceChildren(...modelOpts);
-        modelSelect.value = modelEntry.id;
-        modelSelect.hidden = false;
-        modelSelect.disabled = chatBusy;
-      }
-      const efforts = Array.isArray(modelEntry.efforts) && modelEntry.efforts.length > 0
-        ? modelEntry.efforts
-        : ['low', 'medium', 'high', 'xhigh'];
-      let chosenEffort = selectedChatEffortByTool[tool];
-      if (!chosenEffort || !efforts.includes(chosenEffort)) {
-        chosenEffort = modelEntry.defaultEffort && efforts.includes(modelEntry.defaultEffort)
-          ? modelEntry.defaultEffort
-          : (cfg.defaultEffort && efforts.includes(cfg.defaultEffort) ? cfg.defaultEffort : efforts[0]);
-        selectedChatEffortByTool[tool] = chosenEffort;
-      }
-      if (effortSelect) {
-        const effortOpts = efforts.map(level => {
-          const opt = document.createElement('option');
-          opt.value = level;
-          opt.textContent = `Effort: ${level}`;
-          return opt;
-        });
-        effortSelect.replaceChildren(...effortOpts);
-        effortSelect.value = chosenEffort;
-        effortSelect.hidden = false;
-        effortSelect.disabled = chatBusy;
-      }
-      sendBtn.disabled = chatBusy || answerOpen();
+      input.placeholder = 'Send a message to the selected agent…';
+      sendBtn.disabled = true;
     }
     input.disabled = chatBusy;
   }
@@ -769,8 +862,11 @@
     });
   }
   const chatAgentSelect = document.getElementById('chat-agent-select');
+  const chatToolSelect = document.getElementById('chat-tool-select');
   const chatModelSelect = document.getElementById('chat-model-select');
   const chatEffortSelect = document.getElementById('chat-effort-select');
+  const chatNewBtn = document.getElementById('chat-new-btn');
+  const chatNewCancel = document.getElementById('chat-new-cancel');
   const chatInput = document.getElementById('chat-input');
   const chatSend = document.getElementById('chat-send');
   const chatResumeBtn = document.getElementById('chat-resume-btn');
@@ -785,13 +881,38 @@
     chatAgentSelect.addEventListener('change', () => {
       selectedChatAgent = chatAgentSelect.value;
       chatAgentUserChosen = true;
+      chatSpawnMode = false;
+      renderChatComposer();
+    });
+  }
+  if (chatNewBtn) {
+    chatNewBtn.addEventListener('click', () => {
+      if (chatBusy) return;
+      chatSpawnMode = !chatSpawnMode;
+      if (chatSpawnMode && Object.keys(chatToolOptions).length === 0) {
+        void loadChatTools();
+      }
+      renderChatComposer();
+      if (chatSpawnMode && chatInput) chatInput.focus();
+    });
+  }
+  if (chatNewCancel) {
+    chatNewCancel.addEventListener('click', () => {
+      if (chatBusy) return;
+      chatSpawnMode = false;
+      renderChatComposer();
+    });
+  }
+  if (chatToolSelect) {
+    chatToolSelect.addEventListener('change', () => {
+      selectedChatTool = chatToolSelect.value;
       renderChatComposer();
     });
   }
   if (chatModelSelect) {
     chatModelSelect.addEventListener('change', () => {
-      if (!selectedChatAgent.startsWith('new:')) return;
-      const tool = selectedChatAgent.slice('new:'.length);
+      if (!chatSpawnMode || !selectedChatTool) return;
+      const tool = selectedChatTool;
       selectedChatModelByTool[tool] = chatModelSelect.value;
       const cfg = getToolOptionConfig(tool);
       const modelEntry = cfg.models.find(m => m.id === chatModelSelect.value);
@@ -803,15 +924,14 @@
   }
   if (chatEffortSelect) {
     chatEffortSelect.addEventListener('change', () => {
-      if (!selectedChatAgent.startsWith('new:')) return;
-      const tool = selectedChatAgent.slice('new:'.length);
-      selectedChatEffortByTool[tool] = chatEffortSelect.value;
+      if (!chatSpawnMode || !selectedChatTool) return;
+      selectedChatEffortByTool[selectedChatTool] = chatEffortSelect.value;
       renderChatComposer();
     });
   }
   setInterval(() => {
-    if (isThisComputer() && selectedChatAgent.startsWith('agent:')) {
-      renderChatComposer();
+    if (isThisComputer() && !chatSpawnMode && selectedChatAgent.startsWith('agent:')) {
+      updateChatCacheBadge();
     }
   }, 15000);
   async function submitNativeChat() {
@@ -821,8 +941,12 @@
     chatBusy = true;
     renderChatComposer();
     try {
-      if (selectedChatAgent.startsWith('new:')) {
-        const tool = selectedChatAgent.slice('new:'.length);
+      if (chatSpawnMode) {
+        const loggedInTools = getLoggedInChatTools();
+        const tool = selectedChatTool && loggedInTools.includes(selectedChatTool) ? selectedChatTool : '';
+        if (!tool) {
+          throw new Error('Select a logged-in CLI tool to spawn a new agent.');
+        }
         const model = chatModelSelect && !chatModelSelect.hidden ? chatModelSelect.value : (selectedChatModelByTool[tool] || '');
         const effort = chatEffortSelect && !chatEffortSelect.hidden ? chatEffortSelect.value : (selectedChatEffortByTool[tool] || '');
         const result = await fetchJson('/api/chat/spawn', {
@@ -837,6 +961,7 @@
         });
         chatInput.value = '';
         autoSizeTextarea(chatInput);
+        chatSpawnMode = false;
         if (result.agent) { selectedChatAgent = 'agent:' + result.agent; chatAgentUserChosen = true; }
         if (result.state) transcript.setState(result.state);
       } else if (selectedChatAgent.startsWith('agent:')) {

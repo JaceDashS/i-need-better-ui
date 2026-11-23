@@ -380,6 +380,7 @@ export async function startProjectServer(feature = {}) {
   const { readProjectInfo, writeProjectInfo } = projectInfoStore;
   const { bindAgentSession, getAgentByName, identify, listAgents, registerAgent, updateAgentSession } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
   const agentRunner = feature.agentRunner || createAgentRunner({ projectPath });
+  void agentRunner.prefetchToolOptions?.();
   const inboxWaiters = new Map();
   const pendingInbox = new Map();
   const outlineLinkStore = createOutlineLinkStore({

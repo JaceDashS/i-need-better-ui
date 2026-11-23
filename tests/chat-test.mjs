@@ -233,6 +233,47 @@ check(
   { cancelReplaced, killedByCancel, cancelOutcome }
 );
 
+// Verify async detectToolOptions returns available/loggedIn per tool and prefetchToolOptions warms cache
+let probeSpawnCount = 0;
+const optionProbeRunner = createAgentRunner({
+  projectPath: projectDir,
+  whichImpl: bin => bin === 'agy' || bin === 'claude',
+  spawnImpl: (bin, args) => {
+    probeSpawnCount += 1;
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    setImmediate(() => {
+      if (String(bin).includes('agy') || (Array.isArray(args) && args.includes('models'))) {
+        child.stdout.emit('data', 'gemini-3.1-pro-high\tGemini 3.1 Pro (High)\n');
+        child.emit('close', 0);
+      } else if (String(bin).includes('claude') || (Array.isArray(args) && args.includes('status'))) {
+        child.stdout.emit('data', JSON.stringify({ loggedIn: true }));
+        child.emit('close', 0);
+      } else {
+        child.emit('close', 1);
+      }
+    });
+    return child;
+  }
+});
+await optionProbeRunner.prefetchToolOptions();
+const spawnsAfterPrefetch = probeSpawnCount;
+const probedOptions = await optionProbeRunner.detectToolOptions();
+check(
+  'detectToolOptions returns available and loggedIn booleans per tool and prefetchToolOptions warms the 60s cache',
+  probedOptions.antigravity?.available === true &&
+    probedOptions.antigravity?.loggedIn === true &&
+    probedOptions.claude?.available === true &&
+    probedOptions.claude?.loggedIn === true &&
+    probedOptions.codex?.available === false &&
+    probedOptions.codex?.loggedIn === false &&
+    spawnsAfterPrefetch > 0 &&
+    probeSpawnCount === spawnsAfterPrefetch,
+  { probedOptions, spawnsAfterPrefetch, probeSpawnCount }
+);
+
 // ---------- 2. Integration tests for /api/chat/* with mock agentRunner ----------
 const turnCalls = [];
 const cancelledAgents = [];
@@ -243,26 +284,37 @@ let nextTurnBehavior = ({ tool, prompt, nativeSessionId }) => ({
   error: null
 });
 let mockAvailableTools = { antigravity: true, claude: true, codex: true };
+let prefetchedCount = 0;
 
 const mockRunner = {
   detectTools: () => ({ ...mockAvailableTools }),
-  detectToolOptions: () => ({
+  detectToolOptions: async () => ({
     antigravity: {
+      available: true,
+      loggedIn: true,
       models: [{ id: 'gemini-3.1-pro-high', label: 'Gemini 3.1 Pro (High)', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium' }],
       defaultModel: 'gemini-3.1-pro-high',
       defaultEffort: 'medium'
     },
     claude: {
+      available: true,
+      loggedIn: true,
       models: [{ id: 'sonnet', label: 'sonnet', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium' }],
       defaultModel: 'sonnet',
       defaultEffort: 'medium'
     },
     codex: {
+      available: true,
+      loggedIn: true,
       models: [{ id: 'gpt-6.2-sol', label: 'gpt-6.2-sol', efforts: ['low', 'medium', 'high', 'xhigh'], defaultEffort: 'medium' }],
       defaultModel: 'gpt-6.2-sol',
       defaultEffort: 'medium'
     }
   }),
+  prefetchToolOptions: () => {
+    prefetchedCount += 1;
+    return Promise.resolve();
+  },
   buildCommand,
   parseOutput,
   cancelActive: agentKey => {
@@ -290,15 +342,22 @@ try {
   // Verify UI composer HTML elements
   const pageHtml = await (await fetch(`${base}/`)).text();
   check(
-    'UI page includes local-only sticky bottom chat composer with agent selector, resume button, and 3 tool options',
-    pageHtml.includes('id="native-chat"') &&
+    'UI page includes local-only sticky bottom chat composer with registered agent selector, + New Agent (테스트중) button, and logged-in tool spawn bar',
+    prefetchedCount >= 1 &&
+      pageHtml.includes('id="native-chat"') &&
       pageHtml.includes('id="chat-agent-select"') &&
       pageHtml.includes('id="chat-resume-btn"') &&
+      pageHtml.includes('id="chat-new-btn"') &&
+      pageHtml.includes('id="chat-beta-tag"') &&
+      pageHtml.includes('테스트중') &&
+      pageHtml.includes('id="chat-spawn-bar"') &&
+      pageHtml.includes('id="chat-tool-select"') &&
+      pageHtml.includes('id="chat-model-select"') &&
+      pageHtml.includes('id="chat-effort-select"') &&
+      pageHtml.includes('id="chat-new-cancel"') &&
       pageHtml.includes('id="chat-input"') &&
       pageHtml.includes('id="chat-send"') &&
-      pageHtml.includes('+ New Antigravity') &&
-      pageHtml.includes('+ New Claude Code') &&
-      pageHtml.includes('+ New Codex')
+      !pageHtml.includes('+ New Antigravity')
   );
 
   // Security: non-page requests to /api/chat/* must be rejected with 403
