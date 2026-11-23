@@ -342,19 +342,22 @@ try {
   // Verify UI composer HTML elements
   const pageHtml = await (await fetch(`${base}/`)).text();
   check(
-    'UI page includes local-only sticky bottom chat composer with registered agent selector, + New Agent (테스트중) button, and logged-in tool spawn bar',
+    'UI page includes local-only sticky bottom chat composer with registered agent selector, + New Agent (Beta) button, and logged-in tool spawn popup',
     prefetchedCount >= 1 &&
       pageHtml.includes('id="native-chat"') &&
       pageHtml.includes('id="chat-agent-select"') &&
       pageHtml.includes('id="chat-resume-btn"') &&
       pageHtml.includes('id="chat-new-btn"') &&
-      pageHtml.includes('id="chat-beta-tag"') &&
-      pageHtml.includes('테스트중') &&
-      pageHtml.includes('id="chat-spawn-bar"') &&
+      pageHtml.includes('class="chat-beta-tag"') &&
+      pageHtml.includes('Beta') &&
+      pageHtml.includes('id="chat-spawn-overlay"') &&
+      pageHtml.includes('id="chat-spawn-panel"') &&
       pageHtml.includes('id="chat-tool-select"') &&
       pageHtml.includes('id="chat-model-select"') &&
       pageHtml.includes('id="chat-effort-select"') &&
-      pageHtml.includes('id="chat-new-cancel"') &&
+      pageHtml.includes('id="chat-spawn-cancel"') &&
+      pageHtml.includes('id="chat-spawn-confirm"') &&
+      pageHtml.includes('id="chat-spawn-pill"') &&
       pageHtml.includes('id="chat-input"') &&
       pageHtml.includes('id="chat-send"') &&
       !pageHtml.includes('+ New Antigravity')

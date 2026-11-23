@@ -238,10 +238,13 @@
       trackAgentPresence(chatAgents);
     }
     const select = document.getElementById('chat-agent-select');
-    const spawnBar = document.getElementById('chat-spawn-bar');
+    const spawnOverlay = document.getElementById('chat-spawn-overlay');
+    const spawnPill = document.getElementById('chat-spawn-pill');
+    const spawnPillText = document.getElementById('chat-spawn-pill-text');
     const toolSelect = document.getElementById('chat-tool-select');
     const modelSelect = document.getElementById('chat-model-select');
     const effortSelect = document.getElementById('chat-effort-select');
+    const spawnConfirm = document.getElementById('chat-spawn-confirm');
     const newBtn = document.getElementById('chat-new-btn');
     const statusBadge = document.getElementById('chat-agent-status');
     const resumeBtn = document.getElementById('chat-resume-btn');
@@ -288,8 +291,21 @@
       newBtn.setAttribute('aria-pressed', String(chatSpawnMode));
       newBtn.disabled = chatBusy;
     }
-    if (spawnBar) {
-      spawnBar.hidden = !chatSpawnMode;
+    if (spawnOverlay && !spawnOverlay.hidden) {
+      renderSpawnPicker(toolSelect, modelSelect, effortSelect, spawnConfirm);
+    }
+    if (spawnPill && spawnPillText) {
+      if (chatSpawnMode && selectedChatTool) {
+        const cfg = getToolOptionConfig(selectedChatTool);
+        const modelId = selectedChatModelByTool[selectedChatTool] ?? cfg.defaultModel ?? cfg.models[0]?.id ?? '';
+        const modelEntry = cfg.models.find(m => m.id === modelId) || cfg.models[0];
+        const effortVal = selectedChatEffortByTool[selectedChatTool] || modelEntry?.defaultEffort || cfg.defaultEffort || '';
+        const parts = [CHAT_TOOL_LABELS[selectedChatTool] || selectedChatTool, modelEntry?.label || modelId || 'Default', effortVal].filter(Boolean);
+        spawnPillText.textContent = `New: ${parts.join(' · ')}`;
+        spawnPill.hidden = false;
+      } else {
+        spawnPill.hidden = true;
+      }
     }
 
     if (chatSpawnMode) {
@@ -297,86 +313,10 @@
       updateChatCacheBadge();
       resumeBtn.hidden = true;
       const loggedInTools = getLoggedInChatTools();
-      if (loggedInTools.length > 0) {
-        if (!selectedChatTool || !loggedInTools.includes(selectedChatTool)) {
-          selectedChatTool = loggedInTools.includes('claude') ? 'claude' : loggedInTools[0];
-        }
-        if (toolSelect) {
-          const toolOpts = loggedInTools.map(tool => {
-            const opt = document.createElement('option');
-            opt.value = tool;
-            opt.textContent = CHAT_TOOL_LABELS[tool] || tool;
-            return opt;
-          });
-          toolSelect.replaceChildren(...toolOpts);
-          toolSelect.value = selectedChatTool;
-          toolSelect.disabled = chatBusy;
-        }
-        const cfg = getToolOptionConfig(selectedChatTool);
-        const models = cfg.models;
-        let chosenModelId = selectedChatModelByTool[selectedChatTool];
-        if (chosenModelId === undefined || !models.some(m => m.id === chosenModelId)) {
-          chosenModelId = cfg.defaultModel !== undefined && models.some(m => m.id === cfg.defaultModel)
-            ? cfg.defaultModel
-            : models[0].id;
-          selectedChatModelByTool[selectedChatTool] = chosenModelId;
-        }
-        const modelEntry = models.find(m => m.id === chosenModelId) || models[0];
-        if (modelSelect) {
-          const modelOpts = models.map(m => {
-            const opt = document.createElement('option');
-            opt.value = m.id;
-            opt.textContent = m.label || m.id || 'Default (latest)';
-            return opt;
-          });
-          modelSelect.replaceChildren(...modelOpts);
-          modelSelect.value = modelEntry.id;
-          modelSelect.hidden = false;
-          modelSelect.disabled = chatBusy;
-        }
-        const efforts = Array.isArray(modelEntry.efforts) && modelEntry.efforts.length > 0
-          ? modelEntry.efforts
-          : ['low', 'medium', 'high', 'xhigh'];
-        let chosenEffort = selectedChatEffortByTool[selectedChatTool];
-        if (!chosenEffort || !efforts.includes(chosenEffort)) {
-          chosenEffort = modelEntry.defaultEffort && efforts.includes(modelEntry.defaultEffort)
-            ? modelEntry.defaultEffort
-            : (cfg.defaultEffort && efforts.includes(cfg.defaultEffort) ? cfg.defaultEffort : efforts[0]);
-          selectedChatEffortByTool[selectedChatTool] = chosenEffort;
-        }
-        if (effortSelect) {
-          const effortOpts = efforts.map(level => {
-            const opt = document.createElement('option');
-            opt.value = level;
-            opt.textContent = `Effort: ${level}`;
-            return opt;
-          });
-          effortSelect.replaceChildren(...effortOpts);
-          effortSelect.value = chosenEffort;
-          effortSelect.hidden = false;
-          effortSelect.disabled = chatBusy;
-        }
+      if (loggedInTools.length > 0 && selectedChatTool && loggedInTools.includes(selectedChatTool)) {
         input.placeholder = `Send first message to spawn ${CHAT_TOOL_LABELS[selectedChatTool] || selectedChatTool}…`;
         sendBtn.disabled = chatBusy || answerOpen();
       } else {
-        selectedChatTool = '';
-        if (toolSelect) {
-          const opt = document.createElement('option');
-          opt.value = '';
-          opt.textContent = 'No logged-in tools detected';
-          opt.disabled = true;
-          toolSelect.replaceChildren(opt);
-          toolSelect.value = '';
-          toolSelect.disabled = true;
-        }
-        if (modelSelect) {
-          modelSelect.replaceChildren();
-          modelSelect.hidden = true;
-        }
-        if (effortSelect) {
-          effortSelect.replaceChildren();
-          effortSelect.hidden = true;
-        }
         input.placeholder = 'No logged-in CLI tools available to spawn…';
         sendBtn.disabled = true;
       }
@@ -862,14 +802,111 @@
     });
   }
   const chatAgentSelect = document.getElementById('chat-agent-select');
+  const chatSpawnOverlay = document.getElementById('chat-spawn-overlay');
+  const chatSpawnPanel = document.getElementById('chat-spawn-panel');
   const chatToolSelect = document.getElementById('chat-tool-select');
   const chatModelSelect = document.getElementById('chat-model-select');
   const chatEffortSelect = document.getElementById('chat-effort-select');
+  const chatSpawnCancel = document.getElementById('chat-spawn-cancel');
+  const chatSpawnConfirm = document.getElementById('chat-spawn-confirm');
   const chatNewBtn = document.getElementById('chat-new-btn');
-  const chatNewCancel = document.getElementById('chat-new-cancel');
+  const chatSpawnPillClear = document.getElementById('chat-spawn-pill-clear');
   const chatInput = document.getElementById('chat-input');
   const chatSend = document.getElementById('chat-send');
   const chatResumeBtn = document.getElementById('chat-resume-btn');
+  function renderSpawnPicker(toolSelect, modelSelect, effortSelect, confirmBtn) {
+    const loggedInTools = getLoggedInChatTools();
+    if (loggedInTools.length > 0) {
+      if (!selectedChatTool || !loggedInTools.includes(selectedChatTool)) {
+        selectedChatTool = loggedInTools.includes('claude') ? 'claude' : loggedInTools[0];
+      }
+      if (toolSelect) {
+        const toolOpts = loggedInTools.map(tool => {
+          const opt = document.createElement('option');
+          opt.value = tool;
+          opt.textContent = CHAT_TOOL_LABELS[tool] || tool;
+          return opt;
+        });
+        toolSelect.replaceChildren(...toolOpts);
+        toolSelect.value = selectedChatTool;
+        toolSelect.disabled = chatBusy;
+      }
+      const cfg = getToolOptionConfig(selectedChatTool);
+      const models = cfg.models;
+      let chosenModelId = selectedChatModelByTool[selectedChatTool];
+      if (chosenModelId === undefined || !models.some(m => m.id === chosenModelId)) {
+        chosenModelId = cfg.defaultModel !== undefined && models.some(m => m.id === cfg.defaultModel)
+          ? cfg.defaultModel
+          : models[0].id;
+        selectedChatModelByTool[selectedChatTool] = chosenModelId;
+      }
+      const modelEntry = models.find(m => m.id === chosenModelId) || models[0];
+      if (modelSelect) {
+        const modelOpts = models.map(m => {
+          const opt = document.createElement('option');
+          opt.value = m.id;
+          opt.textContent = m.label || m.id || 'Default (latest)';
+          return opt;
+        });
+        modelSelect.replaceChildren(...modelOpts);
+        modelSelect.value = modelEntry.id;
+        modelSelect.disabled = chatBusy;
+      }
+      const efforts = Array.isArray(modelEntry.efforts) && modelEntry.efforts.length > 0
+        ? modelEntry.efforts
+        : ['low', 'medium', 'high', 'xhigh'];
+      let chosenEffort = selectedChatEffortByTool[selectedChatTool];
+      if (!chosenEffort || !efforts.includes(chosenEffort)) {
+        chosenEffort = modelEntry.defaultEffort && efforts.includes(modelEntry.defaultEffort)
+          ? modelEntry.defaultEffort
+          : (cfg.defaultEffort && efforts.includes(cfg.defaultEffort) ? cfg.defaultEffort : efforts[0]);
+        selectedChatEffortByTool[selectedChatTool] = chosenEffort;
+      }
+      if (effortSelect) {
+        const effortOpts = efforts.map(level => {
+          const opt = document.createElement('option');
+          opt.value = level;
+          opt.textContent = level;
+          return opt;
+        });
+        effortSelect.replaceChildren(...effortOpts);
+        effortSelect.value = chosenEffort;
+        effortSelect.disabled = chatBusy;
+      }
+      if (confirmBtn) confirmBtn.disabled = chatBusy;
+    } else {
+      selectedChatTool = '';
+      if (toolSelect) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'No logged-in tools detected';
+        opt.disabled = true;
+        toolSelect.replaceChildren(opt);
+        toolSelect.value = '';
+        toolSelect.disabled = true;
+      }
+      if (modelSelect) {
+        modelSelect.replaceChildren();
+        modelSelect.disabled = true;
+      }
+      if (effortSelect) {
+        effortSelect.replaceChildren();
+        effortSelect.disabled = true;
+      }
+      if (confirmBtn) confirmBtn.disabled = true;
+    }
+  }
+  function openSpawnModal() {
+    if (!chatSpawnOverlay || chatBusy) return;
+    if (Object.keys(chatToolOptions).length === 0) void loadChatTools();
+    renderSpawnPicker(chatToolSelect, chatModelSelect, chatEffortSelect, chatSpawnConfirm);
+    chatSpawnOverlay.hidden = false;
+    if (chatToolSelect && !chatToolSelect.disabled) chatToolSelect.focus();
+  }
+  function closeSpawnModal() {
+    if (!chatSpawnOverlay) return;
+    chatSpawnOverlay.hidden = true;
+  }
   function autoSizeTextarea(el, maxHeight = 140) {
     if (!el) return;
     el.style.height = 'auto';
@@ -887,17 +924,37 @@
   }
   if (chatNewBtn) {
     chatNewBtn.addEventListener('click', () => {
-      if (chatBusy) return;
-      chatSpawnMode = !chatSpawnMode;
-      if (chatSpawnMode && Object.keys(chatToolOptions).length === 0) {
-        void loadChatTools();
-      }
-      renderChatComposer();
-      if (chatSpawnMode && chatInput) chatInput.focus();
+      openSpawnModal();
     });
   }
-  if (chatNewCancel) {
-    chatNewCancel.addEventListener('click', () => {
+  if (chatSpawnCancel) {
+    chatSpawnCancel.addEventListener('click', () => {
+      closeSpawnModal();
+    });
+  }
+  if (chatSpawnOverlay) {
+    chatSpawnOverlay.addEventListener('click', event => {
+      if (event.target === chatSpawnOverlay) closeSpawnModal();
+    });
+    chatSpawnOverlay.addEventListener('keydown', event => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeSpawnModal();
+      }
+    });
+  }
+  if (chatSpawnPanel) {
+    chatSpawnPanel.addEventListener('submit', event => {
+      event.preventDefault();
+      if (!selectedChatTool) return;
+      chatSpawnMode = true;
+      closeSpawnModal();
+      renderChatComposer();
+      if (chatInput) chatInput.focus();
+    });
+  }
+  if (chatSpawnPillClear) {
+    chatSpawnPillClear.addEventListener('click', () => {
       if (chatBusy) return;
       chatSpawnMode = false;
       renderChatComposer();
@@ -906,12 +963,12 @@
   if (chatToolSelect) {
     chatToolSelect.addEventListener('change', () => {
       selectedChatTool = chatToolSelect.value;
-      renderChatComposer();
+      renderSpawnPicker(chatToolSelect, chatModelSelect, chatEffortSelect, chatSpawnConfirm);
     });
   }
   if (chatModelSelect) {
     chatModelSelect.addEventListener('change', () => {
-      if (!chatSpawnMode || !selectedChatTool) return;
+      if (!selectedChatTool) return;
       const tool = selectedChatTool;
       selectedChatModelByTool[tool] = chatModelSelect.value;
       const cfg = getToolOptionConfig(tool);
@@ -919,14 +976,13 @@
       if (modelEntry && Array.isArray(modelEntry.efforts) && !modelEntry.efforts.includes(selectedChatEffortByTool[tool])) {
         selectedChatEffortByTool[tool] = modelEntry.defaultEffort || modelEntry.efforts[0] || 'medium';
       }
-      renderChatComposer();
+      renderSpawnPicker(chatToolSelect, chatModelSelect, chatEffortSelect, chatSpawnConfirm);
     });
   }
   if (chatEffortSelect) {
     chatEffortSelect.addEventListener('change', () => {
-      if (!chatSpawnMode || !selectedChatTool) return;
+      if (!selectedChatTool) return;
       selectedChatEffortByTool[selectedChatTool] = chatEffortSelect.value;
-      renderChatComposer();
     });
   }
   setInterval(() => {
