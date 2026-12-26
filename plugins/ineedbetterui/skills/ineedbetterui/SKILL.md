@@ -87,6 +87,13 @@ When a Claude Code or Antigravity inbox waiter returns a browser message, use th
 - If a reply exceeds the active limit, shorten it; never split or truncate it. Recorded replies are immutable, so correct one with a new reply.
 - Send `progress` again each time you start a new step: a file to change, a test or build run, a restart, the next outline item. Chain it onto that step's command with `&&` so it costs no extra call; plain `progress` leaves an open `--wait` running. Writing the same thing in your chat does not reach the page. It is visible but not recorded, and the reply clears it.
 
+## Subagents
+
+Only you, the agent the user talks to, record. A subagent you start only works and returns its result to you.
+
+- Never give a subagent your token, and tell it not to register, record, report progress, attach files, open an inbox or change the outline. The hooks refuse those commands from a subagent.
+- Give it the outline step's number, title and `description` as its task. Mark the step `active` yourself before you start it and `done` when you accept its result; steps running in parallel may be `active` together.
+
 ## Answering and sync
 
 Recording a question opens your answer; recording your reply closes it. **One question gets one reply; never write a second reply to it.**

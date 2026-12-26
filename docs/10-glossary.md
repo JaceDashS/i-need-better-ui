@@ -95,6 +95,11 @@
 - Code: `register`, `agentIdentity`, `entry.agent`
 - Notes: Independent writers need separate tokens; a resumed writer recovers its existing identity with `status`.
 
+## Subagent
+- Definition: A helper agent that the recording agent starts for part of its work. It shares its parent's session, never records, and returns its result to the parent.
+- Code: `subagentOf`, `agent_id`, `rootConversationId`, `HOOK_SUBAGENT_DENIAL`
+- Avoid: "agent" alone, which means a registered writer (see Agent identity). A side chat and an agent sharing the outline from another port are not subagents.
+
 ## Answering
 - Definition: The state from the moment an agent records a user's question until it records its one reply. Only that agent may reply or report progress meanwhile; other agents' questions are refused. It unlocks after ten minutes without a sign of life. After five minutes without progress it is marked quiet and the page says so in red until the next progress.
 - Code: `state.answering`, `answerLocked`, `refuseOtherAnswer`, `answerBrief`, `brief`, `createAnswerWatch`, `answering.quiet`

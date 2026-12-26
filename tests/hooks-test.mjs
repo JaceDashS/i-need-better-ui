@@ -11,6 +11,7 @@ import {
   runHookEvent,
   uninstallHooks
 } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
+import { HOOK_SUBAGENT_DENIAL, isRecordingWrite, subagentOf } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-subagents.mjs';
 import { createApiClient } from './helpers/api-client.mjs';
 import { createResults } from './helpers/results.mjs';
 import { startServer, stopServer } from './helpers/server.mjs';
@@ -62,6 +63,7 @@ try {
       customExtension: { Stop: [{ type: 'command', command: 'echo custom-ag', timeout: 3 }] },
       ineedbetterui: {
         PreInvocation: [{ command: 'node ineedbetterui.mjs hook antigravity PreInvocation' }],
+        PreToolUse: [{ matcher: 'run_command', hooks: [{ command: 'node ineedbetterui.mjs hook antigravity PreToolUse' }] }],
         PostToolUse: [{ hooks: [{ command: 'node ineedbetterui.mjs hook antigravity PostToolUse' }] }],
         Stop: [{ command: 'node ineedbetterui.mjs hook antigravity Stop' }]
       }
@@ -140,12 +142,29 @@ try {
     [claudeJson, codexJson].every(config =>
       Object.entries({
         UserPromptSubmit: 'Check recording session',
+        PreToolUse: 'Check who is recording',
         PostToolUse: 'Link recording session',
         Stop: 'Check reply recording'
       }).every(([event, message]) =>
         config.hooks[event].at(-1).hooks[0].statusMessage === `I Need Better UI · ${message}`
       )
     ));
+
+  check('PreToolUse runs only for shell tools and appears once after a second install',
+    agJson['i-need-better-ui-sync'].PreToolUse.length === 1 &&
+      agJson['i-need-better-ui-sync'].PreToolUse[0].matcher === 'run_command' &&
+      claudeJson.hooks.PreToolUse.length === 1 && claudeJson.hooks.PreToolUse[0].matcher === 'Bash|PowerShell' &&
+      codexJson.hooks.PreToolUse.length === 1 && codexJson.hooks.PreToolUse[0].matcher === 'Bash',
+    { ag: agJson['i-need-better-ui-sync'].PreToolUse, claude: claudeJson.hooks.PreToolUse, codex: codexJson.hooks.PreToolUse });
+
+  const partialHome = path.join(tmp, 'partial-home');
+  fs.mkdirSync(path.join(partialHome, '.claude'), { recursive: true });
+  const { PreToolUse: _left, ...olderHooks } = claudeJson.hooks;
+  fs.writeFileSync(path.join(partialHome, '.claude', 'settings.json'), JSON.stringify({ hooks: olderHooks }));
+  const olderStatus = detectHookStatus({ homeDir: partialHome }).tools.claude;
+  installHooks({ homeDir: partialHome, cliPath });
+  check('an install made before the subagent guard counts as missing until it is installed again',
+    olderStatus === false && detectHookStatus({ homeDir: partialHome }).tools.claude === true);
 
   check(
     'Claude settings.json is idempotent, uses grouped { hooks: [...] } entries, and preserves existing user hooks',
@@ -387,6 +406,76 @@ try {
     claudeStopOpen.decision === 'block' && claudeStopOpen.reason === HOOK_STOP_REASON,
     claudeStopOpen
   );
+
+  // ---------- Subagents share the parent's session but never record ----------
+  const claudeSub = { session_id: 'claude-sess-2', agent_id: 'sub-1', agent_type: 'general-purpose' };
+  const agSub = { conversationId: 'ag-sub-1', rootConversationId: 'ag-sess-1' };
+  check('subagentOf tells a subagent from its parent, and from a main session started with --agent',
+    subagentOf('claude', claudeSub)?.parentId === 'claude-sess-2' &&
+      subagentOf('codex', claudeSub)?.id === 'sub-1' &&
+      subagentOf('antigravity', agSub)?.parentId === 'ag-sess-1' &&
+      subagentOf('claude', { session_id: 'claude-sess-2', agent_type: 'reviewer' }) === null &&
+      subagentOf('antigravity', { conversationId: 'ag-sess-1', rootConversationId: 'ag-sess-1' }) === null &&
+      subagentOf('antigravity', { conversationId: 'ag-sess-1' }) === null);
+
+  const writes = [
+    'ineedbetterui record report --file reply.md',
+    'cd app && ineedbetterui progress "testing"',
+    'INEEDBETTERUI_TOKEN=abc ineedbetterui register --model claude-haiku',
+    '& "C:\\Program Files\\pkg\\bin\\ineedbetterui.mjs" inbox --wait',
+    'node "/opt/pkg/bin/ineedbetterui.mjs" attach out.pdf',
+    'npx -y ineedbetterui record done --text ok',
+    `bash -lc "ineedbetterui record done --text ok"`,
+    'printf hi | ineedbetterui record report --file -',
+    'ineedbetterui outline link --port 41234',
+    `curl -X PATCH http://127.0.0.1:41234/api/outline/status -H 'X-Ineedbetterui-Agent: abc'`
+  ];
+  const reads = [
+    'ineedbetterui status',
+    'ineedbetterui messages --beforeHead abc',
+    'ineedbetterui outline status',
+    'grep -rn "ineedbetterui record" docs',
+    `rg 'X-Ineedbetterui-Agent' lib`,
+    'npm test'
+  ];
+  check('isRecordingWrite matches commands that write, not reads or searches',
+    writes.every(isRecordingWrite) && !reads.some(isRecordingWrite),
+    { missed: writes.filter(text => !isRecordingWrite(text)), extra: reads.filter(isRecordingWrite) });
+
+  const sub = (tool, event, extra) => runHookEvent({ tool, event, input: { ...(tool === 'antigravity' ? agSub : claudeSub), ...extra }, cwd: projectDir });
+  const claudeDenied = await sub('claude', 'PreToolUse', { tool_name: 'Bash', tool_input: { command: `ineedbetterui record report --token ${agentToken} --text partial` } });
+  const codexDenied = await sub('codex', 'PreToolUse', { tool_name: 'Bash', tool_input: { command: 'ineedbetterui register --model gpt-6' } });
+  const agDenied = await sub('antigravity', 'PreToolUse', { toolCall: { name: 'run_command', args: { CommandLine: 'ineedbetterui progress "sub"' } } });
+  check('a subagent write is denied in the shape each tool reads',
+    [claudeDenied, codexDenied].every(result => result.hookSpecificOutput?.hookEventName === 'PreToolUse' &&
+      result.hookSpecificOutput.permissionDecision === 'deny' &&
+      result.hookSpecificOutput.permissionDecisionReason === HOOK_SUBAGENT_DENIAL) &&
+      agDenied.decision === 'deny' && agDenied.reason === HOOK_SUBAGENT_DENIAL,
+    { claudeDenied, codexDenied, agDenied });
+
+  const allowed = [
+    await sub('claude', 'PreToolUse', { tool_input: { command: 'ineedbetterui status' } }),
+    await sub('claude', 'PreToolUse', { tool_input: { command: 'npm test' } }),
+    await runHookEvent({ tool: 'claude', event: 'PreToolUse', input: { session_id: 'claude-sess-2', tool_input: { command: 'ineedbetterui record report --text mine' } }, cwd: projectDir }),
+    await runHookEvent({ tool: 'claude', event: 'PreToolUse', input: { session_id: 'never-recorded', agent_id: 'x', tool_input: { command: 'ineedbetterui register --model m' } }, cwd: projectDir })
+  ];
+  check('reads, the main agent and subagents of a session that does not record are left alone',
+    allowed.every(result => Object.keys(result).length === 0), allowed);
+
+  const sessionsFile = path.join(projectDir, 'node_modules', '.ineedbetterui', 'hook-sessions.json');
+  const sessionsBefore = fs.readFileSync(sessionsFile, 'utf8');
+  const second = await call('POST', '/api/agents', { model: 'claude-haiku-5' });
+  const quietEvents = [
+    await sub('claude', 'PostToolUse', { tool_input: { command: `ineedbetterui record report --token ${second.data.token} --text x` } }),
+    await sub('claude', 'Stop'),
+    await sub('antigravity', 'PreInvocation', { lastUserInput: 'read how ineedbetterui works', invocationNum: 0 }),
+    await sub('antigravity', 'Stop')
+  ];
+  const parentStop = await runHookEvent({ tool: 'claude', event: 'Stop', input: { session_id: 'claude-sess-2' }, cwd: projectDir });
+  check('subagent events never rebind the session, so the parent is still held to its open answer',
+    quietEvents.every(result => Object.keys(result).length === 0) &&
+      fs.readFileSync(sessionsFile, 'utf8') === sessionsBefore && parentStop.decision === 'block',
+    { quietEvents, parentStop });
 
   // INEEDBETTERUI_MANAGED=1 guard must bypass all hooks immediately even while an answer is open
   process.env.INEEDBETTERUI_MANAGED = '1';

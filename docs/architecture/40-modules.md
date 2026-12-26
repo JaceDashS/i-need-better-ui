@@ -16,6 +16,7 @@
 | [lib/agents.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/agents.mjs) | `project.json`의 에이전트 등록부: 등록, 식별, 세션 메타데이터(`tool`, `nativeSessionId`, `status`, `lastError`) 바인딩·갱신, 목록, 만료 정리 |
 | [lib/agent-runner.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs) | 3도구(`agy`, `claude`, `codex`) CLI 감지, 비대화형 JSON 턴 실행 및 세션 재개(`--resume`, `exec resume`, `--conversation`), 출력 파싱 |
 | [lib/hooks.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs) | 3도구(Antigravity, Claude Code, Codex CLI) 자동 기록 훅 설치·제거·상태 감지 및 훅 이벤트 실행기(`runHookEvent`) |
+| [lib/hook-subagents.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-subagents.mjs) | 훅 이벤트가 서브에이전트에서 왔는지 구분하고(`subagentOf`), 거부할 기록 명령을 판별(`isRecordingWrite`) |
 | [lib/names.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/names.mjs) | 에이전트 이름: 모델 계열 + 쓰지 않은 동물 이름 |
 | [lib/project-info.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/project-info.mjs) | `project.json` 읽기·쓰기, `open.html`, 예전 `server-<port>.html` 파일 |
 | [lib/server-runtime.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/server-runtime.mjs) | HTTP 수명 주기: 시작 잠금, 포트 선택, 재사용, 재바인딩, 종료 정리, 루프백 확인 |

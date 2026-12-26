@@ -3,3 +3,4 @@
 [Test Scenarios](../00-index.md)
 
 - [Broken Text](10-broken-text.md) — 인코딩이 깨진 인수와 요청 본문 거부
+- [Subagents](20-subagents.md) — 서브에이전트의 기록 명령 거부와 부모 세션 보호

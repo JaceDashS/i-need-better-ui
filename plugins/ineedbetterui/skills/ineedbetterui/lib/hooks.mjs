@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { denyToolUse, HOOK_SUBAGENT_DENIAL, hookCommandText, isRecordingWrite, subagentOf } from './hook-subagents.mjs';
 import { APP_NAME, recordsDirFor } from './paths.mjs';
 
 const SKILL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -24,8 +25,18 @@ function resolveHookCliPath() {
 const HOOK_TIMEOUT_SECONDS = 5;
 const HOOK_SESSIONS_FILE = 'hook-sessions.json';
 const ANTIGRAVITY_HOOK_GROUP = 'i-need-better-ui-sync';
+// The events each tool runs, with the tool-name matcher where one is needed.
+// PreToolUse blocks the command until the hook ends, so it matches only the
+// tools that run shell commands.
+const HOOK_EVENTS = {
+  antigravity: { PreInvocation: null, PreToolUse: 'run_command', PostToolUse: '*', Stop: null },
+  claude: { UserPromptSubmit: null, PreToolUse: 'Bash|PowerShell', PostToolUse: null, Stop: null },
+  codex: { UserPromptSubmit: null, PreToolUse: 'Bash', PostToolUse: null, Stop: null }
+};
+const COMMAND_HOOK_EVENTS = Object.keys(HOOK_EVENTS.claude);
 const HOOK_STATUS_MESSAGES = {
   UserPromptSubmit: 'I Need Better UI · Check recording session',
+  PreToolUse: 'I Need Better UI · Check who is recording',
   PostToolUse: 'I Need Better UI · Link recording session',
   Stop: 'I Need Better UI · Check reply recording'
 };
@@ -111,72 +122,45 @@ function isToolDetected(tool, homeDir) {
 }
 
 function buildAntigravityGroup(cliPath) {
-  return {
-    PreInvocation: [
-      { type: 'command', command: hookCommand(cliPath, 'antigravity', 'PreInvocation'), timeout: HOOK_TIMEOUT_SECONDS }
-    ],
-    PostToolUse: [
-      {
-        matcher: '*',
-        hooks: [
-          { type: 'command', command: hookCommand(cliPath, 'antigravity', 'PostToolUse'), timeout: HOOK_TIMEOUT_SECONDS }
-        ]
-      }
-    ],
-    Stop: [
-      { type: 'command', command: hookCommand(cliPath, 'antigravity', 'Stop'), timeout: HOOK_TIMEOUT_SECONDS }
-    ]
-  };
+  return Object.fromEntries(Object.entries(HOOK_EVENTS.antigravity).map(([event, matcher]) => {
+    const hook = { type: 'command', command: hookCommand(cliPath, 'antigravity', event), timeout: HOOK_TIMEOUT_SECONDS };
+    return [event, [matcher ? { matcher, hooks: [hook] } : hook]];
+  }));
 }
 
 function mergeEventHooks(container, tool, cliPath) {
   const next = { ...container };
-  const promptHooks = stripOwnedEntries(next.UserPromptSubmit);
-  promptHooks.push({
-    hooks: [
+  for (const [event, matcher] of Object.entries(HOOK_EVENTS[tool])) {
+    next[event] = [
+      ...stripOwnedEntries(next[event]),
       {
-        type: 'command',
-        command: hookCommand(cliPath, tool, 'UserPromptSubmit'),
-        statusMessage: HOOK_STATUS_MESSAGES.UserPromptSubmit,
-        timeout: HOOK_TIMEOUT_SECONDS
+        ...(matcher ? { matcher } : {}),
+        hooks: [
+          {
+            type: 'command',
+            command: hookCommand(cliPath, tool, event),
+            statusMessage: HOOK_STATUS_MESSAGES[event],
+            timeout: HOOK_TIMEOUT_SECONDS
+          }
+        ]
       }
-    ]
-  });
-  next.UserPromptSubmit = promptHooks;
-
-  const postToolHooks = stripOwnedEntries(next.PostToolUse);
-  postToolHooks.push({
-    hooks: [
-      {
-        type: 'command',
-        command: hookCommand(cliPath, tool, 'PostToolUse'),
-        statusMessage: HOOK_STATUS_MESSAGES.PostToolUse,
-        timeout: HOOK_TIMEOUT_SECONDS
-      }
-    ]
-  });
-  next.PostToolUse = postToolHooks;
-
-  const stopHooks = stripOwnedEntries(next.Stop);
-  stopHooks.push({
-    hooks: [
-      {
-        type: 'command',
-        command: hookCommand(cliPath, tool, 'Stop'),
-        statusMessage: HOOK_STATUS_MESSAGES.Stop,
-        timeout: HOOK_TIMEOUT_SECONDS
-      }
-    ]
-  });
-  next.Stop = stopHooks;
-
+    ];
+  }
   return next;
+}
+
+function hasAnyEventHook(container) {
+  return Boolean(container) && COMMAND_HOOK_EVENTS.some(event => hasOwnedEntry(container[event]));
+}
+
+function hasEveryEventHook(container, tool) {
+  return Boolean(container) && Object.keys(HOOK_EVENTS[tool]).every(event => hasOwnedEntry(container[event]));
 }
 
 function removeEventHooks(container) {
   if (!container || typeof container !== 'object') return container;
   const next = { ...container };
-  for (const eventName of ['UserPromptSubmit', 'PostToolUse', 'Stop']) {
+  for (const eventName of COMMAND_HOOK_EVENTS) {
     if (!Array.isArray(next[eventName])) continue;
     const cleaned = stripOwnedEntries(next[eventName]);
     if (cleaned.length > 0) next[eventName] = cleaned;
@@ -223,7 +207,7 @@ export function installHooks({ homeDir = os.homedir(), cliPath = resolveHookCliP
       const baseHooks = config.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks)
         ? { ...config.hooks }
         : {};
-      for (const eventName of ['UserPromptSubmit', 'PostToolUse', 'Stop']) {
+      for (const eventName of COMMAND_HOOK_EVENTS) {
         if (Array.isArray(config[eventName])) {
           const legacyRemaining = stripOwnedEntries(config[eventName]);
           if (legacyRemaining.length > 0) {
@@ -264,9 +248,7 @@ export function uninstallHooks({ homeDir = os.homedir() } = {}) {
   if (fs.existsSync(paths.claude)) {
     const config = readJsonFile(paths.claude);
     const hooksObj = config.hooks && typeof config.hooks === 'object' ? config.hooks : null;
-    const hadOwned = Boolean(
-      hooksObj && (hasOwnedEntry(hooksObj.UserPromptSubmit) || hasOwnedEntry(hooksObj.PostToolUse) || hasOwnedEntry(hooksObj.Stop))
-    );
+    const hadOwned = hasAnyEventHook(hooksObj);
     if (hadOwned) {
       ensureClaudeBackup(paths.claude);
       const cleanedHooks = removeEventHooks(hooksObj);
@@ -282,12 +264,8 @@ export function uninstallHooks({ homeDir = os.homedir() } = {}) {
   if (fs.existsSync(paths.codex)) {
     const config = readJsonFile(paths.codex);
     const hooksObj = config.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks) ? config.hooks : null;
-    const hadOwnedInHooks = Boolean(
-      hooksObj && (hasOwnedEntry(hooksObj.UserPromptSubmit) || hasOwnedEntry(hooksObj.PostToolUse) || hasOwnedEntry(hooksObj.Stop))
-    );
-    const hadOwnedAtRoot = Boolean(
-      hasOwnedEntry(config.UserPromptSubmit) || hasOwnedEntry(config.PostToolUse) || hasOwnedEntry(config.Stop)
-    );
+    const hadOwnedInHooks = hasAnyEventHook(hooksObj);
+    const hadOwnedAtRoot = hasAnyEventHook(config);
     const hadOwned = hadOwnedInHooks || hadOwnedAtRoot;
     if (hadOwned) {
       let nextConfig = { ...config };
@@ -318,25 +296,14 @@ export function detectHookStatus({ homeDir = os.homedir() } = {}) {
   try {
     if (fs.existsSync(paths.antigravity)) {
       const config = readJsonFile(paths.antigravity);
-      antigravity = [config[ANTIGRAVITY_HOOK_GROUP], config[APP_NAME]].some(group =>
-        group &&
-        hasOwnedEntry(group.PreInvocation) &&
-        hasOwnedEntry(group.PostToolUse) &&
-        hasOwnedEntry(group.Stop)
-      );
+      antigravity = [config[ANTIGRAVITY_HOOK_GROUP], config[APP_NAME]].some(group => hasEveryEventHook(group, 'antigravity'));
     }
   } catch {}
 
   try {
     if (fs.existsSync(paths.claude)) {
       const config = readJsonFile(paths.claude);
-      const group = config?.hooks;
-      claude = Boolean(
-        group &&
-        hasOwnedEntry(group.UserPromptSubmit) &&
-        hasOwnedEntry(group.PostToolUse) &&
-        hasOwnedEntry(group.Stop)
-      );
+      claude = hasEveryEventHook(config?.hooks, 'claude');
     }
   } catch {}
 
@@ -346,12 +313,7 @@ export function detectHookStatus({ homeDir = os.homedir() } = {}) {
       const group = config?.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks)
         ? config.hooks
         : config;
-      codex = Boolean(
-        group &&
-        hasOwnedEntry(group.UserPromptSubmit) &&
-        hasOwnedEntry(group.PostToolUse) &&
-        hasOwnedEntry(group.Stop)
-      );
+      codex = hasEveryEventHook(group, 'codex');
     }
   } catch {}
 
@@ -442,8 +404,11 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
   if (process.env.INEEDBETTERUI_MANAGED === '1') return {};
   const normalizedTool = String(tool || '').toLowerCase();
   const normalizedEvent = String(event || '');
-  const nativeSessionId = String(input?.conversationId || input?.session_id || '').trim();
+  const subagent = subagentOf(normalizedTool, input);
+  const nativeSessionId = subagent?.parentId || String(input?.conversationId || input?.session_id || '').trim();
   if (!nativeSessionId) return {};
+  // Most tool calls end here: only a subagent's command can be refused.
+  if (normalizedEvent === 'PreToolUse' && !subagent) return {};
 
   let recordsDir;
   let projectInfo;
@@ -464,6 +429,14 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
     agentName: null,
     updatedAt: null
   };
+
+  // A subagent never binds, reminds or holds back the session it shares with
+  // its parent; it is only kept from writing to the parent's record.
+  if (subagent) {
+    return normalizedEvent === 'PreToolUse' && existingSession.active && isRecordingWrite(hookCommandText(input))
+      ? denyToolUse(normalizedTool, HOOK_SUBAGENT_DENIAL)
+      : {};
+  }
 
   if (normalizedEvent === 'PreInvocation' || normalizedEvent === 'UserPromptSubmit') {
     const promptText = String(input?.lastUserInput || input?.prompt || '');
@@ -496,12 +469,7 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
   }
 
   if (normalizedEvent === 'PostToolUse') {
-    const commandText = String(
-      input?.toolCall?.args?.CommandLine ||
-      input?.tool_input?.command ||
-      input?.tool_input?.cmd ||
-      ''
-    );
+    const commandText = hookCommandText(input);
     const command = /\bineedbetterui(?:\.(?:mjs|ps1|cmd))?["']?\s+(register|record|inbox)\b/i.exec(commandText);
     const inboxCheck = command?.[1].toLowerCase() === 'inbox';
     if (input?.error || !command ||
