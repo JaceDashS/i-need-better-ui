@@ -56,7 +56,8 @@ export async function handleMutationRoutes(req, res, url, context) {
         : (body.kind === 'question'
           ? repeatedQuestion(res.writer, rawBody, cleanedBody)
           : repeatedReply(res.writer, last => !last.revises && last.kind === body.kind && last.heading === heading && last.body === sourceBody));
-      if (existing) {
+      if ( existing ) {
+        await context.touchAgentOutlineClaim?.(res);
         context.writeResponse(res, 200, { written: false, deduplicated: true, entry: context.publicEntry(existing, true) }, body.knownHead, null, { brief: existing.kind === 'question' });
         return true;
       }
@@ -76,6 +77,7 @@ export async function handleMutationRoutes(req, res, url, context) {
       const pinned = body.kind === 'question' ? null : context.activeReplyTarget();
       if (pinned) throw new Error(`Add reply is on for pinned entry ${pinned.id}: your reply edits that document. Send it to POST /api/pin/edit as old and new.`);
       if (body.kind !== 'question') context.enforceResponseLimit(sourceBody, runtime().current.maxResponseChars);
+      await context.touchAgentOutlineClaim?.(res);
       const id = `a-${runtime().nextEntryNo + 1}`;
       const event = {
         t: 'entry',
@@ -87,7 +89,7 @@ export async function handleMutationRoutes(req, res, url, context) {
       };
       if (res.writer) event.agent = res.writer;
       if (body.kind !== 'question') {
-        const step = context.currentOutlineNo();
+        const step = context.currentOutlineNo(res);
         if (step) event.outlineNo = step;
       }
       if (body.kind === 'question') {
@@ -97,6 +99,12 @@ export async function handleMutationRoutes(req, res, url, context) {
       }
       if (clientRef) event.clientRef = clientRef;
       const ownHash = context.appendEvent(event);
+      if (res.writer && !res.fromPage) {
+        context.updateAgentSession?.(res.writer, {
+          ...(body.kind !== 'question' ? { status: 'online', lastError: null, lastUsedAt: context.nowIso() } : {}),
+          lastSyncedHead: ownHash || runtime().head
+        });
+      }
       context.writeResponse(res, 201, { written: true, entry: context.publicEntry(runtime().current.byId.get(id), true) }, body.knownHead, ownHash, { brief: body.kind === 'question' });
     } catch (error) {
       context.errorResponse(res, error.status || 400, error.message, error.maxResponseChars === undefined ? {} : { maxResponseChars: error.maxResponseChars, length: error.length });
@@ -127,6 +135,7 @@ export async function handleMutationRoutes(req, res, url, context) {
       const { document, edits } = context.applyPatch(pinned.body || '', body, 'the pinned document', `read it with GET /api/entries/${pinned.id}`);
       context.requiredText(document, 'The edited document');
       context.enforceResponseLimit(edits.map(change => change.new).join(''), runtime().current.maxResponseChars);
+      await context.touchAgentOutlineClaim?.(res);
       const id = `a-${runtime().nextEntryNo + 1}`;
       const event = {
         t: 'entry', id, kind: pinned.kind, time: context.nowIso(),
@@ -134,11 +143,19 @@ export async function handleMutationRoutes(req, res, url, context) {
         body: document, revises: pinned.id, ...(edits.length === 1 ? { patch: edits[0] } : { patches: edits })
       };
       if (res.writer) event.agent = res.writer;
-      const step = context.currentOutlineNo();
+      const step = context.currentOutlineNo(res);
       if (step) event.outlineNo = step;
       if (clientRef) event.clientRef = clientRef;
       const ownHash = context.appendEvent(event);
       context.appendEvent({ t: 'pin', time: context.nowIso(), target: id, source: 'agent' });
+      if (res.writer && !res.fromPage) {
+        context.updateAgentSession?.(res.writer, {
+          status: 'online',
+          lastError: null,
+          lastUsedAt: context.nowIso(),
+          lastSyncedHead: runtime().head
+        });
+      }
       context.writeResponse(res, 201, { written: true, entry: context.publicEntry(runtime().current.byId.get(id), true) }, body.knownHead, ownHash);
     } catch (error) {
       context.errorResponse(res, error.status || 400, error.message, error.maxResponseChars === undefined ? {} : { maxResponseChars: error.maxResponseChars, length: error.length });
@@ -180,6 +197,7 @@ export async function handleMutationRoutes(req, res, url, context) {
       // line is the agent saying it still is, so it starts the clock again: the
       // answer opens up only after ten minutes of silence, not ten minutes of work.
       if (body.wait !== undefined && typeof body.wait !== 'boolean') throw new Error('wait must be true or false.');
+      await context.touchAgentOutlineClaim?.(res);
       answering.since = context.nowIso();
       runtime().progress = body.text.trim();
       runtime().stateVersion += 1;
@@ -254,6 +272,7 @@ export async function handleMutationRoutes(req, res, url, context) {
       if (body.question !== undefined && body.question !== answering.question) {
         throw context.statusError(409, `${answering.agent || 'Another agent'} is answering ${answering.question} now, so ${body.question} was not cancelled. The page shows the current answer.`);
       }
+      const cancelledAgent = answering.agent;
       const ownHash = context.appendEvent({
         t: 'cancel',
         time: context.nowIso(),
@@ -261,6 +280,13 @@ export async function handleMutationRoutes(req, res, url, context) {
         agent: answering.agent,
         source: 'user'
       });
+      if (cancelledAgent) {
+        context.agentRunner?.cancelActive?.(cancelledAgent);
+        context.updateAgentSession?.(cancelledAgent, {
+          status: 'online',
+          lastSyncedHead: ownHash || runtime().head
+        });
+      }
       context.writeResponse(res, 200, { written: true }, body.knownHead, ownHash);
     } catch (error) {
       context.errorResponse(res, error.status || 400, error.message);

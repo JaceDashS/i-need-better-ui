@@ -1,29 +1,36 @@
 #!/usr/bin/env node
 
 import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP_NAME, realProjectPath, recordsDirFor, sessionIdFor } from './lib/paths.mjs';
 import { ingestLine, loadRuntime, QUESTION_MODES } from './lib/transcript.mjs';
 import { answerBrief, nextHint, publicEntry, SHORT_REMINDER, syncResult } from './lib/sync.mjs';
-import { activeOutlineItem, derivedOutline, mergeOutlineEdit, readOutlineInput, stepOutlineStatus } from './lib/outline.mjs';
+import { activeOutlineItem, derivedOutline, expireOutlineClaims, mergeOutlineEdit, pageOutline, readOutlineInput, releaseOutlineClaim, stepOutlineStatus, touchOutlineClaim } from './lib/outline.mjs';
+import { createOutlineLinkStore, parseOutlineOwnerHeader } from './lib/outline-link.mjs';
 import { applyPatch, BROKEN_TEXT_HINT, brokenTextPath, enforceResponseLimit, refuseFinal, requiredText, statusError } from './lib/checks.mjs';
 import { handleReadRoutes } from './lib/api/read.mjs';
 import { handleSettingsRoutes } from './lib/api/settings.mjs';
 import { handleOutlineRoutes } from './lib/api/outline.mjs';
 import { handleMutationRoutes } from './lib/api/mutations.mjs';
+import { handleChatRoutes } from './lib/api/chat.mjs';
+import { handleThreadRoutes } from './lib/api/threads.mjs';
 import { handleFileRoutes } from './lib/api/files.mjs';
 import { createLocalFileRoutes } from './lib/api/local-files.mjs';
 import { createAgentRegistry, USER_NAME } from './lib/agents.mjs';
+import { createTerminalInbox } from './lib/terminal-inbox.mjs';
+import { createAgentRunner, SUPPORTED_TOOLS } from './lib/agent-runner.mjs';
+import { checkAgentRecordingHooks, detectHookStatus, installHooks } from './lib/hooks.mjs';
 import { createProjectInfoStore } from './lib/project-info.mjs';
 import { createServerRuntime } from './lib/server-runtime.mjs';
-import { createAnswerWatch, PROMPT_MS, QUIET_MS } from './lib/answer-watch.mjs';
+import { createAnswerWatch, INACTIVITY_TIMEOUT_MS, PROMPT_MS, QUIET_MS } from './lib/answer-watch.mjs';
 
 export async function startProjectServer(feature = {}) {
   const MAX_REQUEST_BYTES = 2_000_000;
   const KINDS = new Set(['question', 'report', 'decision', 'error', 'done', 'other']);
 
-  const projectPath = realProjectPath(process.cwd());
+  const projectPath = realProjectPath(feature.projectPath || process.cwd());
   const sessionId = sessionIdFor(projectPath);
   const sessionDir = recordsDirFor(projectPath);
   const dataPath = path.join(sessionDir, 'transcript.jsonl');
@@ -109,24 +116,115 @@ export async function startProjectServer(feature = {}) {
     });
   }
 
-  function writeResponse(res, status, payload, knownHead, ownHash = null, { brief = false } = {}) {
+  const projectLabel = path.basename(projectPath);
+
+  function currentOutlineItems() {
+    return outlineLinkStore?.isLinked()
+      ? outlineLinkStore.getCachedOutline().items
+      : runtime.current.outline.items;
+  }
+
+  function currentOutlineVersion() {
+    return outlineLinkStore?.isLinked()
+      ? outlineLinkStore.getCachedOutline().version
+      : runtime.outlineVersion;
+  }
+
+  function resolveOutlineOwner(req, res) {
+    const loopback = serverRuntime.isLoopbackRequest(req);
+    if (res?.outlineOwner && loopback) {
+      return {
+        ownerAgent: res.outlineOwner.ownerAgent || res.writer || '',
+        ownerSessionId: res.outlineOwner.ownerSessionId || sessionId,
+        ownerLabel: res.outlineOwner.ownerLabel || projectLabel,
+        fromPage: res.outlineOwner.fromPage === true,
+        touch: res.outlineOwner.touch === true
+      };
+    }
+    if (!res?.writer) return null;
+    return {
+      ownerAgent: res.writer,
+      ownerSessionId: sessionId,
+      ownerLabel: projectLabel,
+      fromPage: Boolean(res.fromPage && loopback),
+      touch: false
+    };
+  }
+
+  function agentOutlineOwner(res) {
+    if (res?.outlineOwner) {
+      return {
+        ownerAgent: res.outlineOwner.ownerAgent || res.writer || '',
+        ownerSessionId: res.outlineOwner.ownerSessionId || sessionId,
+        ownerLabel: res.outlineOwner.ownerLabel || projectLabel
+      };
+    }
+    if (!res?.writer || res.fromPage) return null;
+    return {
+      ownerAgent: res.writer,
+      ownerSessionId: sessionId,
+      ownerLabel: projectLabel
+    };
+  }
+
+  function releaseExpiredOutlineClaims() {
+    const current = runtime.current.outline.items;
+    const items = expireOutlineClaims(current);
+    if (items !== current) appendEvent({ t: 'outline', time: nowIso(), items });
+  }
+
+  function recordOutlineHeartbeat(owner) {
+    releaseExpiredOutlineClaims();
+    const time = nowIso();
+    if (!touchOutlineClaim([...runtime.current.outline.items], owner, time)) return false;
+    appendEvent({ t: 'outline-heartbeat', time, owner });
+    return true;
+  }
+
+  async function touchAgentOutlineClaim(res) {
+    const owner = agentOutlineOwner(res);
+    if (!owner) return false;
+    if (outlineLinkStore?.isLinked()) {
+      await outlineLinkStore.fetchCachedOutline({ owner: { ...owner, touch: true } });
+      return true;
+    }
+    return recordOutlineHeartbeat(owner);
+  }
+
+  function writeResponse(res, status, payload, knownHead, ownHash = null, { brief = false, outlineEdit = false } = {}) {
     const sync = syncResult(runtime, knownHead, { ownHash });
-    const briefField = brief ? { brief: answerBrief(runtime, sync, activeReplyTarget(), activeOutlineItem(runtime.current.outline.items)) } : {};
-    return jsonResponse(res, status, { ok: true, ...payload, ...briefField, ...outlineVersionField(), state: responseState(res), sync, next: nextHint(runtime, res.writer, sync, activeReplyTarget()) });
+    const owner = agentOutlineOwner(res);
+    const items = currentOutlineItems();
+    const briefField = brief ? { brief: answerBrief(runtime, sync, activeReplyTarget(), activeOutlineItem(items, owner)) } : {};
+    const next = nextHint(runtime, res.writer, sync, activeReplyTarget(), items, owner);
+    const { answering } = runtime.current;
+    const editingHint = outlineEdit && answering.open && answering.agent === res.writer
+      ? ' Keep reporting progress while editing the outline. Once finished, record one reply summarizing what changed.'
+      : '';
+    return jsonResponse(res, status, { ok: true, ...payload, ...briefField, ...outlineVersionField(), state: responseState(res), sync, next: next + editingHint });
   }
 
 
-  function stateSummary() {
+  function stateSummary(forPage = false) {
     const current = runtime.current;
+    const outlineItems = currentOutlineItems();
     const lastEntry = current.entries.at(-1);
     const candidatePinTarget = current.pin?.target ? current.byId.get(current.pin.target) : null;
     const pinTarget = candidatePinTarget && candidatePinTarget.kind !== 'question'
       ? candidatePinTarget
       : null;
     const replyActive = Boolean(pinTarget && current.pinReply === pinTarget.id);
+    const threadCounts = {};
+    const agents = forPage ? listAgents() : null;
+    for (const thread of current.threads.values()) {
+      if (thread.anchorEntryId) {
+        threadCounts[thread.anchorEntryId] = (threadCounts[thread.anchorEntryId] || 0) + 1;
+      }
+    }
     return {
       mode: 'record',
-      outline: derivedOutline(current.outline.items),
+      outline: forPage ? pageOutline(outlineItems) : derivedOutline(outlineItems),
+      outlineLink: outlineLinkStore ? outlineLinkStore.status() : null,
       pin: pinTarget ? {
         target: pinTarget.id,
         source: current.pin.source,
@@ -135,6 +233,10 @@ export async function startProjectServer(feature = {}) {
         replyPersistent: replyActive && current.pinReplyPersistent === true
       } : null,
       answering: answeringSummary(),
+      hooksInstalled: detectHookStatus({ homeDir: feature.hookHomeDir }).installed,
+      hooksSetupRequired: feature.tutorial !== true,
+      ...(forPage ? { agents, terminalSetup: terminalSetupState(agents) } : {}),
+      threadCounts,
       questionMode: current.questionMode,
       broadcast: serverRuntime.state().broadcastInfo ? { ...serverRuntime.state().broadcastInfo } : null,
       maxResponseChars: current.maxResponseChars,
@@ -165,7 +267,7 @@ export async function startProjectServer(feature = {}) {
   // outline and the broadcast QR code stay out (GET /api/outline, GET /api/state).
   // The page marks its requests and gets the full state it draws from.
   function responseState(res) {
-    const full = stateSummary();
+    const full = stateSummary(res.fromPage === true);
     if (res.fromPage) return full;
     const { outline, broadcast, ...rest } = full;
     return { ...rest, broadcast: broadcast ? { enabled: broadcast.enabled, url: broadcast.url, port: broadcast.port } : null };
@@ -174,7 +276,7 @@ export async function startProjectServer(feature = {}) {
   // The outline's version, only while there is an outline. An agent that sees a
   // number different from the one it remembers reads GET /api/outline.
   function outlineVersionField() {
-    return runtime.current.outline.items.length ? { outlineVersion: runtime.outlineVersion } : {};
+    return currentOutlineItems().length ? { outlineVersion: currentOutlineVersion() } : {};
   }
 
   function errorResponse(res, status, message, extra = {}) {
@@ -239,13 +341,11 @@ export async function startProjectServer(feature = {}) {
 
   // An answer is locked from the moment a question is recorded until the reply
   // to it, so answers never interleave. One question takes one reply: a reply too
-  // long for the limit is written shorter, never split in two. An answer nobody
-  // gives unlocks after ANSWER_LOCK_MS, so a stopped agent cannot block it for good.
-  const ANSWER_LOCK_MS = 10 * 60 * 1000;
-
+  // long for the limit is written shorter, never split in two. An idle answer
+  // unlocks after the inactivity timeout, so a stopped agent cannot block it for good.
   function answerLocked() {
     const { answering } = runtime.current;
-    return answering.open && Date.now() - Date.parse(answering.since) < ANSWER_LOCK_MS;
+    return answering.open && Date.now() - Date.parse(answering.since) < INACTIVITY_TIMEOUT_MS;
   }
 
   // The test suites shorten the progress clock; nothing else sets these.
@@ -282,15 +382,88 @@ export async function startProjectServer(feature = {}) {
 
   // The outline step a reply belongs to, written down as it is recorded so the
   // page can tie the two together. The agent sends nothing for this.
-  function currentOutlineNo() {
-    return activeOutlineItem(runtime.current.outline.items)?.no;
+  function currentOutlineNo(res) {
+    return activeOutlineItem(currentOutlineItems(), agentOutlineOwner(res))?.no;
+  }
+
+  function currentOutlineNoForAgent(agentName) {
+    if (!agentName) return undefined;
+    return activeOutlineItem(currentOutlineItems(), {
+      ownerAgent: agentName,
+      ownerSessionId: sessionId,
+      ownerLabel: projectLabel
+    })?.no;
   }
 
   const projectInfoStore = createProjectInfoStore({
     appName: APP_NAME, sessionId, projectPath, sessionDir, nowIso
   });
   const { readProjectInfo, writeProjectInfo } = projectInfoStore;
-  const { identify, listAgents, registerAgent } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
+  const { bindAgentSession, getAgentByName, identify, listAgents: listRegisteredAgents, registerAgent, updateAgentSession } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
+  const agentRunner = feature.agentRunner || createAgentRunner({ projectPath });
+  void agentRunner.prefetchToolOptions?.();
+  const terminalInbox = createTerminalInbox({
+    respond: jsonResponse,
+    onDisconnect(name) {
+      const { answering } = runtime.current;
+      if (!answering.open || answering.agent !== name) updateAgentSession(name, { status: 'offline' });
+      runtime.stateVersion += 1;
+      notifyWatchers();
+    }
+  });
+  let blockedTerminal = null;
+  const sideTokens = new Map();
+  const agentHookIssue = (agent, tool) => checkAgentRecordingHooks({
+    recordsDir: sessionDir, agent, tool, homeDir: feature.hookHomeDir
+  });
+  function noteBlockedTerminal(name, tool) {
+    if (!tool || (blockedTerminal?.name === name && blockedTerminal.tool === tool)) return;
+    blockedTerminal = { name, tool };
+    runtime.stateVersion += 1;
+    notifyWatchers();
+  }
+  function terminalSetupState(agents) {
+    if (!blockedTerminal) return null;
+    const { name, tool } = blockedTerminal;
+    const agent = getAgentByName(name);
+    const hookIssue = agent && agentHookIssue(agent, tool);
+    if (!hookIssue || agents.some(item => item.liveBridge && item.canChat && item.tool === tool)) {
+      blockedTerminal = null;
+      return null;
+    }
+    return { name, tool, hookIssue };
+  }
+  function terminalChatState(agent, waiter = terminalInbox.get(agent.name)) {
+    const tool = waiter?.tool || agent.terminalTool || agent.tool;
+    return { waiter, tool, hookIssue: agentHookIssue(agent, tool) };
+  }
+  const listAgents = () => listRegisteredAgents().map(agent => {
+    const waiter = terminalInbox.get(agent.name);
+    const liveBridge = Boolean(waiter);
+    const terminal = waiter ? terminalChatState(getAgentByName(agent.name) || agent, waiter) : null;
+    const tool = terminal?.tool || agent.tool;
+    const hookIssue = terminal?.hookIssue || null;
+    const answering = runtime.current.answering;
+    const canChat = (liveBridge && !hookIssue) || (
+      agent.managed && (
+        (agent.status === 'online' && agent.canResume) ||
+        (agent.status === 'busy' && answering.open && answering.agent === agent.name)
+      )
+    );
+    return { ...agent, tool, liveBridge, canChat, hookIssue };
+  });
+  const outlineLinkStore = createOutlineLinkStore({
+    readProjectInfo,
+    writeProjectInfo,
+    sessionId,
+    projectPath,
+    nowIso,
+    onRemoteChange: () => {
+      runtime.stateVersion += 1;
+      notifyWatchers();
+    }
+  });
+  process.on('exit', () => outlineLinkStore.close());
   // A source checkout carries development tools in scripts/dev-tools.mjs. The
   // npm package does not ship that folder, so an installed server never loads them.
   const devToolsPath = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..', '..', 'scripts', 'dev-tools.mjs');
@@ -302,7 +475,7 @@ export async function startProjectServer(feature = {}) {
     requestHandler, ensureSessionDir, nowIso, appendEvent, projectInfoStore
   });
 
-  const OPEN_ROUTES = new Set(['/api/agents']);
+  const OPEN_ROUTES = new Set(['/api/agents', '/api/agents/session', '/api/outline/link']);
 
   const fileApiContext = { sessionDir, readJson, jsonResponse, errorResponse };
   const handleLocalFileRoutes = createLocalFileRoutes({
@@ -313,6 +486,8 @@ export async function startProjectServer(feature = {}) {
     appName: APP_NAME,
     mode: feature.mode || 'local',
     sessionId,
+    projectPath,
+    isLoopbackRequest: serverRuntime.isLoopbackRequest,
     state: () => ({ runtime, ...serverRuntime.state() }),
     openWatch,
     jsonResponse,
@@ -337,6 +512,10 @@ export async function startProjectServer(feature = {}) {
 
   const outlineApiContext = {
     runtime: () => runtime,
+    sessionId,
+    projectLabel,
+    outlineLinkStore,
+    resolveOutlineOwner,
     readJson,
     jsonResponse,
     errorResponse,
@@ -346,9 +525,12 @@ export async function startProjectServer(feature = {}) {
     nowIso,
     isLoopbackRequest: serverRuntime.isLoopbackRequest,
     derivedOutline,
+    pageOutline,
     readOutlineInput,
     mergeOutlineEdit,
-    stepOutlineStatus
+    stepOutlineStatus,
+    releaseOutlineClaim,
+    recordOutlineHeartbeat
   };
 
   const mutationApiContext = {
@@ -366,6 +548,7 @@ export async function startProjectServer(feature = {}) {
     activeReplyTarget,
     enforceResponseLimit,
     currentOutlineNo,
+    touchAgentOutlineClaim,
     nowIso,
     appendEvent,
     errorResponse,
@@ -376,19 +559,96 @@ export async function startProjectServer(feature = {}) {
     responseState,
     answerWatch,
     pinEntry,
-    isLoopbackRequest: serverRuntime.isLoopbackRequest
+    isLoopbackRequest: serverRuntime.isLoopbackRequest,
+    agentRunner,
+    updateAgentSession
+  };
+
+  const chatApiContext = {
+    runtime: () => runtime,
+    agentRunner,
+    terminalInbox,
+    terminalChatState,
+    syncResult,
+    kinds: KINDS,
+    readJson,
+    requiredText,
+    statusError,
+    jsonResponse,
+    errorResponse,
+    responseState,
+    stateSummary,
+    notifyWatchers,
+    appendEvent,
+    nowIso,
+    answerLocked,
+    currentOutlineNoForAgent,
+    agentHookIssue,
+    noteBlockedTerminal,
+    publicEntry: (entry, full) => publicEntry(entry, full, runtime.current.questionMode),
+    isLoopbackRequest: serverRuntime.isLoopbackRequest,
+    bindAgentSession,
+    getAgentByName,
+    listAgents,
+    registerAgent,
+    updateAgentSession
+  };
+  chatApiContext.openSideScope = threadId => {
+    const token = randomBytes(24).toString('base64url');
+    sideTokens.set(token, threadId);
+    return { token, close: () => sideTokens.delete(token) };
   };
 
   async function handleApi(req, res, url) {
+    releaseExpiredOutlineClaims();
+    if (url.pathname === '/api/hooks' && (req.method === 'GET' || req.method === 'POST')) {
+      if (!res.fromPage || !serverRuntime.isLoopbackRequest(req)) {
+        return errorResponse(res, 403, 'Open the local page on the computer running this server to manage hooks.');
+      }
+      if (req.method === 'GET') return jsonResponse(res, 200, { ok: true, ...detectHookStatus({ homeDir: feature.hookHomeDir }) });
+      if (req.headers.origin !== `http://${req.headers.host}`) {
+        return errorResponse(res, 403, 'Install hooks from this page or use the terminal command.');
+      }
+      try {
+        const body = await readJson(req);
+        const results = installHooks({ homeDir: feature.hookHomeDir, requiredTool: body.tool });
+        runtime.stateVersion += 1;
+        notifyWatchers();
+        return jsonResponse(res, 200, { ok: true, ...detectHookStatus({ homeDir: feature.hookHomeDir }), results });
+      } catch (error) {
+        return errorResponse(res, 400, error.message);
+      }
+    }
+    if (await handleChatRoutes(req, res, url, chatApiContext)) return;
+
+    if (await handleThreadRoutes(req, res, url, chatApiContext)) return;
+
     if (req.method !== 'GET' && !OPEN_ROUTES.has(url.pathname) && !res.writer) {
       return errorResponse(res, 401, 'Say who you are: send the token from POST /api/agents as the X-Ineedbetterui-Agent header. Register once with the model you run as, then send that header with every write.');
+    }
+    if (req.method === 'POST' && !res.fromPage && !feature.tutorial &&
+        ['/api/entries', '/api/pin/edit', '/api/progress'].includes(url.pathname)) {
+      const agent = getAgentByName(res.writer);
+      const tool = agent?.terminalTool || terminalInbox.get(res.writer)?.tool;
+      if (tool && !agent?.managed) {
+        const issue = agentHookIssue(agent, tool);
+        if (issue) {
+          noteBlockedTerminal(agent.name, tool);
+          return errorResponse(res, 409, issue.message, { code: issue.code, next: issue.message });
+        }
+      }
     }
     if (req.method === 'POST' && url.pathname === '/api/agents') {
       try {
         const body = await readJson(req);
         if (body.model !== undefined && typeof body.model !== 'string') throw new Error('model must be a string, such as the model you run as.');
-        const registered = registerAgent(body.model);
-        return jsonResponse(res, 201, { ok: true, ...registered, next: `You are ${registered.agent}. Send token as the X-Ineedbetterui-Agent header with every write, and tell the user this name if they ask who is answering.` });
+        if (body.tool !== undefined && !SUPPORTED_TOOLS.includes(body.tool)) {
+          throw new Error('tool must be antigravity, claude, or codex.');
+        }
+        const registered = registerAgent(body.model, { terminalTool: body.tool });
+        runtime.stateVersion += 1;
+        notifyWatchers();
+        return jsonResponse(res, 201, { ok: true, ...registered, next: `You are ${registered.agent}. Send token as the X-Ineedbetterui-Agent header with every write. Start "ineedbetterui inbox --wait --tool <your CLI> --token ${registered.token}" in the background now, even if hooks are missing (use antigravity, claude, or codex). Then run "ineedbetterui inbox --check --tool <your CLI> --token ${registered.token}" in a separate foreground tool call to confirm listening and hook readiness.` });
       } catch (error) {
         return errorResponse(res, 400, error.message);
       }
@@ -451,8 +711,21 @@ export async function startProjectServer(feature = {}) {
     return (async () => {
       try {
         const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
+        const sideThreadId = sideTokens.get(req.headers['x-ineedbetterui-agent']);
+        if (sideThreadId && (req.method !== 'GET' || url.pathname !== `/api/threads/${sideThreadId}/context`)) {
+          return jsonResponse(res, 403, { ok: false, error: 'This credential is limited to one side chat.' });
+        }
         res.writer = identify(req);
-        res.fromPage = res.writer === USER_NAME;
+        if (serverRuntime.isLoopbackRequest(req) && req.headers['x-ineedbetterui-outline-owner']) {
+          const owner = parseOutlineOwnerHeader(String(req.headers['x-ineedbetterui-outline-owner']));
+          if (owner) {
+            res.outlineOwner = owner;
+            if (!res.writer && url.pathname.startsWith('/api/outline')) {
+              res.writer = owner.fromPage ? USER_NAME : (owner.ownerAgent || null);
+            }
+          }
+        }
+        res.fromPage = res.outlineOwner ? res.outlineOwner.fromPage === true : res.writer === USER_NAME;
         const refusal = requestRefusal(req, url);
         // A rejected transport request must not receive transcript state or a shared URL.
         if (refusal) return jsonResponse(res, 403, { ok: false, error: refusal, written: false });
@@ -471,6 +744,30 @@ export async function startProjectServer(feature = {}) {
   await devTools?.beforeStart();
   await serverRuntime.start();
   runtime = loadRuntime(readTranscript());
+  const claimTimer = setInterval(() => {
+    try {
+      releaseExpiredOutlineClaims();
+    } catch (error) {
+      console.error(`Could not release expired outline claims: ${error.message}`);
+    }
+  }, 1000);
+  claimTimer.unref();
+  const port = serverRuntime.state().serverPort;
+  return {
+    port,
+    url: port ? `http://127.0.0.1:${port}` : null,
+    serverRuntime,
+    stop: async () => {
+      clearInterval(claimTimer);
+      outlineLinkStore.close();
+      terminalInbox.close();
+      for (const res of watchers) {
+        try { res.end(); } catch {}
+      }
+      watchers.clear();
+      await serverRuntime.stop?.();
+    }
+  };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {

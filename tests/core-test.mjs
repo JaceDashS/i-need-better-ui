@@ -199,13 +199,20 @@ try {
   await call('DELETE', '/api/outline', undefined, ui);
   check('an item carrying a status is refused', (await call('PATCH', '/api/outline', { items: [{ no: '1', title: 'a', status: 'active' }] })).status === 400);
   check('an item without a title is refused', (await call('PATCH', '/api/outline', { items: [{ no: '1' }] })).status === 400);
+  check('an item with a non-string description is refused', (await call('PATCH', '/api/outline', { items: [{ no: '1', title: 'a', description: 123 }] })).status === 400);
+  check('an item with a description over 4000 Unicode characters is refused', (await call('PATCH', '/api/outline', { items: [{ no: '1', title: 'a', description: '가🚀'.repeat(2_000) + 'x' }] })).status === 400);
   check('two items sharing a number are refused', (await call('PATCH', '/api/outline', { items: [{ no: '1', title: 'a' }, { no: '1', title: 'b' }] })).status === 400);
   check('an empty outline is refused, and without an outline there is no outlineVersion', (await call('PATCH', '/api/outline', { items: [] })).status === 400 && (await call('GET', '/api/state')).data.outlineVersion === undefined);
 
-  const items = [{ no: '1', title: 'Basics', type: 'report' }, { no: '2', title: 'Training', type: 'report' }, { no: '2-1', title: 'Add noise', type: 'report' }, { no: '3', title: 'Sampling', type: 'report' }];
+  const items = [{ no: '1', title: 'Basics', type: 'report', description: '  Cover **prior** and *likelihood*.  ' }, { no: '2', title: 'Training', type: 'report' }, { no: '2-1', title: 'Add noise', type: 'report', description: '   ' }, { no: '3', title: 'Sampling', type: 'report' }];
   const created = await call('PATCH', '/api/outline', { items });
   const read = (await call('GET', '/api/outline')).data;
+  const agentStateOutline = (await call('GET', '/api/state')).data.outline;
+  const pageStateOutline = (await call('GET', '/api/state', undefined, ui)).data.outline;
+  const pageOutlineRead = (await call('GET', '/api/outline', undefined, ui)).data;
   check('a new outline starts every item at pending, with the same version as the write', created.status === 200 && read.items.every(item => item.status === 'pending') && read.items.length === 4 && read.version === created.data.outlineVersion, read);
+  check('agent outline reads include trimmed description and omit empty or missing description keys', read.items[0].description === 'Cover **prior** and *likelihood*.' && !('description' in read.items[1]) && !('description' in read.items[2]) && agentStateOutline[0].description === 'Cover **prior** and *likelihood*.' && !('description' in agentStateOutline[1]), read.items);
+  check('page outline and state reads strip description completely', pageOutlineRead.items.every(item => !('description' in item)) && pageStateOutline.every(item => !('description' in item)), pageOutlineRead.items);
   check('an outline change is state: it does not move the head', created.data.sync.head === (await call('GET', '/api/sync')).data.head);
   check('write responses to agents leave the whole outline out', created.data.state.outline === undefined, created.data.state);
   check('an outline change is not an unseen event', (await call('GET', '/api/sync?knownHead=' + created.data.sync.head)).data.unseen.every(event => event.t !== 'outline'));
@@ -215,12 +222,15 @@ try {
   check('a status on an item with sub-items is refused', (await call('PATCH', '/api/outline/status', { items: [{ no: '2', status: 'active' }] })).status === 400);
   const moved = await call('PATCH', '/api/outline/status', { items: [{ no: '1', status: 'active' }] });
   check('a status move bumps the version', moved.status === 200 && moved.data.outlineVersion > created.data.outlineVersion);
+  await call('POST', '/api/entries', { kind: 'report', body: 'closing before step 1 question' });
+  const onDescribedStep = await call('POST', '/api/entries', { kind: 'question', rawBody: 'step 1?', cleanedBody: 'Step 1?' });
+  check('the brief includes description when the active step has one', onDescribedStep.data.brief?.outline?.no === '1' && onDescribedStep.data.brief?.outline?.description === 'Cover **prior** and *likelihood*.', onDescribedStep.data.brief);
   const stepped = await call('PATCH', '/api/outline/status', { items: [{ no: '1', status: 'done' }, { no: '2-1', status: 'active' }] });
   const derived = (await call('GET', '/api/outline')).data.items;
   check('a parent is active because its sub-item is, and nothing stores current', stepped.status === 200 && derived[1].status === 'active' && derived[2].status === 'active' && derived.every(item => item.current === undefined), derived);
   await call('POST', '/api/entries', { kind: 'report', body: 'closing' });
   const onStep = await call('POST', '/api/entries', { kind: 'question', rawBody: 'and then?', cleanedBody: 'And then?' });
-  check('the brief names the deepest active item', onStep.data.brief?.outline?.no === '2-1');
+  check('the brief names the deepest active item and omits description when the active step has none', onStep.data.brief?.outline?.no === '2-1' && onStep.data.brief?.outline?.description === undefined, onStep.data.brief);
   check('while an answer is open the hint names the active step and asks to move it when finished', onStep.data.next.includes('You are on outline step 2-1 (Add noise)') && onStep.data.next.includes('PATCH /api/outline/status'), onStep.data.next);
   const stepReply = await call('POST', '/api/entries', { kind: 'report', body: 'ok' });
   check('after a reply the hint asks to mark the active step done before the next one', stepReply.data.next.includes('If outline step 2-1 (Add noise) is finished, mark it done'), stepReply.data.next);
@@ -240,14 +250,19 @@ try {
   const resentStatus = await call('PATCH', '/api/outline/status', { version: version - 1, items: [{ no: '1', status: outlineNow.status }] });
   check('a status move sent again after the version moved on writes nothing', resentStatus.status === 200 && resentStatus.data.deduplicated === true && (await call('GET', '/api/outline')).data.version === version, resentStatus.data);
   check('a status move that changes something still needs the current version', (await call('PATCH', '/api/outline/status', { version: version - 1, items: [{ no: '3', status: 'active' }] })).status === 409);
-  const renamed = await call('PATCH', '/api/outline', { version, items: [...items.slice(0, 2), { no: '2-1', title: 'Mix in noise', type: 'report' }, { no: '2-2', title: 'Predict noise', type: 'report' }, { no: '4', title: 'Sampling', type: 'report' }] });
+  const descUpdatedItems = items.map((item, index) => index === 0 ? { ...item, description: 'Updated **Markdown** criteria (' + '가🚀'.repeat(2_000 - 20) + ')' } : item);
+  const descUpdated = await call('PATCH', '/api/outline', { version, items: descUpdatedItems });
+  check('updating only description writes a new outline version', descUpdated.status === 200 && descUpdated.data.written === true && descUpdated.data.outlineVersion > version && (await call('GET', '/api/outline')).data.items[0].description.startsWith('Updated **Markdown** criteria'), descUpdated.data);
+  const descDeduplicated = await call('PATCH', '/api/outline', { version: descUpdated.data.outlineVersion, items: descUpdatedItems });
+  check('retrying the same description update is deduplicated', descDeduplicated.status === 200 && descDeduplicated.data.deduplicated === true && descDeduplicated.data.written === false, descDeduplicated.data);
+  const renamed = await call('PATCH', '/api/outline', { version: descUpdated.data.outlineVersion, items: [...descUpdatedItems.slice(0, 2), { no: '2-1', title: 'Mix in noise', type: 'report' }, { no: '2-2', title: 'Predict noise', type: 'report' }, { no: '4', title: 'Sampling', type: 'report' }] });
   const editedItems = (await call('GET', '/api/outline')).data.items;
   check('an edit renames, adds and renumbers while keeping the statuses it had', renamed.status === 200 && editedItems.map(item => item.no).join() === '1,2,2-1,2-2,4' && editedItems[2].title === 'Mix in noise' && editedItems[2].status === 'done' && editedItems[4].status === 'pending', editedItems);
   check('an edit dropping an item is refused', (await call('PATCH', '/api/outline', { version: renamed.data.outlineVersion, items: items.slice(0, 2) })).status === 400);
   check('an edit renumbering an item that has started is refused', (await call('PATCH', '/api/outline', { version: renamed.data.outlineVersion, items: [{ no: '1', title: 'Basics' }, { no: '2', title: 'Training' }, { no: '2-9', title: 'Mix in noise' }, { no: '2-2', title: 'Predict noise' }, { no: '4', title: 'Sampling' }] })).status === 400);
   check('agents cannot clear the outline', (await call('PATCH', '/api/outline', { done: true })).status === 400 && (await call('DELETE', '/api/outline')).status === 403);
   check('the user clears it from the page, and then a new outline is allowed', (await call('DELETE', '/api/outline', undefined, ui)).status === 200 && (await call('GET', '/api/outline')).data.items.length === 0);
-  const restarted = await call('PATCH', '/api/outline', { items: [{ no: '1', title: 'a', type: 'report' }] });
+  const restarted = await call('PATCH', '/api/outline', { items: [{ no: '1', title: 'a', type: 'report', description: 'Survives restart' }] });
   check('a new outline gets a version never used before', restarted.data.outlineVersion > renamed.data.outlineVersion && (await call('GET', '/api/state')).data.outline.length === 1, restarted.data.outlineVersion);
 
   const countBeforeRestart = (await call('GET', '/api/state')).data.entryCount;
@@ -256,7 +271,7 @@ try {
   await server.ready;
   base = server.url();
   const afterRestart = (await call('GET', '/api/state')).data;
-  check('state survives restart', afterRestart.entryCount === countBeforeRestart && afterRestart.questionMode === 'raw' && afterRestart.maxResponseChars === 1200 && afterRestart.pin?.target === multi.data.entry.id && afterRestart.outline.length === 1, JSON.stringify(afterRestart));
+  check('state survives restart, including outline item description', afterRestart.entryCount === countBeforeRestart && afterRestart.questionMode === 'raw' && afterRestart.maxResponseChars === 1200 && afterRestart.pin?.target === multi.data.entry.id && afterRestart.outline.length === 1 && afterRestart.outline[0].description === 'Survives restart', JSON.stringify(afterRestart));
   check('a multi-place edit keeps its changes across a restart', (await call('GET', `/api/entries/${multi.data.entry.id}`)).data.entry.patches?.length === 2);
 
   const stream = await fetch(base + '/api/events');

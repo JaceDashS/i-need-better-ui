@@ -11,7 +11,7 @@ Calling this skill is the request to start recording. Apply it only in the sessi
 
 This applies to every message for the rest of the conversation, not only the one that called the skill. The only exception is a call of the skill with no request, covered under [Start](#start). While the tutorial runs, these steps go to its own transcript instead, as [references/tutorial.md](references/tutorial.md) describes.
 
-1. **Record it as `question` as your first action**, before you read a file, run a command or plan the answer. Short questions are no exception.
+1. For every message typed directly in the terminal after invoking this skill, check hook readiness before recording or doing work. If `ready` is false, reply directly in the terminal in the user's language with the reason and setup instructions from [Start](#start), then end the turn. Leave the inbox open. Give the setup reply without recording the blocked message or answering the requested task. For a verified session, **record the message as `question` before starting the work** unless the inbox already recorded it.
 2. Send `progress` saying what you will do first. If your tool tells you when a background command ends (Claude Code does), send this one as `ineedbetterui progress --wait "…"` in the background: it ends only when progress is overdue or the answer closes. When it ends with `waited: "prompt"`, start it again the same way; with `waited: "cancelled"`, the user cancelled the answer: stop and record nothing for it.
 3. Do the work.
 4. Record your reply.
@@ -26,7 +26,16 @@ From the **project folder** being recorded, run the server in the background. Po
 node <skill folder>/ineedbetterui.mjs              # this computer only
 ~~~
 
-- If called alone, start it, give the startup guidance below, and do not record that message. If called with a request, start first, give the printed address, and record from that request on.
+- Register your terminal session and **immediately start the inbox in the background**, even if hooks are missing. This makes your name appear in the browser before the first message. Then check the hooks in a separate, foreground tool call. Use `antigravity`, `claude`, or `codex` for the CLI you are using and pass the registration token as the literal value of `--token`. If the first check reports `hooks_not_active`, repeat it once in a separate call. The first check's `PostToolUse` can identify the session by its explicit token, even when registration could not:
+
+~~~bash
+ineedbetterui register --model <your model> --tool <your CLI>
+ineedbetterui inbox --wait --tool <your CLI> --token <token>
+ineedbetterui inbox --check --tool <your CLI> --token <token>
+~~~
+
+- If the check fails, leave the inbox waiting so the browser keeps showing this agent and the setup instructions. Give the user the local page address. For `hooks_not_installed`, tell them to use **Install hooks** in the page or run `ineedbetterui hooks install --all`, then restart their agent and invoke this skill again. For `hooks_not_active`, tell them to restart their agent and invoke this skill again. Mention Codex's trust review if they use Codex. Stop the requested work there and have them resend it after setup.
+- Confirm `listening: true` before giving startup guidance. If it is false, reopen the background inbox and check again. If an inbox cannot stay open, tell the user that the terminal is not connected. If the invocation included a request and the hook check passed, give the address and record from that request on. Reopen the inbox after answering each browser message.
 - **Startup guidance** is short and in the user's language: a language they explicitly asked for, else the natural-language words they typed with the invocation, else the language of their earlier messages in this conversation, else English. Only text the user wrote counts; skill names, commands, paths and tool output never do. Give, one line each:
   1. The printed address.
   2. That this call is not recorded and recording starts with their next message.
@@ -38,6 +47,7 @@ node <skill folder>/ineedbetterui.mjs              # this computer only
 - **Tutorial**: on the user's request, follow [references/tutorial.md](references/tutorial.md). No other skill or download is needed.
 - **Broadcast**: LAN sharing is the separate npm package `@jace-s/ineedbetterui-broadcast`, left out of the default install because some security software flags its network code. The user cannot turn it on from the page; **only on the user's explicit request to turn broadcast on or off**, follow [references/broadcast.md](references/broadcast.md). A question about broadcast is not a request to enable it.
 - **Stop**: on the user's request, run `ineedbetterui stop` from the project folder.
+- **Recording hooks at startup**: a centered dialog blocks the local page while the selected agent needs setup. It shows **Install recording hooks** when hooks are missing and **Restart your agent** when they are installed but have not run in this session. The connected agent remains in the list, and the dialog clears when the session's hooks are verified.
 - Records are in `<project>/node_modules/.ineedbetterui/`. Warn before any command, such as `npm ci`, that deletes `node_modules`. If that folder cannot be created, show the error; never record elsewhere.
 
 ## Record
@@ -48,12 +58,17 @@ Register once before the first write and keep the token for this session:
 ineedbetterui register --model <your model>
 ineedbetterui record question --rawFile q.txt --cleanedFile clean.txt
 ineedbetterui progress "running the tests" && npm test
+ineedbetterui inbox --wait
 ineedbetterui messages --beforeHead <hash>
 ineedbetterui attach out/report.pdf
 ineedbetterui record done --file reply.md
 ~~~
 
-Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the write is refused. If you lost your token, find it with `ineedbetterui status` rather than registering again. Put recorded text in files in a temporary directory, not the project folder; shell arguments can damage quotes, backslashes and encoding. When a command says text `arrived broken`, a shell re-encoded a non-ASCII argument (Git Bash on Windows does): send that text from standard input, such as `ineedbetterui progress --file - <<'EOF'`, and judge encoding by code points, not by how the terminal shows it. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
+Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the write is refused. To bridge a live terminal session to the page's chat composer without spawning a separate CLI process, keep `ineedbetterui inbox --wait` (`POST /api/inbox/wait`) running in the background: when the user sends a message from the page to your agent, the server records the question and delivers `{id, text, time}` directly to your waiting command. If you lost your token, find it with `ineedbetterui status` rather than registering again. Put recorded text in files in a temporary directory, not the project folder; shell arguments can damage quotes, backslashes and encoding. When a command says text `arrived broken`, a shell re-encoded a non-ASCII argument (Git Bash on Windows does): send that text from standard input, such as `ineedbetterui progress --file - <<'EOF'`, and judge encoding by code points, not by how the terminal shows it. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
+
+When Codex receives an `ineedbetterui browser message` notification, run the indicated `inbox --read` command to verify and retrieve the browser question. The question is already recorded. Answer the returned text, record one reply, and keep the existing inbox open. If the command fails, report its error and end the turn.
+
+When a Claude Code or Antigravity inbox waiter returns a browser message, use the question the server already recorded. Record one reply, then start another inbox wait.
 
 **A new conversation is a new agent**: register, even when `ineedbetterui status` lists agents already. **If this conversation recorded before and lost the thread** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything and take back your own token and name from it. Never register twice in one conversation, and never take a name your conversation did not register.
 
@@ -89,7 +104,8 @@ Recording a question opens your answer; recording your reply closes it. **One qu
 
 For outline payloads and version rules, read the Outline section of [references/reference.md](references/reference.md) only when creating or changing one.
 
-- Start a batch with the complete ordered outline. Keep titles in the conversation's language.
+- If the user asks you to edit the outline, record the question and send progress before editing. Keep reporting progress while the edit is in flight and record one reply summarizing the result when finished.
+- Start a batch with the complete ordered outline. Keep titles in the conversation's language. An item may carry an optional `description` (Markdown task details or completion criteria, hidden from the UI and returned in `GET /api/outline` and active `brief.outline`).
 - **Move the outline with the work, one step at a time.** Mark a step `active` when you start it, and `done` when it is finished, before you start the next one. Never work on a step that is not `active`, and never catch several steps up at once afterwards. Only steps without sub-items take a status, and each move is one step along `pending` → `active` → `done`:
 
   ~~~http
@@ -98,6 +114,8 @@ For outline payloads and version rules, read the Outline section of [references/
   ~~~
 
 - Finish `report` items and continue to the next step. For a `decision` item, give the choices, impact and recommendation, then wait for the user.
+- When multiple agents share an outline (or link across ports with `ineedbetterui outline link --port <port>`), marking a step `active` claims it for you. If `PATCH /api/outline/status` returns `409` naming another owner, do not work on that step; read `GET /api/outline` and claim a different `pending` step instead.
+- Claims expire after 10 minutes without activity, like the answer lock. Report progress while working to keep your claim. If your claim expires, check the outline and reclaim the step before resuming work on it.
 - While steps remain, `next` names the active step and what to move; follow it.
 - Never clear the outline. When the last step is `done`, leave it standing; only the user clears it from the page.
 
@@ -110,6 +128,7 @@ When `brief.replyTo` is present, Add reply is on: your reply edits that pinned r
 
 - If the user asks to edit while `replyTo` is absent, do not edit. Ask them to pin the reply and enable Add reply, then edit when they ask again.
 - Pin or unpin with `POST /api/pin` only when the user asks.
+- **Side-chat threads**: the branch icon below an entry opens a separate composer on the local page. The first message starts a background CLI in the same worktree. Eligible Codex and Claude Code replies can fork at their native boundary with the original model and effort; otherwise the CLI receives only the main messages through the selected entry. Side chats keep their own conversation and agent, and their scoped API credential cannot edit the main outline or pins.
 - Never reset the conversation. If asked, direct the user to the Reset button in page settings.
 
 The server enforces formats, limits and state transitions. Obey its errors rather than working around them. Full CLI, data, API, UI and recovery details are in [references/reference.md](references/reference.md).

@@ -177,5 +177,21 @@ export function createServerRuntime({
     network.onStarted?.(serverPort);
   }
 
-  return { isLoopbackRequest, rebindServer, start, state };
+  function stop() {
+    return new Promise(resolve => {
+      try { if (readProjectInfo()?.server?.pid === process.pid) writeProjectInfo(null); } catch {}
+      try { if (fs.readFileSync(openPagePath(), 'utf8').includes(`data-pid="${process.pid}"`)) removeFile(openPagePath()); } catch {}
+      if (!httpServer) {
+        resolve();
+        return;
+      }
+      const server = httpServer;
+      httpServer = null;
+      server.close(() => resolve());
+      server.closeIdleConnections?.();
+      server.closeAllConnections?.();
+    });
+  }
+
+  return { isLoopbackRequest, rebindServer, start, state, stop };
 }

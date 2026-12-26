@@ -5,7 +5,7 @@ const ineedbetteruiEntries = (() => {
   const agentDarkColors = ['#94b7ff', '#5fc79d', '#e0a06a', '#c9a6f5', '#77c6e8', '#f093b2', '#b2cc6a', '#9fb3f2'];
 
   function create(options) {
-    const { document, root, entriesList, markdown, labels, language, getState, getEntries, setPin, setPinReply, decorateEntry } = options;
+    const { document, root, entriesList, markdown, labels, language, getState, getEntries, setPin, setPinReply, openSideChat, decorateEntry } = options;
     const { escapeHtml, inlineMarkdown, renderMarkdown, splitMemoryCitation } = markdown;
     const rendered = new Map();
     // When each pinned entry's Add reply locked (0 while unlocked), so the lock
@@ -164,6 +164,41 @@ const ineedbetteruiEntries = (() => {
       return button;
     }
 
+    function sideChatButton(entryId) {
+      const state = getState();
+      const count = Number(state.threadCounts?.[entryId]) || 0;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'side-chat-toggle';
+      button.dataset.entryId = entryId;
+      button.dataset.count = String(count);
+      const baseLabel = labels().sideChat || 'Side chat';
+      const label = count > 0 ? `${baseLabel} (${count})` : baseLabel;
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.setAttribute('viewBox', '0 0 24 24');
+      icon.setAttribute('width', '16');
+      icon.setAttribute('height', '16');
+      icon.setAttribute('fill', 'none');
+      icon.setAttribute('stroke', 'currentColor');
+      icon.setAttribute('stroke-width', '1.7');
+      icon.setAttribute('stroke-linecap', 'round');
+      icon.setAttribute('stroke-linejoin', 'round');
+      icon.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M6 4v10a4 4 0 0 0 4 4h8m-4-4 4 4-4 4M6 9h8l4-4m-4 0h4v4');
+      icon.append(path);
+      button.append(icon);
+      if (count) {
+        const badge = document.createElement('span');
+        badge.textContent = String(count);
+        button.append(badge);
+      }
+      button.setAttribute('aria-label', label);
+      button.setAttribute('title', label);
+      button.addEventListener('click', () => openSideChat?.(entryId));
+      return button;
+    }
+
     // A padlock drawn open (one-shot Add reply: a double-click locks it) or
     // closed (locked). The shackle is its own path so it can drop into place.
     function lockIcon(closed) {
@@ -275,9 +310,12 @@ const ineedbetteruiEntries = (() => {
         step.textContent = entry.outlineNo + (item ? ' ' + item.title : '');
         step.title = labels().outlineStep; meta.append(step);
       }
-      if (isPinned || (entryOptions.showPin !== false && entry.kind !== 'question')) {
+      const isResponse = entry.kind !== 'question';
+      const showPinAction = isPinned || (entryOptions.showPin !== false && isResponse);
+      if (showPinAction) {
         const actions = document.createElement('div'); actions.className = 'entry-actions';
         if (isPinned) actions.append(addReplyButton(entry.id));
+        if (isResponse && entry.agent !== 'user' && openSideChat) actions.append(sideChatButton(entry.id));
         actions.append(pinToggleButton(entry.id, isPinned || Boolean(state.pin && state.pin.target === entry.id)));
         meta.append(actions);
       }
@@ -318,7 +356,8 @@ const ineedbetteruiEntries = (() => {
       const state = getState();
       const who = agentView.show && entry.agent ? entry.agent : '';
       const step = entry.outlineNo ? entry.outlineNo + ' ' + ((state.outline || []).find(row => row.no === entry.outlineNo)?.title || '') : '';
-      return JSON.stringify([questionText(entry), entry.heading, state.questionMode, entry.notes?.length || 0, entry.revisions?.length || 0, Boolean(state.pin && state.pin.target === entry.id), step, who, Boolean(entry.cancelled), root.dataset.theme]);
+      const threadCount = Number(state.threadCounts?.[entry.id]) || 0;
+      return JSON.stringify([questionText(entry), entry.heading, state.questionMode, entry.notes?.length || 0, entry.revisions?.length || 0, Boolean(state.pin && state.pin.target === entry.id), step, who, Boolean(entry.cancelled), threadCount, root.dataset.theme]);
     }
 
     function render(pinnedId) {
