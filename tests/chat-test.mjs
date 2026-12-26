@@ -214,6 +214,33 @@ check(
   { detected, turnOut, managed: lastSpawnEnv?.INEEDBETTERUI_MANAGED }
 );
 
+// Progress must reach the page while the child is still running, also when one
+// JSON line arrives in two chunks.
+const streamed = [];
+let streamedBeforeClose = null;
+await createAgentRunner({
+  projectPath: projectDir,
+  spawnImpl: () => {
+    const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    child.stderr = new EventEmitter();
+    child.kill = () => {};
+    setImmediate(() => {
+      const line = JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Bash', input: { command: 'npm test' } }] } });
+      child.stdout.emit('data', line.slice(0, 40));
+      child.stdout.emit('data', `${line.slice(40)}\n${line}\n`);
+      streamedBeforeClose = [...streamed];
+      child.emit('close', 0);
+    });
+    return child;
+  }
+}).runTurn({ tool: 'claude', prompt: 'Ping', onProgress: text => streamed.push(text) });
+check(
+  'runTurn streams each new progress line through onProgress before the CLI exits',
+  JSON.stringify(streamedBeforeClose) === JSON.stringify(['Running Bash: npm test…']),
+  { streamed, streamedBeforeClose }
+);
+
 // Verify cancelActive kills an in-flight child process
 let killedByCancel = false;
 const cancelableRunner = createAgentRunner({
