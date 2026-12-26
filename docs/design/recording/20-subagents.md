@@ -18,7 +18,8 @@
 - Output: 서브에이전트의 기록 명령이면 도구별 형식의 거부(`permissionDecision: "deny"`, Antigravity는 `decision: "deny"`), 나머지는 `{}`
 - Code:
   - `plugins/ineedbetterui/skills/ineedbetterui/lib/hook-subagents.mjs` → `subagentOf()`, `isRecordingWrite()`, `denyToolUse()`
-  - `plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs` → `HOOK_EVENTS`(도구별 이벤트와 매처), `runHookEvent()`
+  - `plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs` → `HOOK_EVENTS`(도구별 이벤트와 매처)
+  - `plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs` → `runHookEvent()`
 - Steps:
   1. `PreToolUse`이고 서브에이전트가 아니면 파일을 읽지 않고 바로 `{}`를 돌려줍니다. 셸 도구를 쓸 때마다 실행되므로 짧게 끝내야 합니다.
   2. 서브에이전트이면 부모 세션을 찾습니다. 부모가 기록 중이고 명령이 쓰기이면 거부합니다.
@@ -50,7 +51,7 @@ flowchart LR
   - `plugins/ineedbetterui/skills/ineedbetterui/lib/api/mutations.mjs` → `checkFollowUp()`, `repeatedFollowUp()`
   - `plugins/ineedbetterui/skills/ineedbetterui/lib/transcript.mjs` → `applyEvent()`: 후속 결과는 `answering`과 `pinReply`를 바꾸지 않습니다
   - `plugins/ineedbetterui/skills/ineedbetterui/lib/sync.mjs` → `nextHint()`: 답변을 기록하면 후속 결과에 쓸 질문 ID를 알려 줍니다
-  - `plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs` → `HOOK_BACKGROUND_MESSAGE`: Claude Code는 끝난 백그라운드 작업을 `<task-notification>` 프롬프트로 전달하므로, 사용자 메시지로 기록하라는 알림 대신 후속 결과 안내를 넣습니다
+  - `plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs` → `HOOK_BACKGROUND_MESSAGE`: Claude Code는 끝난 백그라운드 작업을 `<task-notification>` 프롬프트로 전달하므로, 사용자 메시지로 기록하라는 알림 대신 후속 결과 안내를 넣습니다
   - `plugins/ineedbetterui/skills/ineedbetterui/ui/entries.js` → `.follow-up-label`: 누르면 원래 질문으로 이동합니다
 - Steps: 대상이 본인이 답한 질문이고, 취소되지 않았고, 답변을 기다리는 중이 아닌지 확인 → 글자 수 제한 확인 → 기록. 다른 에이전트가 답변 중이어도 기록할 수 있습니다. 대상 질문이 명시되어 있어 대화가 섞이지 않기 때문입니다.
 - Limit: Antigravity는 백그라운드 완료로 다시 불릴 때도 원래 사용자 입력을 그대로 보내므로 구분할 수 없습니다. 그래서 일반 알림 문구에도 후속 결과 안내를 함께 넣습니다.

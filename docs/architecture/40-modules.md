@@ -15,7 +15,8 @@
 | [lib/outline-link.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/outline-link.mjs) | 포트 기반 허브-스포크 개요 공유, 루프백 프록시, 백그라운드 SSE 동기화, 허브 재시작 포트 재탐색 |
 | [lib/agents.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/agents.mjs) | `project.json`의 에이전트 등록부: 등록, 식별, 세션 메타데이터(`tool`, `nativeSessionId`, `status`, `lastError`) 바인딩·갱신, 목록, 만료 정리 |
 | [lib/agent-runner.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs) | 3도구(`agy`, `claude`, `codex`) CLI 감지, 비대화형 JSON 턴 실행 및 세션 재개(`--resume`, `exec resume`, `--conversation`), 출력 파싱 |
-| [lib/hooks.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs) | 3도구(Antigravity, Claude Code, Codex CLI) 자동 기록 훅 설치·제거·상태 감지 및 훅 이벤트 실행기(`runHookEvent`) |
+| [lib/hooks.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs) | 3도구(Antigravity, Claude Code, Codex CLI) 자동 기록 훅 설치·제거·상태 감지 |
+| [lib/hook-events.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs) | 설치된 훅이 실행할 이벤트 처리(`runHookEvent`)와 세션 기록(`hook-sessions.json`) |
 | [lib/hook-subagents.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-subagents.mjs) | 훅 이벤트가 서브에이전트에서 왔는지 구분하고(`subagentOf`), 거부할 기록 명령을 판별(`isRecordingWrite`) |
 | [lib/cache-ttl.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/cache-ttl.mjs) | Claude Code 사용량 데이터에서 프롬프트 캐시 유지 시간을 읽음 |
 | [lib/subagent-activity.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/subagent-activity.mjs), [lib/api/activity.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/api/activity.mjs) | 에이전트별로 작업 중인 서브에이전트 수(메모리)와 훅이 보고하는 `POST /api/agents/activity` |

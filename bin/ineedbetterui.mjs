@@ -11,7 +11,8 @@ import { recordsDirFor, sessionIdFor } from '../plugins/ineedbetterui/skills/ine
 import { BROKEN_TEXT_HINT } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/checks.mjs';
 
 import { installSkillTargets, uninstallSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
-import { detectHookStatus, installHooks, runHookEvent, uninstallHooks } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
+import { runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs';
+import { detectHookStatus, installHooks, uninstallHooks } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
 
 const APP_NAME = 'ineedbetterui';
 const BROADCAST_APP_NAME = 'ineedbetterui-broadcast';

@@ -10,7 +10,8 @@ import {
   parseOutput
 } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs';
 import { createServerRuntime } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/server-runtime.mjs';
-import { installHooks, runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
+import { runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs';
+import { installHooks } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
 import { createApiClient } from './helpers/api-client.mjs';
 import { createResults } from './helpers/results.mjs';
 import { removeTemp } from './helpers/temp.mjs';

@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { HOOK_BACKGROUND_MESSAGE, runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
+import { HOOK_BACKGROUND_MESSAGE, runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs';
 import { cacheTtlSeconds, readTranscriptCacheTtl } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/cache-ttl.mjs';
 import { readTurnMetadata } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs';
 import { createSubagentActivity } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/subagent-activity.mjs';

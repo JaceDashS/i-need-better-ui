@@ -3,14 +3,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import {
-  HOOK_REMINDER_MESSAGE,
-  HOOK_STOP_REASON,
-  detectHookStatus,
-  installHooks,
-  runHookEvent,
-  uninstallHooks
-} from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
+import { HOOK_REMINDER_MESSAGE, HOOK_STOP_REASON, runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs';
+import { detectHookStatus, installHooks, uninstallHooks } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
 import { HOOK_SUBAGENT_DENIAL, isRecordingWrite, subagentOf } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-subagents.mjs';
 import { createApiClient } from './helpers/api-client.mjs';
 import { createResults } from './helpers/results.mjs';

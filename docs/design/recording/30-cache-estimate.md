@@ -10,7 +10,7 @@
 - Output: `GET /api/agents`의 `lastUsedAt`, `cacheTtlSeconds`(`3600`, `300` 또는 `null`)와 페이지의 배지
 - Code:
   - `plugins/ineedbetterui/skills/ineedbetterui/lib/cache-ttl.mjs` → `cacheTtlSeconds()`, `readTranscriptCacheTtl()`
-  - `plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs` → 부모의 `Stop`에서 `{used: true, cacheTtlSeconds}`를 보고
+  - `plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs` → 부모의 `Stop`에서 `{used: true, cacheTtlSeconds}`를 보고
   - `plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs` → `readTurnMetadata()`
   - `plugins/ineedbetterui/skills/ineedbetterui/ui/page.js` → `cacheEstimate()`
 - Steps: 세션 파일의 마지막 512 KB를 최신 줄부터 읽음 → 서브에이전트 줄(`isSidechain`)과 캐시를 읽기만 한 요청은 건너뜀 → 캐시를 쓴 마지막 요청의 종류로 1시간 또는 5분을 결정 → 마지막 사용 시각부터 남은 시간을 표시
