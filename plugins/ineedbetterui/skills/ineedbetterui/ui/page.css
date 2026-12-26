@@ -421,7 +421,7 @@ body{isolation:isolate}
 .chat-input{flex:1;min-height:42px;max-height:140px;line-height:1.45;resize:none;overflow-y:hidden;padding:9px 10px;font:inherit;font-size:14px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px}
 .chat-input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .chat-send{min-width:74px;height:42px;font-weight:600;color:var(--card);background:var(--accent);border-color:var(--accent)}
-.side-chat-toggle{padding:2px 8px;font-size:12px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:999px;white-space:nowrap}
+.side-chat-toggle{display:inline-flex;align-items:center;justify-content:center;gap:4px;min-width:36px;height:36px;padding:0 7px;font-size:12px;color:var(--muted);background:var(--card);border:1px solid var(--line);border-radius:7px}
 .side-chat-toggle:hover,.side-chat-toggle:focus-visible{color:var(--accent);border-color:var(--accent)}
 .side-chat-toggle[data-count]:not([data-count="0"]){color:var(--accent);border-color:color-mix(in srgb,var(--accent) 55%,var(--line));font-weight:600}
 .side-chat-drawer{position:fixed;top:0;right:0;bottom:0;z-index:28;width:min(420px,92vw);display:flex;flex-direction:column;background:var(--card);border-left:1px solid var(--line);box-shadow:-8px 0 24px var(--shadow-3)}
@@ -443,8 +443,8 @@ body{isolation:isolate}
 .side-chat-item[data-kind="error"]{border-color:#de5964}
 .side-chat-item-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:11px;color:var(--muted)}
 .side-chat-item-author{font-weight:600}
-.side-chat-send-main{padding:2px 7px;font-size:11px;color:var(--accent);background:var(--card);border:1px solid var(--line);border-radius:5px}
-.side-chat-send-main:hover,.side-chat-send-main:focus-visible{border-color:var(--accent)}
+.side-chat-details{font-size:12px;color:var(--muted)}
+.side-chat-controls select{max-width:100%}
 .side-chat-form{display:flex;align-items:flex-end;gap:8px;padding:10px 14px;border-top:1px solid var(--line);background:var(--card)}
 .side-chat-form[hidden]{display:none}
 .side-chat-input{flex:1;min-height:40px;max-height:140px;line-height:1.45;resize:none;overflow-y:hidden;padding:8px 9px;font:inherit;font-size:13px;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:7px}

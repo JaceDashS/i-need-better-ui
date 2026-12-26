@@ -702,6 +702,9 @@ Use the skill in an agent session: Codex "$${APP_NAME}", Claude Code "/${APP_NAM
 const [command] = process.argv.slice(2);
 
 try {
+  if (process.env.INEEDBETTERUI_SIDE_CHAT === '1' && !['--version', '-v', '--help', '-h', 'help'].includes(command)) {
+    throw new Error('This side chat is recorded by its own composer.');
+  }
   if (command === '--version' || command === '-v') {
     console.log(packageJson.version);
   } else if (command === '--help' || command === '-h' || command === 'help') {

@@ -174,7 +174,25 @@ const ineedbetteruiEntries = (() => {
       button.dataset.count = String(count);
       const baseLabel = labels().sideChat || 'Side chat';
       const label = count > 0 ? `${baseLabel} (${count})` : baseLabel;
-      button.textContent = label;
+      const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      icon.setAttribute('viewBox', '0 0 24 24');
+      icon.setAttribute('width', '16');
+      icon.setAttribute('height', '16');
+      icon.setAttribute('fill', 'none');
+      icon.setAttribute('stroke', 'currentColor');
+      icon.setAttribute('stroke-width', '1.7');
+      icon.setAttribute('stroke-linecap', 'round');
+      icon.setAttribute('stroke-linejoin', 'round');
+      icon.setAttribute('aria-hidden', 'true');
+      const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      path.setAttribute('d', 'M6 4v10a4 4 0 0 0 4 4h8m-4-4 4 4-4 4M6 9h8l4-4m-4 0h4v4');
+      icon.append(path);
+      button.append(icon);
+      if (count) {
+        const badge = document.createElement('span');
+        badge.textContent = String(count);
+        button.append(badge);
+      }
       button.setAttribute('aria-label', label);
       button.setAttribute('title', label);
       button.addEventListener('click', () => openSideChat?.(entryId));
@@ -292,13 +310,13 @@ const ineedbetteruiEntries = (() => {
         step.textContent = entry.outlineNo + (item ? ' ' + item.title : '');
         step.title = labels().outlineStep; meta.append(step);
       }
-      const showSideChat = Boolean(openSideChat && !entryOptions.reply);
-      const showPinAction = isPinned || (entryOptions.showPin !== false && entry.kind !== 'question');
-      if (showSideChat || showPinAction) {
+      const isResponse = entry.kind !== 'question';
+      const showPinAction = isPinned || (entryOptions.showPin !== false && isResponse);
+      if (showPinAction) {
         const actions = document.createElement('div'); actions.className = 'entry-actions';
-        if (showSideChat) actions.append(sideChatButton(entry.id));
         if (isPinned) actions.append(addReplyButton(entry.id));
-        if (showPinAction) actions.append(pinToggleButton(entry.id, isPinned || Boolean(state.pin && state.pin.target === entry.id)));
+        if (isResponse && entry.agent !== 'user' && openSideChat) actions.append(sideChatButton(entry.id));
+        actions.append(pinToggleButton(entry.id, isPinned || Boolean(state.pin && state.pin.target === entry.id)));
         meta.append(actions);
       }
       article.append(meta);

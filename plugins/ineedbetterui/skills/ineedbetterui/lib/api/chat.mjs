@@ -1,5 +1,6 @@
 import { ALLOWED_EFFORTS, SUPPORTED_TOOLS } from '../agent-runner.mjs';
 import { USER_NAME } from '../agents.mjs';
+import { codexTurnFingerprint } from '../codex-fork.mjs';
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
@@ -189,7 +190,7 @@ export async function handleChatRoutes(req, res, url, context) {
     return context.publicEntry(rt.current.byId.get(id), true);
   }
 
-  function recordReplyIfStillOpen(agentName, questionId, kind, rawText) {
+  function recordReplyIfStillOpen(agentName, questionId, kind, rawText, nativeAnchor) {
     if (!questionId) return null;
     const rt = runtime();
     const { answering } = rt.current;
@@ -203,7 +204,8 @@ export async function handleChatRoutes(req, res, url, context) {
       time: context.nowIso(),
       heading: '',
       body,
-      agent: agentName
+      agent: agentName,
+      ...(nativeAnchor ? { nativeAnchor } : {})
     };
     if (kind !== 'question' && context.currentOutlineNoForAgent) {
       const step = context.currentOutlineNoForAgent(agentName);
@@ -245,7 +247,13 @@ export async function handleChatRoutes(req, res, url, context) {
 
     const rt = runtime();
     if (result && result.ok) {
-      recordReplyIfStillOpen(agentName, questionId, 'report', result.text || 'Completed.');
+      const sessionId = result.sessionId || nativeSessionId;
+      const fingerprint = tool === 'codex' && result.text ? codexTurnFingerprint(prompt, result.text) : null;
+      const messageId = tool === 'claude' && result.messageId ? result.messageId : null;
+      const nativeAnchor = sessionId && (fingerprint || messageId)
+        ? { tool, sessionId, model: model || result.model || '', effort: effort || '', fingerprint, messageId }
+        : null;
+      recordReplyIfStillOpen(agentName, questionId, 'report', result.text || 'Completed.', nativeAnchor);
       context.updateAgentSession(agentName, {
         ...(result.sessionId ? { nativeSessionId: result.sessionId } : {}),
         status: 'online',

@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { forkCodexThread } from './codex-fork.mjs';
 
 export const SUPPORTED_TOOLS = ['antigravity', 'claude', 'codex'];
 export const ALLOWED_EFFORTS = new Set(['low', 'medium', 'high', 'xhigh', 'max', 'ultra']);
@@ -13,7 +14,7 @@ const TOOL_BINARIES = {
   codex: 'codex'
 };
 
-export function buildCommand({ tool, prompt, nativeSessionId, model, effort } = {}) {
+export function buildCommand({ tool, prompt, nativeSessionId, model, effort, forkMessageId } = {}) {
   const normalizedTool = String(tool || '').trim().toLowerCase();
   const text = String(prompt ?? '');
   const sessionId = typeof nativeSessionId === 'string' && nativeSessionId.trim() ? nativeSessionId.trim() : '';
@@ -32,6 +33,7 @@ export function buildCommand({ tool, prompt, nativeSessionId, model, effort } = 
       '--permission-mode',
       'acceptEdits',
       ...(sessionId ? ['--resume', sessionId] : []),
+      ...(sessionId && forkMessageId ? ['--fork-session', `--resume-session-at=${forkMessageId}`] : []),
       ...(modelName ? ['--model', modelName] : []),
       ...(effortLevel ? ['--effort', effortLevel] : [])
     ];
@@ -217,6 +219,24 @@ export function parseOutput(_tool, stdout) {
   }
 
   return { text: trimmed, sessionId: null };
+}
+
+export function readTurnMetadata(tool, stdout, text) {
+  const metadata = {};
+  for (const line of stdout.split(/\r?\n/)) {
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (tool === 'claude' && event?.type === 'assistant' && extractFieldsFromObject(event).text === text) {
+      metadata.model = event.message?.model;
+      if (typeof event.uuid === 'string' && /^[\w-]+$/.test(event.uuid)) metadata.messageId = event.uuid;
+    }
+    const cached = tool === 'codex' && event?.type === 'turn.completed' ? event.usage?.cached_input_tokens
+      : tool === 'claude' && event?.type === 'result' ? event.usage?.cache_read_input_tokens
+      : tool === 'antigravity' && event?.event === 'result' ? event.result?.usage?.cache_read_tokens
+      : undefined;
+    if (Number.isSafeInteger(cached) && cached >= 0) metadata.cachedInputTokens = cached;
+  }
+  return metadata;
 }
 
 function resolveWindowsBinary(binary) {
@@ -576,11 +596,11 @@ export function createAgentRunner({
     return true;
   }
 
-  function runTurn({ tool, prompt, nativeSessionId, model, effort, timeoutMs = DEFAULT_TURN_TIMEOUT_MS, agentKey = null, onProgress = null } = {}) {
+  function runTurn({ tool, prompt, nativeSessionId, model, effort, forkMessageId, sideToken, timeoutMs = DEFAULT_TURN_TIMEOUT_MS, agentKey = null, onProgress = null } = {}) {
     return new Promise(resolve => {
       let command;
       try {
-        command = buildCommand({ tool, prompt, nativeSessionId, model, effort });
+        command = buildCommand({ tool, prompt, nativeSessionId, model, effort, forkMessageId });
       } catch (error) {
         resolve({ ok: false, text: '', sessionId: nativeSessionId || null, error: error.message });
         return;
@@ -590,6 +610,10 @@ export function createAgentRunner({
       const bin = spawnImpl === spawn && process.platform === 'win32' ? resolveWindowsBinary(rawBin) : rawBin;
       const isWinCmd = spawnImpl === spawn && process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
       const childEnv = { ...process.env, INEEDBETTERUI_MANAGED: '1' };
+      if (sideToken) {
+        childEnv.INEEDBETTERUI_SIDE_CHAT = '1';
+        childEnv.INEEDBETTERUI_TOKEN = sideToken;
+      }
       let settled = false;
       let stdout = '';
       let stderr = '';
@@ -607,35 +631,40 @@ export function createAgentRunner({
       };
 
       try {
-        if (isWinCmd) {
-          const normalizedTool = String(tool || '').trim().toLowerCase();
-          const cmdArgs = rawArgs.slice();
-          let stdinText = null;
+        const cmdArgs = rawArgs.slice();
+        let stdinText = null;
+        const normalizedTool = String(tool || '').trim().toLowerCase();
+        if (sideToken || (normalizedTool === 'codex' && isWinCmd)) {
+          stdinText = String(prompt ?? '');
           if (normalizedTool === 'codex') {
-            const promptText = String(prompt ?? '');
-            const idx = cmdArgs.indexOf(promptText);
-            if (idx >= 0) {
-              cmdArgs[idx] = '-';
-              stdinText = promptText;
-            }
+            const hasSession = typeof nativeSessionId === 'string' && nativeSessionId.trim();
+            cmdArgs[hasSession ? 3 : 1] = '-';
           }
+          else if (normalizedTool === 'antigravity') {
+            cmdArgs.splice(0, 2, '--input-format', 'stream-json');
+            stdinText = JSON.stringify({ event: 'user', message: { content: stdinText } }) + '\n';
+          } else cmdArgs.splice(1, 1);
+        }
+        const stdio = [stdinText === null ? 'ignore' : 'pipe', 'pipe', 'pipe'];
+        if (isWinCmd) {
           const cmdLine = [quoteCmdArg(bin), ...cmdArgs.map(quoteCmdArg)].join(' ');
           child = spawnImpl(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', cmdLine], {
             cwd: projectPath,
             env: childEnv,
             windowsHide: true,
-            stdio: [stdinText !== null ? 'pipe' : 'ignore', 'pipe', 'pipe']
+            stdio
           });
-          if (stdinText !== null && child.stdin) {
-            child.stdin.end(stdinText);
-          }
         } else {
-          child = spawnImpl(bin, rawArgs, {
+          child = spawnImpl(bin, cmdArgs, {
             cwd: projectPath,
             env: childEnv,
             windowsHide: true,
-            stdio: ['ignore', 'pipe', 'pipe']
+            stdio
           });
+        }
+        if (stdinText !== null && child.stdin) {
+          child.stdin.on('error', () => {});
+          child.stdin.end(stdinText);
         }
       } catch (error) {
         finish({
@@ -717,6 +746,7 @@ export function createAgentRunner({
             ok: true,
             text: parsed.text || stdout.trim(),
             sessionId,
+            ...readTurnMetadata(tool, stdout, parsed.text),
             error: null
           });
         } else {
@@ -729,6 +759,18 @@ export function createAgentRunner({
         }
       });
     });
+  }
+
+  function forkCodex(anchor) {
+    const bin = spawnImpl === spawn && process.platform === 'win32' ? resolveWindowsBinary('codex') : 'codex';
+    const isCmd = spawnImpl === spawn && process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
+    const child = spawnImpl(isCmd ? (process.env.ComSpec || 'cmd.exe') : bin,
+      isCmd ? ['/d', '/s', '/c', `${quoteCmdArg(bin)} app-server`] : ['app-server'], {
+        cwd: projectPath,
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe']
+      });
+    return forkCodexThread(child, anchor);
   }
 
   function queueCodex({ nativeSessionId, text, timeoutMs = 15_000 } = {}) {
@@ -811,6 +853,7 @@ export function createAgentRunner({
     cancelActive,
     detectToolOptions,
     detectTools,
+    forkCodex,
     parseOutput,
     prefetchToolOptions,
     queueCodex,

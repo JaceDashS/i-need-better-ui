@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startProjectServer } from '../plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs';
-import { buildCommand, parseOutput } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs';
+import { buildCommand, parseOutput, readTurnMetadata } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs';
+import { codexTurnFingerprint } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/codex-fork.mjs';
 import { createServerRuntime } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/server-runtime.mjs';
 import { createApiClient } from './helpers/api-client.mjs';
 import { createResults } from './helpers/results.mjs';
@@ -19,6 +20,7 @@ fs.mkdirSync(remoteDir, { recursive: true });
 const asPage = { 'X-Ineedbetterui-Agent': 'user' };
 
 const turnCalls = [];
+const forkCalls = [];
 let nextTurnBehavior = ({ tool, prompt, nativeSessionId }) => ({
   ok: true,
   text: `[${tool} side reply #${turnCalls.length}]`,
@@ -30,6 +32,10 @@ const mockRunner = {
   detectTools: () => ({ antigravity: true, claude: true, codex: true }),
   buildCommand,
   parseOutput,
+  forkCodex: async anchor => {
+    forkCalls.push(anchor);
+    return 'codex-forked-session';
+  },
   runTurn: async params => {
     turnCalls.push(params);
     return await nextTurnBehavior(params);
@@ -40,6 +46,16 @@ let server = null;
 let remoteServer = null;
 
 try {
+  const claudeOutput = [
+    { type: 'assistant', uuid: 'reply-uuid', message: { model: 'haiku', content: [{ type: 'text', text: 'Reply' }] } },
+    { type: 'result', result: 'Reply', usage: { cache_read_input_tokens: 0 } }
+  ].map(event => JSON.stringify(event)).join('\n');
+  const claudeMetadata = readTurnMetadata('claude', claudeOutput, 'Reply');
+  const claudeCommand = buildCommand({ tool: 'claude', prompt: 'Next', nativeSessionId: 'source-session', forkMessageId: 'reply-uuid' });
+  check('Claude records the matching reply UUID and forks through it while retaining an actual zero cache count',
+    claudeMetadata.messageId === 'reply-uuid' && claudeMetadata.cachedInputTokens === 0 &&
+    claudeCommand.includes('--fork-session') && claudeCommand.includes('--resume-session-at=reply-uuid'));
+
   server = await startProjectServer({
     projectPath: projectDir,
     agentRunner: mockRunner
@@ -52,7 +68,7 @@ try {
   // 1. Verify UI HTML includes side-chat drawer and entry side-chat buttons
   const pageHtml = await (await fetch(`${base}/`)).text();
   check(
-    'UI page includes side-chat drawer, controls, composer, and Send to main action',
+    'UI page includes a separate side-chat composer and model controls',
     pageHtml.includes('id="side-chat-drawer"') &&
       pageHtml.includes('id="side-chat-anchor"') &&
       pageHtml.includes('id="side-chat-thread-select"') &&
@@ -64,7 +80,9 @@ try {
       pageHtml.includes('id="side-chat-input"') &&
       pageHtml.includes('id="side-chat-send"') &&
       pageHtml.includes('side-chat-toggle') &&
-      pageHtml.includes('Send to main')
+      pageHtml.includes('id="side-chat-model"') &&
+      pageHtml.includes('id="side-chat-effort"') &&
+      !pageHtml.includes('Send to main')
   );
 
   // 2. Populate main transcript with 6 entries (a-1 .. a-6)
@@ -292,7 +310,45 @@ try {
     }
   );
 
-  // 10. Non-loopback 403 guard for page requests
+  await call('POST', '/api/entries', { kind: 'report', body: 'Close original main question.' }, asMainAgent);
+  nextTurnBehavior = () => ({ ok: true, text: 'Native source reply', sessionId: 'codex-main-session' });
+  await call('POST', '/api/chat/spawn', { tool: 'codex', model: 'test-codex', effort: 'high', text: 'Native source question' }, asPage);
+  const mainState = await call('GET', '/api/state', undefined, asPage);
+  const mainReply = mainState.data.lastEntry;
+  const mainAgentCount = mainState.data.agents.length;
+  const branch = await call('POST', '/api/threads', { anchorEntryId: mainReply.id }, asPage);
+  let sideWrites;
+  nextTurnBehavior = async ({ nativeSessionId, sideToken }) => {
+    const scoped = { 'X-Ineedbetterui-Agent': sideToken };
+    sideWrites = [
+      (await call('POST', '/api/pin', { target: mainReply.id }, scoped)).status,
+      (await call('PATCH', '/api/outline', { items: [{ no: '1', title: 'Write from side' }] }, scoped)).status
+    ];
+    return { ok: true, text: 'Native side reply', sessionId: nativeSessionId, cachedInputTokens: 2048 };
+  };
+  const branchTurn = await call('POST', `/api/threads/${branch.data.thread.id}/messages`, { text: 'Side follow-up' }, asPage);
+  const branchCall = turnCalls.at(-1);
+  const sourceCall = turnCalls.at(-2);
+  check('managed side chat inherits options, sends only new input, and persists measured cache usage',
+    branchTurn.status === 201 && branchTurn.data.thread.model === 'test-codex' && branchTurn.data.thread.effort === 'high' &&
+    branchTurn.data.thread.contextMode === 'native' && branchTurn.data.thread.cachedInputTokens === 2048 &&
+    forkCalls.at(-1)?.fingerprint === codexTurnFingerprint(sourceCall.prompt, 'Native source reply') &&
+    branchCall.nativeSessionId === 'codex-forked-session' && branchCall.prompt === 'Side follow-up', branchTurn.data.thread);
+  check('side credential cannot edit main outline or pin and the side agent stays out of the main list',
+    sideWrites?.every(status => status === 403) && branchTurn.data.state.agents.length === mainAgentCount &&
+      branchTurn.data.state.lastEntry.id === mainReply.id, sideWrites);
+
+  nextTurnBehavior = ({ tool, nativeSessionId }) => ({
+    ok: true, text: 'Side reply', sessionId: nativeSessionId || `${tool}-fresh-thread`
+  });
+  const changed = await call('POST', '/api/threads', { anchorEntryId: mainReply.id, model: 'other-model' }, asPage);
+  const forkCount = forkCalls.length;
+  const changedTurn = await call('POST', `/api/threads/${changed.data.thread.id}/messages`, { text: 'Different model' }, asPage);
+  check('a changed model receives the selected message context in a new session',
+    changedTurn.data.thread.contextMode === 'transcript' && forkCalls.length === forkCount &&
+      !turnCalls.at(-1).nativeSessionId && turnCalls.at(-1).prompt.includes('Native source reply'), changedTurn.data.thread);
+
+  // Non-loopback 403 guard for page requests.
   remoteServer = await startProjectServer({
     projectPath: remoteDir,
     agentRunner: mockRunner,

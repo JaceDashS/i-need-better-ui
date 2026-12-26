@@ -128,7 +128,7 @@ When `brief.replyTo` is present, Add reply is on: your reply edits that pinned r
 
 - If the user asks to edit while `replyTo` is absent, do not edit. Ask them to pin the reply and enable Add reply, then edit when they ask again.
 - Pin or unpin with `POST /api/pin` only when the user asks.
-- **Side-chat threads**: the user can open message-anchored side-chat threads from any entry on the local page (`POST /api/threads`, `POST /api/threads/:id/messages`) to summon an agent with context scoped strictly up to that anchor entry without affecting the main conversation's answer lock or sync hash chain.
+- **Side-chat threads**: the branch icon below an entry opens a separate composer on the local page. The first message starts a background CLI in the same worktree. Eligible Codex and Claude Code replies can fork at their native boundary with the original model and effort; otherwise the CLI receives only the main messages through the selected entry. Side chats keep their own conversation and agent, and their scoped API credential cannot edit the main outline or pins.
 - Never reset the conversation. If asked, direct the user to the Reset button in page settings.
 
 The server enforces formats, limits and state transitions. Obey its errors rather than working around them. Full CLI, data, API, UI and recovery details are in [references/reference.md](references/reference.md).

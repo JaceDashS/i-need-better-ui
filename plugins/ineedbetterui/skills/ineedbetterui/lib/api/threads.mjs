@@ -1,4 +1,4 @@
-import { SUPPORTED_TOOLS } from '../agent-runner.mjs';
+import { ALLOWED_EFFORTS, SUPPORTED_TOOLS } from '../agent-runner.mjs';
 import { USER_NAME } from '../agents.mjs';
 
 export function buildThreadContext(runtime, thread, publicEntry) {
@@ -48,6 +48,9 @@ function formatThreadSummary(thread, includeEntries = false) {
     title: thread.title || '',
     tool: thread.tool || null,
     model: thread.model || '',
+    effort: thread.effort || '',
+    contextMode: thread.contextMode,
+    cachedInputTokens: thread.cachedInputTokens,
     agent: thread.agent || null,
     nativeSessionId: thread.nativeSessionId || null,
     entryCount: thread.entries.length,
@@ -57,8 +60,29 @@ function formatThreadSummary(thread, includeEntries = false) {
   };
 }
 
+function readThreadOptions(body, defaults) {
+  const options = {};
+  for (const key of ['tool', 'model', 'effort']) {
+    const value = body[key] ?? defaults[key];
+    if (value != null && typeof value !== 'string') throw new Error(`${key} must be a string.`);
+    options[key] = value?.trim() || '';
+  }
+  options.tool = options.tool.toLowerCase();
+  options.effort = options.effort.toLowerCase();
+  if (options.tool && !SUPPORTED_TOOLS.includes(options.tool)) throw new Error('Choose Antigravity, Claude Code, or Codex.');
+  if (options.effort && !ALLOWED_EFFORTS.has(options.effort)) throw new Error('Unsupported reasoning effort.');
+  if (options.model.startsWith('-')) throw new Error('model must be a model name.');
+  return options;
+}
+
 export async function handleThreadRoutes(req, res, url, context) {
   const runtime = () => context.runtime();
+  function anchorDefaults(anchor) {
+    const source = anchor?.nativeAnchor || context.getAgentByName?.(anchor?.agent);
+    const tool = SUPPORTED_TOOLS.includes(source?.tool) ? source.tool : '';
+    const model = tool && source.model && source.model !== tool ? source.model : '';
+    return { tool, model, effort: tool ? source.effort || '' : '' };
+  }
 
   if (req.method === 'GET' && url.pathname === '/api/threads') {
     const rt = runtime();
@@ -69,6 +93,7 @@ export async function handleThreadRoutes(req, res, url, context) {
       : allThreads;
     context.jsonResponse(res, 200, {
       ok: true,
+      defaults: anchorDefaults(rt.current.byId.get(anchorEntryId)),
       threads: filtered.map(thread => formatThreadSummary(thread, false))
     });
     return true;
@@ -90,20 +115,10 @@ export async function handleThreadRoutes(req, res, url, context) {
       if (!anchorEntryId || !rt.current.byId.has(anchorEntryId)) {
         throw new Error('anchorEntryId must reference an existing entry in the current conversation.');
       }
-      let tool = null;
-      if (body.tool !== undefined && body.tool !== null && String(body.tool).trim() !== '') {
-        tool = String(body.tool).trim().toLowerCase();
-        if (!SUPPORTED_TOOLS.includes(tool)) {
-          throw new Error('tool must be antigravity, claude, or codex.');
-        }
-      }
-      if (body.model !== undefined && body.model !== null && typeof body.model !== 'string') {
-        throw new Error('model must be a string.');
-      }
+      const options = readThreadOptions(body, anchorDefaults(rt.current.byId.get(anchorEntryId)));
       if (body.title !== undefined && body.title !== null && typeof body.title !== 'string') {
         throw new Error('title must be a string.');
       }
-      const model = typeof body.model === 'string' && body.model.trim() ? body.model.trim() : '';
       const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : '';
       const agent = !res.fromPage && res.writer ? res.writer : (typeof body.agent === 'string' && body.agent.trim() ? body.agent.trim() : null);
       const id = `t-${rt.nextThreadNo + 1}`;
@@ -113,8 +128,7 @@ export async function handleThreadRoutes(req, res, url, context) {
         anchorEntryId,
         anchorHead: rt.head,
         title,
-        tool,
-        model,
+        ...options,
         agent,
         nativeSessionId: null,
         time: context.nowIso()
@@ -184,24 +198,15 @@ export async function handleThreadRoutes(req, res, url, context) {
           return true;
         }
 
-        const requestedTool = typeof body.tool === 'string' && body.tool.trim()
-          ? body.tool.trim().toLowerCase()
-          : (thread.tool || 'claude');
-        if (!SUPPORTED_TOOLS.includes(requestedTool)) {
-          throw new Error('tool must be antigravity, claude, or codex.');
+        if (runtime().current.threads.get(threadId) !== thread) throw new Error('This side chat is no longer available.');
+        const firstTurn = thread.entries.length === 0;
+        const options = readThreadOptions(body, { ...thread, tool: thread.tool || 'claude' });
+        if (!firstTurn && ((thread.tool && options.tool !== thread.tool) || options.model !== thread.model || options.effort !== thread.effort)) {
+          throw new Error('Start a new side chat to choose a different model or effort.');
         }
-        if (body.model !== undefined && body.model !== null && typeof body.model !== 'string') {
-          throw new Error('model must be a string.');
-        }
-        const model = typeof body.model === 'string' && body.model.trim()
-          ? body.model.trim()
-          : (thread.model || '');
-
-        const toolChanged = Boolean(thread.tool && thread.tool !== requestedTool);
-        const existingSessionId = !toolChanged && thread.nativeSessionId ? thread.nativeSessionId : null;
-        const agentName = (!toolChanged && thread.agent)
-          ? thread.agent
-          : (context.registerAgent ? context.registerAgent(model || requestedTool, { tool: requestedTool }).agent : requestedTool);
+        const { tool: requestedTool, model, effort } = options;
+        const existingSessionId = thread.nativeSessionId;
+        const agentName = thread.agent || model || requestedTool;
 
         const qId = `te-${rt.nextThreadEntryNo + 1}`;
         context.appendEvent({
@@ -214,17 +219,34 @@ export async function handleThreadRoutes(req, res, url, context) {
           time: context.nowIso()
         });
 
-        const prompt = existingSessionId
-          ? text
-          : buildThreadContext(rt, thread, context.publicEntry).promptText;
-
+        let sessionId = existingSessionId;
+        let forkMessageId;
+        let contextMode = (existingSessionId && thread.contextMode) || 'transcript';
+        const scope = context.openSideScope(thread.id);
         let result;
         try {
+          const anchorEntry = rt.current.byId.get(thread.anchorEntryId);
+          const anchor = !anchorEntry?.revisions?.length && anchorEntry?.nativeAnchor;
+          if (firstTurn && anchor && anchor.tool === requestedTool && anchor.model === model && anchor.effort === effort) {
+            if (requestedTool === 'codex' && anchor.fingerprint && context.agentRunner.forkCodex) {
+              try { sessionId = await context.agentRunner.forkCodex(anchor); } catch {}
+              if (sessionId === anchor.sessionId) sessionId = null;
+            } else if (requestedTool === 'claude' && anchor.messageId) {
+              sessionId = anchor.sessionId;
+              forkMessageId = anchor.messageId;
+            }
+            if (sessionId) contextMode = 'native';
+          }
+          if (runtime().current.threads.get(threadId) !== thread) throw new Error('This side chat is no longer available.');
+          const prompt = sessionId ? text : buildThreadContext(rt, thread, context.publicEntry).promptText;
           result = await context.agentRunner.runTurn({
             tool: requestedTool,
             prompt,
-            nativeSessionId: existingSessionId || undefined,
-            model: model || undefined
+            nativeSessionId: sessionId || undefined,
+            model: model || undefined,
+            effort: effort || undefined,
+            forkMessageId,
+            sideToken: scope.token
           });
         } catch (error) {
           result = {
@@ -233,17 +255,25 @@ export async function handleThreadRoutes(req, res, url, context) {
             sessionId: existingSessionId || null,
             error: error.message || 'Agent CLI execution failed.'
           };
+        } finally {
+          scope.close();
         }
 
-        const capturedSessionId = (result && typeof result.sessionId === 'string' && result.sessionId.trim())
-          ? result.sessionId.trim()
-          : existingSessionId;
+        if (runtime().current.threads.get(threadId) !== thread) throw new Error('This side chat is no longer available.');
+        const capturedSessionId = result?.sessionId && result.sessionId !== (forkMessageId ? sessionId : null)
+          ? result.sessionId : existingSessionId;
+        if (forkMessageId && !capturedSessionId && result?.ok) {
+          result = { ok: false, error: 'Claude Code did not return a separate session for the fork.' };
+        }
 
         if (
           capturedSessionId !== thread.nativeSessionId ||
           requestedTool !== thread.tool ||
           model !== thread.model ||
-          agentName !== thread.agent
+          effort !== thread.effort ||
+          agentName !== thread.agent ||
+          contextMode !== thread.contextMode ||
+          firstTurn
         ) {
           context.appendEvent({
             t: 'thread',
@@ -253,6 +283,9 @@ export async function handleThreadRoutes(req, res, url, context) {
             title: thread.title,
             tool: requestedTool,
             model,
+            effort,
+            contextMode,
+            ...(firstTurn && result?.ok && Number.isSafeInteger(result.cachedInputTokens) ? { cachedInputTokens: result.cachedInputTokens } : {}),
             agent: agentName,
             nativeSessionId: capturedSessionId || null,
             time: thread.time

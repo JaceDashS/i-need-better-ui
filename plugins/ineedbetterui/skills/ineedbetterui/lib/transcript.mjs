@@ -58,6 +58,7 @@ function eventEntry(event) {
     qr: normalizeQr(event.qr) || undefined,
     outlineNo: typeof event.outlineNo === 'string' && event.outlineNo ? event.outlineNo : undefined,
     agent: typeof event.agent === 'string' && event.agent ? event.agent : undefined,
+    nativeAnchor: event.nativeAnchor && typeof event.nativeAnchor === 'object' ? { ...event.nativeAnchor } : undefined,
     cancelled: event.cancelled === true ? true : undefined,
     revises: typeof event.revises === 'string' && event.revises ? event.revises : undefined,
     patch: event.patch && typeof event.patch.old === 'string' && typeof event.patch.new === 'string' ? { old: event.patch.old, new: event.patch.new } : undefined,
@@ -166,6 +167,9 @@ function applyEvent(current, event) {
       if (typeof event.title === 'string') existing.title = event.title;
       if (typeof event.tool === 'string' && event.tool) existing.tool = event.tool;
       if (typeof event.model === 'string') existing.model = event.model;
+      if (typeof event.effort === 'string') existing.effort = event.effort;
+      if (typeof event.contextMode === 'string') existing.contextMode = event.contextMode;
+      if (Number.isSafeInteger(event.cachedInputTokens)) existing.cachedInputTokens = event.cachedInputTokens;
       if (typeof event.agent === 'string' && event.agent) existing.agent = event.agent;
       if (typeof event.nativeSessionId === 'string' && event.nativeSessionId) existing.nativeSessionId = event.nativeSessionId;
       else if (event.nativeSessionId === null) existing.nativeSessionId = null;
@@ -178,6 +182,9 @@ function applyEvent(current, event) {
       title: typeof event.title === 'string' ? event.title : '',
       tool: typeof event.tool === 'string' && event.tool ? event.tool : null,
       model: typeof event.model === 'string' ? event.model : '',
+      effort: typeof event.effort === 'string' ? event.effort : '',
+      contextMode: event.contextMode || null,
+      cachedInputTokens: Number.isSafeInteger(event.cachedInputTokens) ? event.cachedInputTokens : null,
       agent: typeof event.agent === 'string' && event.agent ? event.agent : null,
       nativeSessionId: typeof event.nativeSessionId === 'string' && event.nativeSessionId ? event.nativeSessionId : null,
       time: typeof event.time === 'string' ? event.time : '',

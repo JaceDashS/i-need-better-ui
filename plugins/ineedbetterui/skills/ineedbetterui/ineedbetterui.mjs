@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
 import fs from 'node:fs';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP_NAME, realProjectPath, recordsDirFor, sessionIdFor } from './lib/paths.mjs';
@@ -411,6 +412,7 @@ export async function startProjectServer(feature = {}) {
     }
   });
   let blockedTerminal = null;
+  const sideTokens = new Map();
   const agentHookIssue = (agent, tool) => checkAgentRecordingHooks({
     recordsDir: sessionDir, agent, tool, homeDir: feature.hookHomeDir
   });
@@ -591,6 +593,11 @@ export async function startProjectServer(feature = {}) {
     registerAgent,
     updateAgentSession
   };
+  chatApiContext.openSideScope = threadId => {
+    const token = randomBytes(24).toString('base64url');
+    sideTokens.set(token, threadId);
+    return { token, close: () => sideTokens.delete(token) };
+  };
 
   async function handleApi(req, res, url) {
     releaseExpiredOutlineClaims();
@@ -704,6 +711,10 @@ export async function startProjectServer(feature = {}) {
     return (async () => {
       try {
         const url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
+        const sideThreadId = sideTokens.get(req.headers['x-ineedbetterui-agent']);
+        if (sideThreadId && (req.method !== 'GET' || url.pathname !== `/api/threads/${sideThreadId}/context`)) {
+          return jsonResponse(res, 403, { ok: false, error: 'This credential is limited to one side chat.' });
+        }
         res.writer = identify(req);
         if (serverRuntime.isLoopbackRequest(req) && req.headers['x-ineedbetterui-outline-owner']) {
           const owner = parseOutlineOwnerHeader(String(req.headers['x-ineedbetterui-outline-owner']));
