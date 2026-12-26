@@ -945,7 +945,7 @@
   }
   function openSpawnModal() {
     if (!chatSpawnOverlay || chatBusy) return;
-    if (Object.keys(chatToolOptions).length === 0) void loadChatTools();
+    void loadChatTools();
     renderSpawnPicker(chatToolSelect, chatModelSelect, chatEffortSelect, chatSpawnConfirm);
     chatSpawnOverlay.hidden = false;
     if (chatToolSelect && !chatToolSelect.disabled) chatToolSelect.focus();

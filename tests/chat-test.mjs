@@ -248,6 +248,9 @@ const optionProbeRunner = createAgentRunner({
       if (String(bin).includes('agy') || (Array.isArray(args) && args.includes('models'))) {
         child.stdout.emit('data', 'gemini-3.1-pro-high\tGemini 3.1 Pro (High)\n');
         child.emit('close', 0);
+      } else if (args.includes('--help')) {
+        child.stdout.emit('data', '--effort <level>  Effort level for the current session\n  (low, medium, high)');
+        child.emit('close', 0);
       } else if (String(bin).includes('claude') || (Array.isArray(args) && args.includes('status'))) {
         child.stdout.emit('data', JSON.stringify({ loggedIn: true }));
         child.emit('close', 0);
@@ -265,8 +268,11 @@ check(
   'detectToolOptions returns available and loggedIn booleans per tool and prefetchToolOptions warms the 60s cache',
   probedOptions.antigravity?.available === true &&
     probedOptions.antigravity?.loggedIn === true &&
+    probedOptions.antigravity.models[0].efforts.join(',') === 'high' &&
+    probedOptions.antigravity.models[0].defaultEffort === 'high' &&
     probedOptions.claude?.available === true &&
     probedOptions.claude?.loggedIn === true &&
+    probedOptions.claude.models[0].efforts.join(',') === 'low,medium,high' &&
     probedOptions.codex?.available === false &&
     probedOptions.codex?.loggedIn === false &&
     spawnsAfterPrefetch > 0 &&

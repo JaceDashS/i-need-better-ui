@@ -333,12 +333,15 @@ async function detectAntigravityOptions({ whichImpl = defaultWhich, spawnImpl = 
           const tabIdx = line.indexOf('\t');
           const id = (tabIdx >= 0 ? line.slice(0, tabIdx) : line).trim();
           const label = (tabIdx >= 0 ? line.slice(tabIdx + 1) : line).trim() || id;
-          if (!id) continue;
+          if (!/^[a-z0-9][a-z0-9._:-]*$/i.test(id)) continue;
+          const variantEffort = DEFAULT_AGY_EFFORTS.find(level =>
+            id.endsWith(`-${level}`) && label.toLowerCase().endsWith(`(${level})`)
+          );
           parsedModels.push({
             id,
             label,
-            efforts: DEFAULT_AGY_EFFORTS,
-            defaultEffort: 'medium'
+            efforts: variantEffort ? [variantEffort] : DEFAULT_AGY_EFFORTS,
+            defaultEffort: variantEffort || 'medium'
           });
         }
       }
@@ -391,6 +394,7 @@ async function detectCodexOptions({ whichImpl = defaultWhich, spawnImpl = spawn 
     const list = Array.isArray(parsed?.models) ? parsed.models : [];
     const models = list
       .filter(m => m && typeof m.slug === 'string' && m.slug.trim() && m.visibility !== 'hide')
+      .sort((a, b) => (a.priority ?? Infinity) - (b.priority ?? Infinity))
       .map(m => {
         const efforts = Array.isArray(m.supported_reasoning_levels)
           ? m.supported_reasoning_levels
@@ -439,6 +443,7 @@ async function detectClaudeOptions({ whichImpl = defaultWhich, spawnImpl = spawn
   const claudeHome = process.env.CLAUDE_CONFIG_DIR && process.env.CLAUDE_CONFIG_DIR.trim()
     ? process.env.CLAUDE_CONFIG_DIR.trim()
     : join(homedir(), '.claude');
+  const help = available ? execProbe('claude', ['--help'], { timeoutMs: 2500, spawnImpl }) : null;
   let loggedIn = false;
   if (available) {
     let parsedAuth = false;
@@ -467,15 +472,20 @@ async function detectClaudeOptions({ whichImpl = defaultWhich, spawnImpl = spawn
       configuredModel = parsed.model.trim();
     }
   } catch {}
-  const baseAliases = [
-    { id: '', label: 'Default (latest)', efforts: DEFAULT_CLAUDE_EFFORTS, defaultEffort: 'medium' },
-    { id: 'sonnet', label: 'sonnet', efforts: DEFAULT_CLAUDE_EFFORTS, defaultEffort: 'medium' },
-    { id: 'opus', label: 'opus', efforts: DEFAULT_CLAUDE_EFFORTS, defaultEffort: 'medium' },
-    { id: 'haiku', label: 'haiku', efforts: DEFAULT_CLAUDE_EFFORTS, defaultEffort: 'medium' }
-  ];
+  const helpText = (await help)?.stdout || '';
+  const effortList = /--effort[^\r\n]*\s*\(([a-z, |]+)\)/i.exec(helpText)?.[1] || '';
+  const advertisedEfforts = effortList.toLowerCase().split(/[, |]+/).filter(level => ALLOWED_EFFORTS.has(level));
+  const efforts = advertisedEfforts.length ? advertisedEfforts : DEFAULT_CLAUDE_EFFORTS;
+  const defaultEffort = efforts.includes('medium') ? 'medium' : efforts[0];
+  const baseAliases = ['', 'sonnet', 'opus', 'haiku'].map(id => ({
+    id,
+    label: id || 'CLI default',
+    efforts,
+    defaultEffort
+  }));
   const models = configuredModel && !baseAliases.some(m => m.id === configuredModel)
     ? [
-      { id: configuredModel, label: configuredModel, efforts: DEFAULT_CLAUDE_EFFORTS, defaultEffort: 'medium' },
+      { id: configuredModel, label: configuredModel, efforts, defaultEffort },
       ...baseAliases
     ]
     : baseAliases;
@@ -484,7 +494,7 @@ async function detectClaudeOptions({ whichImpl = defaultWhich, spawnImpl = spawn
     loggedIn,
     models,
     defaultModel: configuredModel || models[0].id,
-    defaultEffort: 'medium'
+    defaultEffort
   };
 }
 
