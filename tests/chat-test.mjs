@@ -273,12 +273,13 @@ const optionProbeRunner = createAgentRunner({
     child.stdout = new EventEmitter();
     child.stderr = new EventEmitter();
     child.kill = () => {};
-    setImmediate(() => {
+    // agy asks its server for the models, which takes longer than three seconds.
+    setTimeout(() => {
       if (String(bin).includes('agy') || (Array.isArray(args) && args.includes('models'))) {
         child.stdout.emit('data', 'gemini-3.1-pro-high\tGemini 3.1 Pro (High)\n');
         child.emit('close', 0);
       } else if (args.includes('--help')) {
-        child.stdout.emit('data', '--effort <level>  Effort level for the current session\n  (low, medium, high)');
+        child.stdout.emit('data', "--effort <level>  Effort level for the current session\n  (low, medium, high)\n  --model <model>  Use an alias for the latest model (e.g.\n    'fable', 'opus', or 'sonnet') or a\n    model's full name.\n  -n, --name <name>  Set a 'display' name");
         child.emit('close', 0);
       } else if (String(bin).includes('claude') || (Array.isArray(args) && args.includes('status'))) {
         child.stdout.emit('data', JSON.stringify({ loggedIn: true }));
@@ -286,7 +287,7 @@ const optionProbeRunner = createAgentRunner({
       } else {
         child.emit('close', 1);
       }
-    });
+    }, String(bin).includes('agy') ? 3200 : 0);
     return child;
   }
 });
@@ -307,6 +308,12 @@ check(
     spawnsAfterPrefetch > 0 &&
     probeSpawnCount === spawnsAfterPrefetch,
   { probedOptions, spawnsAfterPrefetch, probeSpawnCount }
+);
+
+check(
+  'Claude models start with the aliases its help names, then the known ones',
+  probedOptions.claude.models.slice(-5).map(model => model.id).join() === ',fable,opus,sonnet,haiku',
+  probedOptions.claude.models.map(model => model.id)
 );
 
 // ---------- 2. Integration tests for /api/chat/* with mock agentRunner ----------

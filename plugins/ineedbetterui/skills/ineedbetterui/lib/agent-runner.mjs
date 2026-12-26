@@ -270,6 +270,10 @@ function defaultWhich(binary) {
 
 const DEFAULT_TURN_TIMEOUT_MS = 15 * 60 * 1000;
 const TOOL_OPTIONS_CACHE_TTL_MS = 60 * 1000;
+// `agy models` asks its server and was measured at 3.0-3.7 s; a probe cut short
+// reads as a tool that is not signed in and hides it. Probes run at startup, in
+// the background, so a generous limit costs nothing when they answer.
+const PROBE_TIMEOUT_MS = 10 * 1000;
 const DEFAULT_AGY_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const DEFAULT_CLAUDE_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const DEFAULT_CODEX_EFFORTS = ['low', 'medium', 'high', 'xhigh'];
@@ -283,7 +287,7 @@ function nonEmptyFile(filePath) {
   }
 }
 
-function execProbe(rawBin, rawArgs, { timeoutMs = 2500, spawnImpl = spawn } = {}) {
+function execProbe(rawBin, rawArgs, { timeoutMs = PROBE_TIMEOUT_MS, spawnImpl = spawn } = {}) {
   return new Promise(resolve => {
     const bin = spawnImpl === spawn && process.platform === 'win32' ? resolveWindowsBinary(rawBin) : rawBin;
     const isWinCmd = spawnImpl === spawn && process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
@@ -345,7 +349,7 @@ async function detectAntigravityOptions({ whichImpl = defaultWhich, spawnImpl = 
   const parsedModels = [];
   if (available) {
     try {
-      const res = await execProbe('agy', ['models'], { timeoutMs: 3000, spawnImpl });
+      const res = await execProbe('agy', ['models'], { spawnImpl });
       if (res.code === 0 && typeof res.stdout === 'string' && res.stdout.trim()) {
         for (const rawLine of res.stdout.split(/\r?\n/)) {
           const line = rawLine.trim();
@@ -400,7 +404,7 @@ async function detectCodexOptions({ whichImpl = defaultWhich, spawnImpl = spawn 
       loggedIn = true;
     } else {
       try {
-        const res = await execProbe('codex', ['login', 'status'], { timeoutMs: 2500, spawnImpl });
+        const res = await execProbe('codex', ['login', 'status'], { spawnImpl });
         const out = `${res.stdout}\n${res.stderr}`.toLowerCase();
         loggedIn = res.code === 0 && !out.includes('not logged in') && !out.includes('logged out');
       } catch {
@@ -463,12 +467,12 @@ async function detectClaudeOptions({ whichImpl = defaultWhich, spawnImpl = spawn
   const claudeHome = process.env.CLAUDE_CONFIG_DIR && process.env.CLAUDE_CONFIG_DIR.trim()
     ? process.env.CLAUDE_CONFIG_DIR.trim()
     : join(homedir(), '.claude');
-  const help = available ? execProbe('claude', ['--help'], { timeoutMs: 2500, spawnImpl }) : null;
+  const help = available ? execProbe('claude', ['--help'], { spawnImpl }) : null;
   let loggedIn = false;
   if (available) {
     let parsedAuth = false;
     try {
-      const res = await execProbe('claude', ['auth', 'status'], { timeoutMs: 2500, spawnImpl });
+      const res = await execProbe('claude', ['auth', 'status'], { spawnImpl });
       if (typeof res.stdout === 'string' && res.stdout.trim()) {
         const parsed = JSON.parse(res.stdout.trim());
         if (parsed && typeof parsed === 'object' && 'loggedIn' in parsed) {
@@ -497,7 +501,12 @@ async function detectClaudeOptions({ whichImpl = defaultWhich, spawnImpl = spawn
   const advertisedEfforts = effortList.toLowerCase().split(/[, |]+/).filter(level => ALLOWED_EFFORTS.has(level));
   const efforts = advertisedEfforts.length ? advertisedEfforts : DEFAULT_CLAUDE_EFFORTS;
   const defaultEffort = efforts.includes('medium') ? 'medium' : efforts[0];
-  const baseAliases = ['', 'sonnet', 'opus', 'haiku'].map(id => ({
+  // The help names the current aliases, such as 'fable'; the known ones follow,
+  // since it lists only examples.
+  const modelHelp = /--model <model>([\s\S]*?)\n\s*-/.exec(helpText)?.[1] || '';
+  const advertisedAliases = [...modelHelp.matchAll(/'([a-z][a-z0-9-]*)'/g)].map(match => match[1]);
+  const aliases = new Set(['', ...advertisedAliases, 'opus', 'sonnet', 'haiku']);
+  const baseAliases = [...aliases].map(id => ({
     id,
     label: id || 'CLI default',
     efforts,
