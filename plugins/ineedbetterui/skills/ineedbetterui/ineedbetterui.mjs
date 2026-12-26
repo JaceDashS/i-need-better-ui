@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { APP_NAME, realProjectPath, recordsDirFor, sessionIdFor } from './lib/paths.mjs';
 import { ingestLine, loadRuntime, QUESTION_MODES } from './lib/transcript.mjs';
 import { answerBrief, nextHint, publicEntry, SHORT_REMINDER, syncResult } from './lib/sync.mjs';
-import { activeOutlineItem, derivedOutline, mergeOutlineEdit, pageOutline, readOutlineInput, releaseOutlineClaim, stepOutlineStatus, touchOutlineClaim } from './lib/outline.mjs';
+import { activeOutlineItem, derivedOutline, expireOutlineClaims, mergeOutlineEdit, pageOutline, readOutlineInput, releaseOutlineClaim, stepOutlineStatus, touchOutlineClaim } from './lib/outline.mjs';
 import { createOutlineLinkStore, parseOutlineOwnerHeader } from './lib/outline-link.mjs';
 import { applyPatch, BROKEN_TEXT_HINT, brokenTextPath, enforceResponseLimit, refuseFinal, requiredText, statusError } from './lib/checks.mjs';
 import { handleReadRoutes } from './lib/api/read.mjs';
@@ -22,7 +22,7 @@ import { createAgentRunner } from './lib/agent-runner.mjs';
 import { detectHookStatus } from './lib/hooks.mjs';
 import { createProjectInfoStore } from './lib/project-info.mjs';
 import { createServerRuntime } from './lib/server-runtime.mjs';
-import { createAnswerWatch, PROMPT_MS, QUIET_MS } from './lib/answer-watch.mjs';
+import { createAnswerWatch, INACTIVITY_TIMEOUT_MS, PROMPT_MS, QUIET_MS } from './lib/answer-watch.mjs';
 
 export async function startProjectServer(feature = {}) {
   const MAX_REQUEST_BYTES = 2_000_000;
@@ -165,6 +165,20 @@ export async function startProjectServer(feature = {}) {
     };
   }
 
+  function releaseExpiredOutlineClaims() {
+    const current = runtime.current.outline.items;
+    const items = expireOutlineClaims(current);
+    if (items !== current) appendEvent({ t: 'outline', time: nowIso(), items });
+  }
+
+  function recordOutlineHeartbeat(owner) {
+    releaseExpiredOutlineClaims();
+    const time = nowIso();
+    if (!touchOutlineClaim([...runtime.current.outline.items], owner, time)) return false;
+    appendEvent({ t: 'outline-heartbeat', time, owner });
+    return true;
+  }
+
   async function touchAgentOutlineClaim(res) {
     const owner = agentOutlineOwner(res);
     if (!owner) return false;
@@ -172,15 +186,20 @@ export async function startProjectServer(feature = {}) {
       await outlineLinkStore.fetchCachedOutline({ owner: { ...owner, touch: true } });
       return true;
     }
-    return touchOutlineClaim(runtime.current.outline.items, owner, nowIso());
+    return recordOutlineHeartbeat(owner);
   }
 
-  function writeResponse(res, status, payload, knownHead, ownHash = null, { brief = false } = {}) {
+  function writeResponse(res, status, payload, knownHead, ownHash = null, { brief = false, outlineEdit = false } = {}) {
     const sync = syncResult(runtime, knownHead, { ownHash });
     const owner = agentOutlineOwner(res);
     const items = currentOutlineItems();
     const briefField = brief ? { brief: answerBrief(runtime, sync, activeReplyTarget(), activeOutlineItem(items, owner)) } : {};
-    return jsonResponse(res, status, { ok: true, ...payload, ...briefField, ...outlineVersionField(), state: responseState(res), sync, next: nextHint(runtime, res.writer, sync, activeReplyTarget(), items, owner) });
+    const next = nextHint(runtime, res.writer, sync, activeReplyTarget(), items, owner);
+    const { answering } = runtime.current;
+    const editingHint = outlineEdit && answering.open && answering.agent === res.writer
+      ? ' Keep reporting progress while editing the outline. Once finished, record one reply summarizing what changed.'
+      : '';
+    return jsonResponse(res, status, { ok: true, ...payload, ...briefField, ...outlineVersionField(), state: responseState(res), sync, next: next + editingHint });
   }
 
 
@@ -318,13 +337,11 @@ export async function startProjectServer(feature = {}) {
 
   // An answer is locked from the moment a question is recorded until the reply
   // to it, so answers never interleave. One question takes one reply: a reply too
-  // long for the limit is written shorter, never split in two. An answer nobody
-  // gives unlocks after ANSWER_LOCK_MS, so a stopped agent cannot block it for good.
-  const ANSWER_LOCK_MS = 10 * 60 * 1000;
-
+  // long for the limit is written shorter, never split in two. An idle answer
+  // unlocks after the inactivity timeout, so a stopped agent cannot block it for good.
   function answerLocked() {
     const { answering } = runtime.current;
-    return answering.open && Date.now() - Date.parse(answering.since) < ANSWER_LOCK_MS;
+    return answering.open && Date.now() - Date.parse(answering.since) < INACTIVITY_TIMEOUT_MS;
   }
 
   // The test suites shorten the progress clock; nothing else sets these.
@@ -461,7 +478,7 @@ export async function startProjectServer(feature = {}) {
     mergeOutlineEdit,
     stepOutlineStatus,
     releaseOutlineClaim,
-    touchOutlineClaim
+    recordOutlineHeartbeat
   };
 
   const mutationApiContext = {
@@ -524,6 +541,7 @@ export async function startProjectServer(feature = {}) {
   };
 
   async function handleApi(req, res, url) {
+    releaseExpiredOutlineClaims();
     if (await handleChatRoutes(req, res, url, chatApiContext)) return;
 
     if (await handleThreadRoutes(req, res, url, chatApiContext)) return;
@@ -630,12 +648,21 @@ export async function startProjectServer(feature = {}) {
   await devTools?.beforeStart();
   await serverRuntime.start();
   runtime = loadRuntime(readTranscript());
+  const claimTimer = setInterval(() => {
+    try {
+      releaseExpiredOutlineClaims();
+    } catch (error) {
+      console.error(`Could not release expired outline claims: ${error.message}`);
+    }
+  }, 1000);
+  claimTimer.unref();
   const port = serverRuntime.state().serverPort;
   return {
     port,
     url: port ? `http://127.0.0.1:${port}` : null,
     serverRuntime,
     stop: async () => {
+      clearInterval(claimTimer);
       outlineLinkStore.close();
       for (const [, waiter] of inboxWaiters) {
         if (waiter.timer) clearTimeout(waiter.timer);

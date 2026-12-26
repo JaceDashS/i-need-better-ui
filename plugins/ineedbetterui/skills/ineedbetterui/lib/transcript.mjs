@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { touchOutlineClaim } from './outline.mjs';
 
 const DEFAULT_MAX_RESPONSE_CHARS = 3_000;
 const DEFAULT_MESSAGE_BATCH_SIZE = 20;
@@ -7,7 +8,7 @@ export const QUESTION_MODES = new Set(['cleaned', 'raw']);
 
 // Events that only switch a current value; kept out of the hash chain.
 // reply-target is the older name of pin-reply and is still read.
-const STATE_EVENTS = new Set(['pin', 'pin-reply', 'reply-target', 'settings', 'broadcast', 'outline', 'thread', 'thread-entry']);
+const STATE_EVENTS = new Set(['pin', 'pin-reply', 'reply-target', 'settings', 'broadcast', 'outline', 'outline-heartbeat', 'thread', 'thread-entry']);
 
 function normalizeQr(value) {
   if (!value || !Number.isInteger(value.size) || value.size < 21 || value.size > 177 || typeof value.modules !== 'string') return null;
@@ -123,6 +124,10 @@ function applyEvent(current, event) {
   }
   if (event.t === 'outline') {
     current.outline = { items: Array.isArray(event.items) ? event.items : [] };
+    return;
+  }
+  if (event.t === 'outline-heartbeat' && Number.isFinite(Date.parse(event.time))) {
+    touchOutlineClaim(current.outline.items, event.owner, event.time);
     return;
   }
   if (event.t === 'pin-reply' || event.t === 'reply-target') {

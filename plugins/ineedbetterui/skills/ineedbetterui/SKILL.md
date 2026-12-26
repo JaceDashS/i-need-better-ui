@@ -98,6 +98,7 @@ Recording a question opens your answer; recording your reply closes it. **One qu
 
 For outline payloads and version rules, read the Outline section of [references/reference.md](references/reference.md) only when creating or changing one.
 
+- If the user asks you to edit the outline, record the question and send progress before editing. Keep reporting progress while the edit is in flight and record one reply summarizing the result when finished.
 - Start a batch with the complete ordered outline. Keep titles in the conversation's language. An item may carry an optional `description` (Markdown task details or completion criteria, hidden from the UI and returned in `GET /api/outline` and active `brief.outline`).
 - **Move the outline with the work, one step at a time.** Mark a step `active` when you start it, and `done` when it is finished, before you start the next one. Never work on a step that is not `active`, and never catch several steps up at once afterwards. Only steps without sub-items take a status, and each move is one step along `pending` → `active` → `done`:
 
@@ -108,6 +109,7 @@ For outline payloads and version rules, read the Outline section of [references/
 
 - Finish `report` items and continue to the next step. For a `decision` item, give the choices, impact and recommendation, then wait for the user.
 - When multiple agents share an outline (or link across ports with `ineedbetterui outline link --port <port>`), marking a step `active` claims it for you. If `PATCH /api/outline/status` returns `409` naming another owner, do not work on that step; read `GET /api/outline` and claim a different `pending` step instead.
+- Claims expire after 10 minutes without activity, like the answer lock. Report progress while working to keep your claim. If your claim expires, check the outline and reclaim the step before resuming work on it.
 - While steps remain, `next` names the active step and what to move; follow it.
 - Never clear the outline. When the last step is `done`, leave it standing; only the user clears it from the page.
 

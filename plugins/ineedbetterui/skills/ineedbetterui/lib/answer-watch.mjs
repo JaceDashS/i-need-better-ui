@@ -8,6 +8,7 @@
 // the next progress clears it.
 export const PROMPT_MS = 3 * 60 * 1000;
 export const QUIET_MS = 5 * 60 * 1000;
+export const INACTIVITY_TIMEOUT_MS = 10 * 60 * 1000;
 
 export function createAnswerWatch({ answering, locked, notifyWatchers, bumpState, promptMs = PROMPT_MS, quietMs = QUIET_MS }) {
   let waiter = null;

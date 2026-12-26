@@ -28,7 +28,7 @@
 | 체인 | `cancel`(예전 이름 `turn`) | 사용자가 열린 답변을 취소함. 질문에 `cancelled` 표시 |
 | 체인 | `reset` | 빈 대화로 새로 시작 |
 | 체인(이전 형식) | `note`, `revision` | 재생은 되지만 API는 새로 받지 않음 |
-| 상태 전환 | `pin`, `pin-reply`(예전 이름 `reply-target`), `settings`, `outline`, `broadcast`, `thread`, `thread-entry` | 현재 값을 바꿈. 해시에 포함되지 않음 |
+| 상태 전환 | `pin`, `pin-reply`(예전 이름 `reply-target`), `settings`, `outline`, `outline-heartbeat`, `broadcast`, `thread`, `thread-entry` | 현재 값을 바꿈. 해시에 포함되지 않음 |
 
 ## Hash Chain and Head
 

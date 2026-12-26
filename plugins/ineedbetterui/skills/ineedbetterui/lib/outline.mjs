@@ -1,6 +1,8 @@
+import { INACTIVITY_TIMEOUT_MS } from './answer-watch.mjs';
+
 const OUTLINE_STATUSES = ['pending', 'active', 'done'];
 export const OUTLINE_DESCRIPTION_MAX_CHARS = 4_000;
-export const CLAIM_STALE_MS = 10 * 60 * 1000;
+export const CLAIM_STALE_MS = INACTIVITY_TIMEOUT_MS;
 
 function isChildNo(no, parentNo) {
   return no.startsWith(parentNo + '-');
@@ -18,6 +20,18 @@ export function isClaimStale(claim, now = Date.now()) {
   if (!claim || typeof claim !== 'object') return true;
   const last = Date.parse(claim.lastHeartbeatAt || claim.claimedAt || '');
   return !Number.isFinite(last) || now - last >= CLAIM_STALE_MS;
+}
+
+export function expireOutlineClaims(items, now = Date.now()) {
+  let expired = null;
+  for (const [index, item] of items.entries()) {
+    if (item.status === 'active' && item.claim && isClaimStale(item.claim, now)) {
+      expired ??= [...items];
+      const { claim, ...rest } = item;
+      expired[index] = { ...rest, status: 'pending' };
+    }
+  }
+  return expired || items;
 }
 
 function isSameClaimOwner(claim, actor) {
@@ -153,7 +167,7 @@ export function stepOutlineStatus(items, changes, actor = null) {
     const to = OUTLINE_STATUSES.indexOf(change.status);
     if (Math.abs(to - from) > 1) throw new Error(`${no} is ${item.status} and can only become ${OUTLINE_STATUSES[from + (to > from ? 1 : -1)]}.`);
     if (actor) {
-      if (item.claim && !isClaimStale(item.claim, now) && !isSameClaimOwner(item.claim, actor) && !actor.force) {
+      if (item.claim && !isSameClaimOwner(item.claim, actor) && !actor.force) {
         throw claimConflictError(no, item.claim);
       }
       if (change.status === 'active') {
@@ -183,8 +197,7 @@ export function releaseOutlineClaim(items, no, actor = null) {
   const item = next.find(entry => entry.no === targetNo);
   if (!item) throw bad(`${targetNo} is not in the outline. Read it with GET /api/outline.`);
   if (!isLeaf(items, targetNo)) throw bad(`${targetNo} has sub-items, so its status follows them. Release a sub-item instead.`);
-  const now = actor?.now ?? Date.now();
-  if (actor && !actor.force && item.claim && !isClaimStale(item.claim, now) && !isSameClaimOwner(item.claim, actor)) {
+  if (actor && !actor.force && item.claim && !isSameClaimOwner(item.claim, actor)) {
     throw claimConflictError(targetNo, item.claim);
   }
   delete item.claim;
@@ -196,7 +209,8 @@ export function touchOutlineClaim(items, owner, nowIso = new Date().toISOString(
   if (!Array.isArray(items) || !owner?.ownerAgent || !owner?.ownerSessionId) return false;
   let changed = false;
   for (const item of items) {
-    if (item.status === 'active' && isLeaf(items, item.no) && item.claim && isSameClaimOwner(item.claim, owner)) {
+    if (item.status === 'active' && item.claim && isSameClaimOwner(item.claim, owner)
+      && !isClaimStale(item.claim, Date.parse(nowIso)) && isLeaf(items, item.no)) {
       item.claim = { ...item.claim, lastHeartbeatAt: nowIso };
       changed = true;
     }

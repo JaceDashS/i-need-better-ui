@@ -26,7 +26,7 @@ export async function handleOutlineRoutes(req, res, url, context) {
   // A request that leaves the outline as it is - a retry after a lost response,
   // whose version has since moved on - writes nothing. Only a request that
   // would change something needs the current version.
-  function apply(body, existing, change) {
+  function apply(body, existing, change, responseOptions) {
     const current = body.version === runtime.outlineVersion;
     let items;
     try {
@@ -36,7 +36,7 @@ export async function handleOutlineRoutes(req, res, url, context) {
       throw error;
     }
     if (sameOutline(items, existing)) {
-      context.writeResponse(res, 200, { written: false, deduplicated: true }, body.knownHead, null);
+      context.writeResponse(res, 200, { written: false, deduplicated: true }, body.knownHead, null, responseOptions);
       return null;
     }
     if (!current) { stale(); return null; }
@@ -96,7 +96,7 @@ export async function handleOutlineRoutes(req, res, url, context) {
       return true;
     }
     if (res.outlineOwner?.touch && context.isLoopbackRequest(req)) {
-      context.touchOutlineClaim(runtime.current.outline.items, res.outlineOwner, context.nowIso());
+      context.recordOutlineHeartbeat(res.outlineOwner);
     }
     const { outline } = runtime.current;
     const items = res.fromPage ? context.pageOutline(outline.items) : context.derivedOutline(outline.items);
@@ -105,6 +105,7 @@ export async function handleOutlineRoutes(req, res, url, context) {
   }
 
   if (req.method === 'PATCH' && url.pathname === '/api/outline') {
+    const responseOptions = { outlineEdit: true };
     try {
       const body = await context.readJson(req);
       if (linked) {
@@ -114,7 +115,7 @@ export async function handleOutlineRoutes(req, res, url, context) {
           context.errorResponse(res, proxied.status, proxied.data?.error || 'Could not update the linked outline.');
           return true;
         }
-        context.writeResponse(res, 200, { written: proxied.data.written === true, ...(proxied.data.deduplicated ? { deduplicated: true } : {}) }, body.knownHead, null);
+        context.writeResponse(res, 200, { written: proxied.data.written === true, ...(proxied.data.deduplicated ? { deduplicated: true } : {}) }, body.knownHead, null, responseOptions);
         return true;
       }
       if (body.done !== undefined) throw new Error('Only the user can clear the outline, on the page. Move the remaining items to done instead.');
@@ -123,11 +124,11 @@ export async function handleOutlineRoutes(req, res, url, context) {
       let items = context.readOutlineInput(body.items);
       if (existing.length) {
         const incoming = items;
-        items = apply(body, existing, () => context.mergeOutlineEdit(existing, incoming));
+        items = apply(body, existing, () => context.mergeOutlineEdit(existing, incoming), responseOptions);
         if (!items) return true;
       }
       const ownHash = context.appendEvent({ t: 'outline', time: context.nowIso(), items });
-      context.writeResponse(res, 200, { written: true }, body.knownHead, ownHash);
+      context.writeResponse(res, 200, { written: true }, body.knownHead, ownHash, responseOptions);
     } catch (error) {
       context.errorResponse(res, error.status || 400, error.message);
     }

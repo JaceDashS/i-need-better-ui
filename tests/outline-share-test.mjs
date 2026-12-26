@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   CLAIM_STALE_MS,
   activeOutlineItem,
+  expireOutlineClaims,
   isClaimStale,
   pageOutline,
   readOutlineInput,
@@ -14,6 +15,7 @@ import {
   stepOutlineStatus,
   touchOutlineClaim
 } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/outline.mjs';
+import { loadRuntime } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/transcript.mjs';
 import { createApiClient } from './helpers/api-client.mjs';
 import { createResults } from './helpers/results.mjs';
 import { sleep, startServer, stopServer } from './helpers/server.mjs';
@@ -65,7 +67,7 @@ let spokeServer = null;
 let portBlocker = null;
 
 try {
-  // ---------- 1. Unit tests for claim lock, heartbeat, stale takeover, and pageOutline ----------
+  // ---------- 1. Unit tests for claim lock, heartbeat, and pageOutline ----------
   const t0 = Date.parse('2026-11-22T00:00:00.000Z');
   const t0Iso = new Date(t0).toISOString();
   const baseItems = readOutlineInput([
@@ -99,11 +101,24 @@ try {
   const pageItemsAt12m = pageOutline(afterB, t0 + 12 * 60 * 1000);
   check('pageOutline strips description and includes claim with stale flag', pageItemsAt12m.every(item => !('description' in item)) && pageItemsAt12m[1].claim?.stale === false && pageItemsAt12m[2].claim?.stale === true, pageItemsAt12m);
 
-  const takeoverActor = { ownerAgent: 'claude-otter', ownerSessionId: 'sess-a', ownerLabel: 'hub-project', now: t0 + 1_000 + CLAIM_STALE_MS, nowIso: new Date(t0 + 1_000 + CLAIM_STALE_MS).toISOString() };
-  const afterTakeover = stepOutlineStatus(afterB, [{ no: '3', status: 'active' }], takeoverActor);
-  check('stale claim (>= 10 min) can be taken over by another agent without 409', afterTakeover[2].claim?.ownerAgent === 'claude-otter' && afterTakeover[2].claim?.ownerSessionId === 'sess-a', afterTakeover[2]);
+  const expiresAt = t0 + 1_000 + CLAIM_STALE_MS;
+  const takeoverActor = { ...actorA, now: expiresAt, nowIso: new Date(expiresAt).toISOString() };
+  const expired = expireOutlineClaims(afterB, expiresAt);
+  check('ten minutes of silence releases the claim and leaves other claims active',
+    expireOutlineClaims(afterB, expiresAt - 1) === afterB &&
+      expired[2].status === 'pending' && !expired[2].claim && expired[1].status === 'active', expired);
+  check('an expired claim cannot be revived by late progress and can be claimed again',
+    !touchOutlineClaim(afterB, actorB, takeoverActor.nowIso) &&
+      stepOutlineStatus(expired, [{ no: '3', status: 'active' }], takeoverActor)[2].claim.ownerAgent === actorA.ownerAgent);
 
-  const released = releaseOutlineClaim(afterTakeover, '2', actorA);
+  const outlineLine = JSON.stringify({ t: 'outline', items: afterA });
+  const heartbeatLine = JSON.stringify({ t: 'outline-heartbeat', owner: actorA, time: new Date(t8m).toISOString() });
+  const replayed = loadRuntime(Buffer.from(outlineLine + '\n' + heartbeatLine));
+  check('heartbeat survives replay without changing the outline version or conversation head',
+    replayed.outlineVersion === 1 && replayed.head === loadRuntime().head &&
+      replayed.current.outline.items[1].claim.lastHeartbeatAt === new Date(t8m).toISOString());
+
+  const released = releaseOutlineClaim(afterB, '2', actorA);
   check('releaseOutlineClaim removes claim and resets active leaf to pending', released[1].status === 'pending' && released[1].claim === undefined, released[1]);
 
   // ---------- 2. Server claim lock & Hub-Spoke port sharing tests ----------
@@ -148,6 +163,15 @@ try {
   // Verify brief.outline and entry.outlineNo scoping per agent on hub
   const q1 = await callHub('POST', '/api/entries', { kind: 'question', rawBody: 'work on 2', cleanedBody: 'Work on 2.' }, asHub1);
   check('hub agent 1 brief.outline matches its own claimed step 2 and includes description', q1.status === 201 && q1.data.brief?.outline?.no === '2' && q1.data.brief?.outline?.description === 'Spec for step 2', q1.data.brief);
+  const progress = await callHub('POST', '/api/progress', { text: 'Updating the outline' }, asHub1);
+  const edited = await callHub('PATCH', '/api/outline', {
+    version: q1.data.outlineVersion,
+    items: outlinePayload.items.map(item => item.no === '1' ? { ...item, title: 'Architecture update' } : item)
+  }, asHub1);
+  check('editing during a conversation keeps progress visible and prompts for one reply',
+    progress.status === 200 && edited.status === 200 && edited.data.state.answering.progress === 'Updating the outline' &&
+      edited.data.state.answering.open === true && edited.data.next.includes('record one reply summarizing what changed'),
+    edited.data);
   const r1 = await callHub('POST', '/api/entries', { kind: 'report', body: 'Step 2 progress report' }, asHub1);
   check('hub agent 1 reply outlineNo matches its own claimed step 2', r1.status === 201 && r1.data.entry?.outlineNo === '2', r1.data.entry);
 
@@ -258,6 +282,32 @@ try {
   // CLI unlink
   const cliUnlink = runCli(spokeDir, ['outline', 'unlink']);
   check('CLI ineedbetterui outline unlink removes link and restores local outline', cliUnlink.code === 0 && cliUnlink.data?.linked === false && (await callSpoke('GET', '/api/outline')).data.items.length === 0, cliUnlink);
+
+  // Seed an almost-expired claim so the running server can release it without a request.
+  const idleProject = path.join(tmp, 'idle-project');
+  const idleRecords = path.join(idleProject, 'node_modules', '.ineedbetterui');
+  fs.mkdirSync(idleRecords, { recursive: true });
+  const idleTranscript = path.join(idleRecords, 'transcript.jsonl');
+  const nearlyIdle = Date.now() - CLAIM_STALE_MS + 1500;
+  const idleItems = stepOutlineStatus(baseItems, [{ no: '1', status: 'active' }], {
+    ...actorA, now: nearlyIdle, nowIso: new Date(nearlyIdle).toISOString()
+  });
+  fs.writeFileSync(idleTranscript, JSON.stringify({ t: 'outline', items: idleItems }) + '\n');
+  const idleServer = startServer(idleProject);
+  try {
+    await idleServer.ready;
+    const deadline = Date.now() + 4000;
+    let replay;
+    do {
+      await sleep(100);
+      replay = loadRuntime(fs.readFileSync(idleTranscript));
+    } while (replay.outlineVersion < 2 && Date.now() < deadline);
+    check('the running server releases claims and persists pending status without an API request',
+      replay.outlineVersion === 2 && replay.current.outline.items[0].status === 'pending' &&
+        !replay.current.outline.items[0].claim, replay.current.outline.items[0]);
+  } finally {
+    await stopServer(idleServer, 250);
+  }
 } finally {
   await closeHttpServer(portBlocker);
   await Promise.all([stopServer(spokeServer, 300), stopServer(hubServer, 300)]);
