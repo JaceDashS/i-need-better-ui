@@ -195,7 +195,7 @@
 
 ## Repository link
 - Definition: The GitHub source link shown beside the contact email in Settings.
-- Code: `.settings-contact`, `https://github.com/JaceDashS/ineedbetterui`
+- Code: `.settings-contact`, `https://github.com/JaceDashS/i-need-better-ui`
 - Notes: Opens in a separate tab in both local and broadcast views.
 
 ## Broadcast skill

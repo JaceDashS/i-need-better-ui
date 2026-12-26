@@ -11,13 +11,13 @@
   ],
   "author": "jacedashs",
   "license": "MIT",
-  "homepage": "https://github.com/JaceDashS/ineedbetterui#readme",
+  "homepage": "https://github.com/JaceDashS/i-need-better-ui#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/JaceDashS/ineedbetterui.git"
+    "url": "git+https://github.com/JaceDashS/i-need-better-ui.git"
   },
   "bugs": {
-    "url": "https://github.com/JaceDashS/ineedbetterui/issues"
+    "url": "https://github.com/JaceDashS/i-need-better-ui/issues"
   },
   "bin": {
     "ineedbetterui": "bin/ineedbetterui.mjs"

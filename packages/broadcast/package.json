@@ -10,14 +10,14 @@
   ],
   "author": "jacedashs",
   "license": "MIT",
-  "homepage": "https://github.com/JaceDashS/ineedbetterui/tree/main/packages/broadcast#readme",
+  "homepage": "https://github.com/JaceDashS/i-need-better-ui/tree/main/packages/broadcast#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/JaceDashS/ineedbetterui.git",
+    "url": "git+https://github.com/JaceDashS/i-need-better-ui.git",
     "directory": "packages/broadcast"
   },
   "bugs": {
-    "url": "https://github.com/JaceDashS/ineedbetterui/issues"
+    "url": "https://github.com/JaceDashS/i-need-better-ui/issues"
   },
   "type": "module",
   "bin": {
