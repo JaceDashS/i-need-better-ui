@@ -57,6 +57,17 @@ If your package manager skips install scripts (for example `--ignore-scripts`, p
 ineedbetterui install
 ```
 
+### Install with the skills CLI
+
+`npx skills add JaceDashS/ineedbetterui` copies the skill only. Recording also needs the `ineedbetterui` command, so install the npm package as well:
+
+```bash
+npx skills add JaceDashS/ineedbetterui
+npm install -g @jace-s/ineedbetterui
+```
+
+The npm package leaves skill folders it did not create as they are. Update such a copy with `npx skills update`, together with the npm package. The npm install alone sets up everything, so use the skills CLI only if you manage your other skills with it.
+
 ### Learn with your AI
 
 After [starting the skill](#start-recording), ask your AI to start the tutorial, for example "Start the tutorial." Nothing else needs to be installed. The tutorial starts its own local server on a separate port with a temporary practice transcript, independently of the project server, and your messages are recorded there until you end it. It handles tutorial exercises and usage questions only; end it before requesting ordinary project work. It gives one exercise at a time and waits for your reply before continuing: open the page, see a recorded exchange, read the sidebar and its colours, follow an outline, pin and edit an answer, try settings, and learn where LAN sharing comes from. Every step on the page says what to do next. Tell it what went wrong for help, or ask to skip or pause.

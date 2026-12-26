@@ -1,6 +1,8 @@
 ---
 name: ineedbetterui-broadcast
 description: Start I Need Better UI with LAN sharing, switching an existing project server automatically while preserving its conversation. Use when the user invokes this skill or explicitly requests broadcast mode.
+metadata:
+  internal: true
 ---
 
 # I Need Better UI Broadcast

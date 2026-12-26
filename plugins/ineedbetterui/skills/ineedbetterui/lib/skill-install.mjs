@@ -36,7 +36,7 @@ function copySkill(dir, source, coreRoot, owners, version) {
 export function installSkillTargets(targets, { owner, version, coreRoot }) {
   for (const target of targets) {
     const previous = fs.existsSync(target.dir) ? ownership(readMarker(target.dir)) : {};
-    if (!previous) { console.log(`${target.tool}: skipped, ${target.dir} is not an owned installation`); continue; }
+    if (!previous) { console.log(`${target.tool}: skipped, ${target.dir} is not an owned installation. Update it with the tool that installed it, such as "npx skills update"`); continue; }
     const owners = { ...previous, [owner]: { source: target.source, coreRoot, version } };
     copySkill(target.dir, target.source, coreRoot, owners, version);
     console.log(`${target.tool}: installed ${target.dir} (use ${target.usage})`);

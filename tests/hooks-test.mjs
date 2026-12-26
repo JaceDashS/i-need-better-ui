@@ -34,6 +34,25 @@ try {
   check('a copied global skill installs the requested tool without a config directory and uses its owning package CLI',
     copiedConfig.hooks.Stop[0].hooks[0].command.includes(cliPath));
 
+  // "npx skills add" copies the skill without a marker or a CLI.
+  fs.rmSync(path.join(copiedSkill, '.ineedbetterui-install.json'));
+  const realPath = process.env.PATH;
+  const npmPrefix = path.join(tmp, 'npm-prefix');
+  const npmCli = path.join(npmPrefix, 'node_modules', '@jace-s', 'ineedbetterui', 'bin', 'ineedbetterui.mjs');
+  try {
+    process.env.PATH = npmPrefix;
+    let missing = '';
+    try { copiedHooks.installHooks({ homeDir: copiedHome, requiredTool: 'codex' }); } catch (error) { missing = error.message; }
+    check('a skill copied without the npm package names the command that installs it', missing.includes('npm install -g @jace-s/ineedbetterui'), missing);
+    fs.mkdirSync(path.dirname(npmCli), { recursive: true });
+    fs.writeFileSync(npmCli, '');
+    copiedHooks.installHooks({ homeDir: copiedHome, requiredTool: 'codex' });
+    const command = JSON.parse(fs.readFileSync(path.join(copiedHome, '.codex', 'hooks.json'), 'utf8')).hooks.Stop[0].hooks[0].command;
+    check('a skill copied without a marker uses the npm package on PATH', command.includes(npmCli), command);
+  } finally {
+    process.env.PATH = realPath;
+  }
+
   // Terminals that switch accounts name another settings folder.
   {
     const home = path.join(tmp, 'account-home');

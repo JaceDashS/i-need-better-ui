@@ -7,6 +7,22 @@ import { APP_NAME } from './paths.mjs';
 
 const SKILL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+// A skill copied by another installer, such as "npx skills add", has no CLI of
+// its own, so the globally installed npm package on PATH provides it.
+function findInstalledCli() {
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    if (!path.isAbsolute(dir)) continue;
+    // npm puts packages beside its commands on Windows and links to them elsewhere.
+    const packaged = path.join(dir, 'node_modules', '@jace-s', APP_NAME, 'bin', `${APP_NAME}.mjs`);
+    if (fs.existsSync(packaged)) return packaged;
+    try {
+      const linked = fs.realpathSync(path.join(dir, APP_NAME));
+      if (path.basename(linked) === `${APP_NAME}.mjs`) return linked;
+    } catch {}
+  }
+  return null;
+}
+
 function resolveHookCliPath() {
   // A user-level skill is a copy. Its marker points back to the package
   // that owns the CLI, while a checkout can resolve the CLI directly.
@@ -19,7 +35,9 @@ function resolveHookCliPath() {
   } catch {}
   const bundled = path.resolve(SKILL_ROOT, '..', '..', '..', '..', 'bin', 'ineedbetterui.mjs');
   if (fs.existsSync(bundled)) return bundled;
-  throw new Error('The ineedbetterui CLI was not found. Run "ineedbetterui hooks install" from a terminal.');
+  const installed = findInstalledCli();
+  if (installed) return installed;
+  throw new Error('The ineedbetterui command is not installed. Run "npm install -g @jace-s/ineedbetterui" in a terminal, then install the hooks again.');
 }
 
 const HOOK_TIMEOUT_SECONDS = 5;

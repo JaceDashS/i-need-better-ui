@@ -22,3 +22,23 @@
 - Steps: 훅 제거
 - Result: 두 폴더에서 이 앱의 훅만 사라짐
 - Test: `tests/hooks-test.mjs` → "uninstalling cleans both folders and keeps other apps' hooks"
+
+## Skill Copied Without the Npm Package
+
+- Input: `npx skills add`로 스킬만 복사했고 `ineedbetterui` 명령이 없음
+- Steps: 페이지에서 Install hooks 선택
+- Result: `npm install -g @jace-s/ineedbetterui`를 실행하라는 오류
+- Test: `tests/hooks-test.mjs` → "a skill copied without the npm package names the command that installs it"
+
+## Skill Copied with the Npm Package
+
+- Input: `npx skills add`로 복사한 스킬과 전역 npm 패키지가 함께 있음
+- Steps: 페이지에서 Install hooks 선택
+- Result: 훅이 전역 npm 패키지의 CLI를 실행
+- Test: `tests/hooks-test.mjs` → "a skill copied without a marker uses the npm package on PATH"
+
+## Skills Offered by the Skills CLI
+
+- Input: `npx skills add <저장소> --list`
+- Steps: 저장소에서 스킬 검색
+- Result: `ineedbetterui` 하나만 표시. 개발용 스킬과 방송 스킬은 숨김

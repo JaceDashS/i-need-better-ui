@@ -26,6 +26,7 @@ From the **project folder** being recorded, run the server in the background. Po
 node <skill folder>/ineedbetterui.mjs              # this computer only
 ~~~
 
+- If the `ineedbetterui` command is not found, this skill was copied without its npm package, as `npx skills add` does, and nothing can be recorded. Tell the user to run `npm install -g @jace-s/ineedbetterui`, or run it yourself if they agree, then continue with the next step.
 - Register your terminal session and **immediately start the inbox in the background**, even if hooks are missing. This makes your name appear in the browser before the first message. Then check the hooks in a separate, foreground tool call. Use `antigravity`, `claude`, or `codex` for the CLI you are using and pass the registration token as the literal value of `--token`. If the first check reports `hooks_not_active`, repeat it once in a separate call. The first check's `PostToolUse` can identify the session by its explicit token, even when registration could not:
 
 ~~~bash
