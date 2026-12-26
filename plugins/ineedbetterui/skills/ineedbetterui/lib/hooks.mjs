@@ -96,25 +96,38 @@ function writeJsonFile(filePath, data) {
   fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, 'utf8');
 }
 
-function toolPaths(homeDir) {
+// Where each tool keeps its settings. Claude Code and Codex read another folder
+// when CLAUDE_CONFIG_DIR or CODEX_HOME names one, as terminals that switch
+// accounts do. The first folder is the one the tool reads now; the usual folder
+// follows, so the hooks also work in a terminal without the variable.
+function toolDirs(homeDir, env) {
+  const dirs = (override, usual) => {
+    const active = override?.trim() ? path.resolve(override.trim()) : usual;
+    return active === usual ? [usual] : [active, usual];
+  };
   return {
-    antigravity: path.join(homeDir, '.gemini', 'config', 'hooks.json'),
-    claude: path.join(homeDir, '.claude', 'settings.json'),
-    codex: path.join(homeDir, '.codex', 'hooks.json')
+    antigravity: [path.join(homeDir, '.gemini', 'config')],
+    claude: dirs(env.CLAUDE_CONFIG_DIR, path.join(homeDir, '.claude')),
+    codex: dirs(env.CODEX_HOME, path.join(homeDir, '.codex'))
   };
 }
 
-function isToolDetected(tool, homeDir) {
-  if (tool === 'antigravity') {
-    return fs.existsSync(path.join(homeDir, '.gemini', 'config')) || fs.existsSync(path.join(homeDir, '.gemini'));
-  }
-  if (tool === 'claude') {
-    return fs.existsSync(path.join(homeDir, '.claude'));
-  }
-  if (tool === 'codex') {
-    return fs.existsSync(path.join(homeDir, '.codex'));
-  }
-  return false;
+const CONFIG_FILES = { antigravity: 'hooks.json', claude: 'settings.json', codex: 'hooks.json' };
+
+function toolPaths(homeDir, env) {
+  return Object.fromEntries(Object.entries(toolDirs(homeDir, env))
+    .map(([tool, dirs]) => [tool, dirs.map(dir => path.join(dir, CONFIG_FILES[tool]))]));
+}
+
+// A home folder passed in stands on its own; only this user's real home goes
+// together with the folders the environment names.
+function hookLocation({ homeDir, env } = {}) {
+  return { homeDir: homeDir ?? os.homedir(), env: env ?? (homeDir === undefined ? process.env : {}) };
+}
+
+function isToolDetected(tool, configPath, homeDir) {
+  if (tool === 'antigravity') return fs.existsSync(path.join(homeDir, '.gemini'));
+  return fs.existsSync(path.dirname(configPath));
 }
 
 function buildAntigravityGroup(cliPath) {
@@ -172,157 +185,101 @@ function ensureClaudeBackup(settingsPath) {
   }
 }
 
-export function installHooks({ homeDir = os.homedir(), cliPath = resolveHookCliPath(), all = false, requiredTool } = {}) {
-  const paths = toolPaths(homeDir);
+function addHooks(tool, filePath, cliPath) {
+  const config = readJsonFile(filePath);
+  const existing = config.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks) ? { ...config.hooks } : {};
+  if (tool === 'antigravity') {
+    delete config[APP_NAME];
+    config[ANTIGRAVITY_HOOK_GROUP] = buildAntigravityGroup(cliPath);
+  } else {
+    if (tool === 'claude') ensureClaudeBackup(filePath);
+    else {
+      // An older Codex layout kept the events at the top level.
+      for (const eventName of COMMAND_HOOK_EVENTS) {
+        if (!Array.isArray(config[eventName])) continue;
+        const legacyRemaining = stripOwnedEntries(config[eventName]);
+        if (legacyRemaining.length > 0) {
+          existing[eventName] = [...(Array.isArray(existing[eventName]) ? existing[eventName] : []), ...legacyRemaining];
+        }
+        delete config[eventName];
+      }
+    }
+    config.hooks = mergeEventHooks(existing, tool, cliPath);
+  }
+  writeJsonFile(filePath, config);
+}
+
+export function installHooks({ cliPath = resolveHookCliPath(), all = false, requiredTool, ...location } = {}) {
+  const { homeDir, env } = hookLocation(location);
+  const paths = toolPaths(homeDir, env);
   if (requiredTool !== undefined && (typeof requiredTool !== 'string' || !Object.hasOwn(paths, requiredTool))) {
     throw new Error('tool must be antigravity, claude, or codex.');
   }
-  const results = [];
+  return Object.entries(paths).flatMap(([tool, files]) => files.map((filePath, index) => {
+    // --all and a required tool ask for the folder the tool reads now.
+    const wanted = index === 0 && (all || tool === requiredTool);
+    if (!wanted && !isToolDetected(tool, filePath, homeDir)) return { tool, installed: false, path: filePath };
+    addHooks(tool, filePath, cliPath);
+    return { tool, installed: true, path: filePath, ...(tool === 'codex' ? { needsTrustApproval: true } : {}) };
+  }));
+}
 
-  for (const tool of ['antigravity', 'claude', 'codex']) {
-    const filePath = paths[tool];
-    const shouldInstall = all || tool === requiredTool || isToolDetected(tool, homeDir) || fs.existsSync(filePath);
-    if (!shouldInstall) {
-      results.push({ tool, installed: false, path: filePath });
-      continue;
-    }
+function removeHooks(tool, filePath) {
+  if (!fs.existsSync(filePath)) return false;
+  let config = readJsonFile(filePath);
+  if (tool === 'antigravity') {
+    if (!(APP_NAME in config) && !(ANTIGRAVITY_HOOK_GROUP in config)) return false;
+    delete config[APP_NAME];
+    delete config[ANTIGRAVITY_HOOK_GROUP];
+    writeJsonFile(filePath, config);
+    return true;
+  }
+  const hooks = config.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks) ? config.hooks : null;
+  const ownedInHooks = hasAnyEventHook(hooks);
+  const ownedAtRoot = tool === 'codex' && hasAnyEventHook(config);
+  if (!ownedInHooks && !ownedAtRoot) return false;
+  if (tool === 'claude') ensureClaudeBackup(filePath);
+  if (ownedInHooks) {
+    const cleaned = removeEventHooks(hooks);
+    if (Object.keys(cleaned).length > 0) config.hooks = cleaned;
+    else delete config.hooks;
+  }
+  if (ownedAtRoot) config = removeEventHooks(config);
+  writeJsonFile(filePath, config);
+  return true;
+}
 
+export function uninstallHooks(location) {
+  const { homeDir, env } = hookLocation(location);
+  return Object.entries(toolPaths(homeDir, env)).flatMap(([tool, files]) =>
+    files.map(filePath => ({ tool, removed: removeHooks(tool, filePath), path: filePath })));
+}
+
+function hasHooks(tool, filePath) {
+  try {
     const config = readJsonFile(filePath);
     if (tool === 'antigravity') {
-      delete config[APP_NAME];
-      config[ANTIGRAVITY_HOOK_GROUP] = buildAntigravityGroup(cliPath);
-      writeJsonFile(filePath, config);
-      results.push({ tool, installed: true, path: filePath });
-    } else if (tool === 'claude') {
-      ensureClaudeBackup(filePath);
-      const existingHooks = config.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks) ? config.hooks : {};
-      config.hooks = mergeEventHooks(existingHooks, 'claude', cliPath);
-      writeJsonFile(filePath, config);
-      results.push({ tool, installed: true, path: filePath });
-    } else if (tool === 'codex') {
-      const baseHooks = config.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks)
-        ? { ...config.hooks }
-        : {};
-      for (const eventName of COMMAND_HOOK_EVENTS) {
-        if (Array.isArray(config[eventName])) {
-          const legacyRemaining = stripOwnedEntries(config[eventName]);
-          if (legacyRemaining.length > 0) {
-            baseHooks[eventName] = [
-              ...(Array.isArray(baseHooks[eventName]) ? baseHooks[eventName] : []),
-              ...legacyRemaining
-            ];
-          }
-          delete config[eventName];
-        }
-      }
-      config.hooks = mergeEventHooks(baseHooks, 'codex', cliPath);
-      writeJsonFile(filePath, config);
-      results.push({ tool, installed: true, path: filePath, needsTrustApproval: true });
+      return [config[ANTIGRAVITY_HOOK_GROUP], config[APP_NAME]].some(group => hasEveryEventHook(group, tool));
     }
+    const grouped = config.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks);
+    return hasEveryEventHook(tool === 'codex' && !grouped ? config : config.hooks, tool);
+  } catch {
+    return false;
   }
-
-  return results;
 }
 
-export function uninstallHooks({ homeDir = os.homedir() } = {}) {
-  const paths = toolPaths(homeDir);
-  const results = [];
-
-  if (fs.existsSync(paths.antigravity)) {
-    const config = readJsonFile(paths.antigravity);
-    const hadOwned = APP_NAME in config || ANTIGRAVITY_HOOK_GROUP in config;
-    if (hadOwned) {
-      delete config[APP_NAME];
-      delete config[ANTIGRAVITY_HOOK_GROUP];
-      writeJsonFile(paths.antigravity, config);
-    }
-    results.push({ tool: 'antigravity', removed: hadOwned, path: paths.antigravity });
-  } else {
-    results.push({ tool: 'antigravity', removed: false, path: paths.antigravity });
-  }
-
-  if (fs.existsSync(paths.claude)) {
-    const config = readJsonFile(paths.claude);
-    const hooksObj = config.hooks && typeof config.hooks === 'object' ? config.hooks : null;
-    const hadOwned = hasAnyEventHook(hooksObj);
-    if (hadOwned) {
-      ensureClaudeBackup(paths.claude);
-      const cleanedHooks = removeEventHooks(hooksObj);
-      if (Object.keys(cleanedHooks).length > 0) config.hooks = cleanedHooks;
-      else delete config.hooks;
-      writeJsonFile(paths.claude, config);
-    }
-    results.push({ tool: 'claude', removed: hadOwned, path: paths.claude });
-  } else {
-    results.push({ tool: 'claude', removed: false, path: paths.claude });
-  }
-
-  if (fs.existsSync(paths.codex)) {
-    const config = readJsonFile(paths.codex);
-    const hooksObj = config.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks) ? config.hooks : null;
-    const hadOwnedInHooks = hasAnyEventHook(hooksObj);
-    const hadOwnedAtRoot = hasAnyEventHook(config);
-    const hadOwned = hadOwnedInHooks || hadOwnedAtRoot;
-    if (hadOwned) {
-      let nextConfig = { ...config };
-      if (hadOwnedInHooks && hooksObj) {
-        const cleanedHooks = removeEventHooks(hooksObj);
-        if (Object.keys(cleanedHooks).length > 0) nextConfig.hooks = cleanedHooks;
-        else delete nextConfig.hooks;
-      }
-      if (hadOwnedAtRoot) {
-        nextConfig = removeEventHooks(nextConfig);
-      }
-      writeJsonFile(paths.codex, nextConfig);
-    }
-    results.push({ tool: 'codex', removed: hadOwned, path: paths.codex });
-  } else {
-    results.push({ tool: 'codex', removed: false, path: paths.codex });
-  }
-
-  return results;
+// Judged by the file each tool reads now: hooks elsewhere do not run.
+export function detectHookStatus(location) {
+  const { homeDir, env } = hookLocation(location);
+  const tools = Object.fromEntries(Object.entries(toolPaths(homeDir, env)).map(([tool, [active]]) => [tool, hasHooks(tool, active)]));
+  return { installed: Object.values(tools).some(Boolean), tools };
 }
 
-export function detectHookStatus({ homeDir = os.homedir() } = {}) {
-  const paths = toolPaths(homeDir);
-  let antigravity = false;
-  let claude = false;
-  let codex = false;
-
-  try {
-    if (fs.existsSync(paths.antigravity)) {
-      const config = readJsonFile(paths.antigravity);
-      antigravity = [config[ANTIGRAVITY_HOOK_GROUP], config[APP_NAME]].some(group => hasEveryEventHook(group, 'antigravity'));
-    }
-  } catch {}
-
-  try {
-    if (fs.existsSync(paths.claude)) {
-      const config = readJsonFile(paths.claude);
-      claude = hasEveryEventHook(config?.hooks, 'claude');
-    }
-  } catch {}
-
-  try {
-    if (fs.existsSync(paths.codex)) {
-      const config = readJsonFile(paths.codex);
-      const group = config?.hooks && typeof config.hooks === 'object' && !Array.isArray(config.hooks)
-        ? config.hooks
-        : config;
-      codex = hasEveryEventHook(group, 'codex');
-    }
-  } catch {}
-
-  return {
-    installed: Boolean(antigravity || claude || codex),
-    tools: { antigravity, claude, codex }
-  };
-}
-
-export function checkAgentRecordingHooks({ recordsDir, agent, tool = agent?.tool, homeDir = os.homedir() }) {
-  const status = detectHookStatus({ homeDir });
-  const paths = toolPaths(homeDir);
-  const config = Object.hasOwn(paths, tool) ? paths[tool] : null;
+export function checkAgentRecordingHooks({ recordsDir, agent, tool = agent?.tool, ...location }) {
+  const { homeDir, env } = hookLocation(location);
+  const status = detectHookStatus({ homeDir, env });
+  const paths = toolPaths(homeDir, env);
+  const config = Object.hasOwn(paths, tool) ? paths[tool][0] : null;
   if (!(config ? status.tools[tool] : status.installed)) {
     return {
       code: 'hooks_not_installed',

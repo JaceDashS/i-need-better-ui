@@ -34,6 +34,34 @@ try {
   check('a copied global skill installs the requested tool without a config directory and uses its owning package CLI',
     copiedConfig.hooks.Stop[0].hooks[0].command.includes(cliPath));
 
+  // Terminals that switch accounts name another settings folder.
+  {
+    const home = path.join(tmp, 'account-home');
+    const account = path.join(tmp, 'account');
+    const env = { CLAUDE_CONFIG_DIR: path.join(account, 'claude'), CODEX_HOME: path.join(account, 'codex') };
+    const accountClaude = path.join(env.CLAUDE_CONFIG_DIR, 'settings.json');
+    const usualClaude = path.join(home, '.claude', 'settings.json');
+    for (const file of [accountClaude, usualClaude]) {
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo other-app' }] }] } }));
+    }
+    const ownedIn = file => fs.existsSync(file) && fs.readFileSync(file, 'utf8').includes('hook claude Stop');
+    const keepsOther = file => fs.readFileSync(file, 'utf8').includes('echo other-app');
+
+    installHooks({ homeDir: home, env: {}, cliPath });
+    check('hooks in the usual folder do not count while CLAUDE_CONFIG_DIR names another',
+      detectHookStatus({ homeDir: home, env: {} }).tools.claude && !detectHookStatus({ homeDir: home, env }).tools.claude);
+    const report = installHooks({ homeDir: home, env, cliPath, requiredTool: 'codex' });
+    const status = detectHookStatus({ homeDir: home, env });
+    check('installing covers the folder the environment names and the usual one',
+      status.tools.claude && status.tools.codex && ownedIn(accountClaude) && ownedIn(usualClaude), report);
+    check('a missing usual folder is not created', !fs.existsSync(path.join(home, '.codex')));
+    check('other apps\' hooks stay in both folders', keepsOther(accountClaude) && keepsOther(usualClaude));
+    uninstallHooks({ homeDir: home, env });
+    check('uninstalling cleans both folders and keeps other apps\' hooks',
+      !ownedIn(accountClaude) && !ownedIn(usualClaude) && keepsOther(accountClaude) && keepsOther(usualClaude));
+  }
+
   // ---------- 1. Hook detection, installation, idempotency, and uninstall ----------
   const initialStatus = detectHookStatus({ homeDir });
   check(

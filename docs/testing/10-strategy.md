@@ -17,6 +17,8 @@
 
 `tests/helpers/`의 도우미가 임시 폴더에서 서버를 시작하고, API 클라이언트와 결과 보고를 제공합니다.
 
+`tests/helpers/config-homes.mjs`는 물려받은 `CLAUDE_CONFIG_DIR`와 `CODEX_HOME`을 지웁니다. 테스트가 임시 `HOME`을 쓰더라도 이 변수가 남아 있으면 개발자의 실제 설정 파일에 훅을 설치하게 되기 때문입니다.
+
 `cli-test`와 `broadcast-test`는 물려받은 `npm_config_*` 환경 변수를 지운 뒤 npm을 실행합니다. `npm publish --dry-run`처럼 배포 중에 테스트가 돌 때 그 옵션이 테스트 안의 `npm install`까지 전달되지 않게 하기 위해서입니다.
 
 ## Docs Test Rules

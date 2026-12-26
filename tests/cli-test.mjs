@@ -198,10 +198,13 @@ try {
   check('project-local install does not register skills', local.code === 0 && !fs.existsSync(claudeSkill(dirs.home3)) && !fs.existsSync(codexSkill(dirs.home3)) && !fs.existsSync(antigravitySkill(dirs.home3)), local.out);
 
   // ---------- uninstall ----------
-  run(bin, ['hooks', 'install', '--all']);
+  // CODEX_HOME names the folder Codex reads, so its hooks belong there.
+  const codexHooks = () => fs.readFileSync(path.join(dirs.codex, 'hooks.json'), 'utf8');
+  const hooksInstall = run(bin, ['hooks', 'install', '--all']);
+  check('hooks install writes to the folder CODEX_HOME names', codexHooks().includes('hook codex Stop') && !fs.existsSync(path.join(dirs.home, '.codex')), hooksInstall.out);
   const remove = run(bin, ['uninstall']);
   check('uninstall removes all skill folders', !fs.existsSync(codexSkill(dirs.home)) && !fs.existsSync(claudeSkill(dirs.home)) && !fs.existsSync(antigravitySkill(dirs.home)), remove.out);
-  check('uninstall removes installed hooks', !fs.readFileSync(path.join(dirs.home, '.claude', 'settings.json'), 'utf8').includes('ineedbetterui') && !fs.readFileSync(path.join(dirs.home, '.codex', 'hooks.json'), 'utf8').includes('ineedbetterui') && !fs.readFileSync(path.join(dirs.home, '.gemini', 'config', 'hooks.json'), 'utf8').includes('ineedbetterui'), remove.out);
+  check('uninstall removes installed hooks', !fs.readFileSync(path.join(dirs.home, '.claude', 'settings.json'), 'utf8').includes('ineedbetterui') && !codexHooks().includes('ineedbetterui') && !fs.readFileSync(path.join(dirs.home, '.gemini', 'config', 'hooks.json'), 'utf8').includes('ineedbetterui'), remove.out);
   check('uninstall removes the global command', remove.code === 0 && !fs.existsSync(bin), remove.out);
   check('uninstall keeps the project records', fs.existsSync(path.join(projectRecords, 'project.json')), remove.out);
 } finally {

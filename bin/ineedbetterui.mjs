@@ -182,7 +182,7 @@ function uninstallGlobalPackages() {
 function uninstall() {
   uninstallSkillTargets(skillTargets(), APP_NAME);
   uninstallSkillTargets(broadcastSkillTargets(), BROADCAST_APP_NAME);
-  try { uninstallHooks({ homeDir: os.homedir() }); } catch {}
+  try { uninstallHooks(); } catch {}
   uninstallGlobalPackages();
   console.log(`Transcripts were kept in each project's node_modules/.${APP_NAME} folder.`);
 }
@@ -630,22 +630,21 @@ async function outline(argv) {
 function hooks(argv) {
   const { flags, rest } = readFlags(argv);
   const sub = rest[0] || 'status';
-  const homeDir = os.homedir();
   const cliPath = fileURLToPath(import.meta.url);
   if (sub === 'install') {
-    const results = installHooks({ homeDir, cliPath, all: Boolean(flags.all) });
-    const status = detectHookStatus({ homeDir });
+    const results = installHooks({ cliPath, all: Boolean(flags.all) });
+    const status = detectHookStatus();
     console.log(JSON.stringify({ ok: true, action: 'install', results, ...status }, null, 2));
     return;
   }
   if (sub === 'uninstall') {
-    const results = uninstallHooks({ homeDir });
-    const status = detectHookStatus({ homeDir });
+    const results = uninstallHooks();
+    const status = detectHookStatus();
     console.log(JSON.stringify({ ok: true, action: 'uninstall', results, ...status }, null, 2));
     return;
   }
   if (sub === 'status') {
-    const status = detectHookStatus({ homeDir });
+    const status = detectHookStatus();
     console.log(JSON.stringify({ ok: true, ...status }, null, 2));
     return;
   }

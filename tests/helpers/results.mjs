@@ -1,3 +1,5 @@
+import './config-homes.mjs';
+
 export function createResults({ jsonDetails = false } = {}) {
   const results = [];
   const check = (name, ok, detail = '') => results.push({

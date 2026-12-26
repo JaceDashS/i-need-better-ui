@@ -1,0 +1,24 @@
+# Hook Install Scenarios
+
+[Recording Scenarios](00-index.md) · [Hook Install Design](../../../design/recording/40-hook-install.md)
+
+## Account Folder Named by the Environment
+
+- Input: `~/.claude`에만 훅이 있고 `CLAUDE_CONFIG_DIR`가 다른 폴더를 가리킴
+- Steps: 상태 확인 → 훅 설치 → 다시 확인
+- Result: 처음에는 미설치, 설치 후에는 두 폴더 모두 설치됨. 다른 앱의 훅은 유지
+- Test: `tests/hooks-test.mjs` → "installing covers the folder the environment names and the usual one"
+
+## Missing Usual Folder
+
+- Input: `CODEX_HOME`이 다른 폴더를 가리키고 `~/.codex`가 없음
+- Steps: 훅 설치
+- Result: `CODEX_HOME`에만 설치하고 `~/.codex`는 만들지 않음
+- Test: `tests/hooks-test.mjs` → "a missing usual folder is not created", `tests/cli-test.mjs` → "hooks install writes to the folder CODEX_HOME names"
+
+## Uninstall from Both Folders
+
+- Input: 계정 폴더와 기본 폴더 모두에 훅이 설치됨
+- Steps: 훅 제거
+- Result: 두 폴더에서 이 앱의 훅만 사라짐
+- Test: `tests/hooks-test.mjs` → "uninstalling cleans both folders and keeps other apps' hooks"
