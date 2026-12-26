@@ -114,7 +114,7 @@
   let selectedChatTool = '';
   let knownAgentStatuses = null;
   let presenceToastTimer = 0;
-  const CACHE_TTL_MS = 5 * 60 * 1000;
+  const CACHE_REFERENCE_WINDOW_MS = 5 * 60 * 1000;
   const CHAT_TOOL_ORDER = ['antigravity', 'claude', 'codex'];
   const CHAT_TOOL_LABELS = {
     antigravity: 'Antigravity',
@@ -202,30 +202,18 @@
       cacheBadge.hidden = true;
       return;
     }
-    const isAnswering = Boolean(transcript.state.answering?.open && transcript.state.answering?.agent === agentName);
-    const status = isAnswering ? 'busy' : (agent.status || 'online');
     const lastUsedMs = agent.lastUsedAt ? Date.parse(agent.lastUsedAt) : NaN;
-    if (status === 'busy') {
-      cacheBadge.hidden = false;
-      cacheBadge.dataset.cache = 'warm';
-      cacheBadge.textContent = 'Cache active';
-      cacheBadge.title = 'Prompt cache is active while the agent is running a turn.';
-    } else if (Number.isFinite(lastUsedMs)) {
-      const elapsed = Math.max(0, Date.now() - lastUsedMs);
-      cacheBadge.hidden = false;
-      if (elapsed < CACHE_TTL_MS) {
-        const remaining = CACHE_TTL_MS - elapsed;
-        cacheBadge.dataset.cache = 'warm';
-        cacheBadge.textContent = `Cache ~${formatCacheDuration(remaining)} left`;
-        cacheBadge.title = `Last turn completed ${formatCacheDuration(elapsed)} ago (~5m prompt cache window).`;
-      } else {
-        cacheBadge.dataset.cache = 'expired';
-        cacheBadge.textContent = `Cache expired (${formatCacheDuration(elapsed)} ago)`;
-        cacheBadge.title = `Last turn completed ${formatCacheDuration(elapsed)} ago (exceeds ~5m prompt cache TTL).`;
-      }
-    } else {
+    if (!Number.isFinite(lastUsedMs)) {
       cacheBadge.hidden = true;
+      return;
     }
+    const elapsed = Math.max(0, Date.now() - lastUsedMs);
+    const recentlyUsed = elapsed < CACHE_REFERENCE_WINDOW_MS;
+    cacheBadge.hidden = false;
+    cacheBadge.dataset.cache = recentlyUsed ? 'warm' : 'expired';
+    const estimate = recentlyUsed ? 'Cache may be warm' : 'Cache may be cold';
+    cacheBadge.textContent = `Last used ${formatCacheDuration(elapsed)} ago · ${estimate}`;
+    cacheBadge.title = `Last recorded reply: ${new Date(lastUsedMs).toLocaleString()}. Estimate uses a 5-minute reference window. Cache retention depends on the provider and model.`;
   }
   function getAgentLastMessageMs(agent) {
     if (!agent?.name) return 0;
