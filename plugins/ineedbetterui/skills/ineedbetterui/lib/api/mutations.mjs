@@ -9,8 +9,10 @@ export async function handleMutationRoutes(req, res, url, context) {
   function repeatedQuestion(writer, rawBody, cleanedBody) {
     const { answering, entries } = runtime().current;
     if (!answering.open || answering.agent !== writer) return null;
-    for (let index = entries.length - 1; index >= 0 && entries[index].kind === 'question'; index -= 1) {
+    for (let index = entries.length - 1; index >= 0; index -= 1) {
       const entry = entries[index];
+      if (entry.followUp) continue;
+      if (entry.kind !== 'question') break;
       if (entry.agent === writer && entry.rawBody === rawBody && entry.cleanedBody === cleanedBody) return entry;
     }
     return null;
@@ -21,9 +23,28 @@ export async function handleMutationRoutes(req, res, url, context) {
   // content. Anything recorded after it makes the same text a new write.
   function repeatedReply(writer, same) {
     const { answering, entries } = runtime().current;
-    const last = entries[entries.length - 1];
+    const last = entries.findLast(entry => !entry.followUp);
     if (answering.open || !last || last.kind === 'question' || last.agent !== writer) return null;
     return same(last) ? last : null;
+  }
+
+  // Background work can finish after its question was answered. Its result is
+  // recorded as a follow-up to that question, the one exception to one reply per
+  // question, so it is accepted only for the writer's own answered question.
+  function checkFollowUp(writer, body) {
+    if (typeof body.followUp !== 'string' || !body.followUp) throw new Error('followUp must be the ID of the question this result belongs to, such as "a-7".');
+    if (body.kind === 'question') throw new Error("followUp is for a reply. Record the user's next message as a question without it.");
+    const { answering, byId } = runtime().current;
+    const question = byId.get(body.followUp);
+    if (question?.kind !== 'question') throw new Error(`${body.followUp} is not a question in this conversation, so nothing was recorded. followUp names the question you started the work for.`);
+    if (question.agent !== writer) throw context.statusError(409, `${body.followUp} was answered by ${question.agent || 'another agent'}, so only that agent can add a follow-up to it. Nothing was recorded.`);
+    if (question.cancelled) throw context.statusError(409, `The user cancelled the answer to question ${body.followUp} from the page, so it takes no follow-up. Do not record this result anywhere.`);
+    if (answering.open && answering.question === body.followUp) throw context.statusError(409, `${body.followUp} is still waiting for its reply. Record this as the reply, without followUp.`);
+  }
+
+  function repeatedFollowUp(writer, followUp, same) {
+    const last = runtime().current.entries.findLast(entry => entry.followUp === followUp && entry.agent === writer);
+    return last && same(last) ? last : null;
   }
 
   function sameEdits(entry, body) {
@@ -51,11 +72,16 @@ export async function handleMutationRoutes(req, res, url, context) {
       const clientRef = typeof body.clientRef === 'string' && body.clientRef ? body.clientRef : '';
       context.requiredText(sourceBody, 'body');
       const heading = typeof body.heading === 'string' ? body.heading : '';
+      const isFollowUp = body.followUp !== undefined;
+      if (isFollowUp) checkFollowUp(res.writer, body);
+      const sameReply = last => !last.revises && last.kind === body.kind && last.heading === heading && last.body === sourceBody;
       const existing = clientRef
         ? runtime().clientRefs.get(clientRef)
         : (body.kind === 'question'
           ? repeatedQuestion(res.writer, rawBody, cleanedBody)
-          : repeatedReply(res.writer, last => !last.revises && last.kind === body.kind && last.heading === heading && last.body === sourceBody));
+          : isFollowUp
+            ? repeatedFollowUp(res.writer, body.followUp, sameReply)
+            : repeatedReply(res.writer, sameReply));
       if ( existing ) {
         await context.touchAgentOutlineClaim?.(res);
         context.writeResponse(res, 200, { written: false, deduplicated: true, entry: context.publicEntry(existing, true) }, body.knownHead, null, { brief: existing.kind === 'question' });
@@ -68,13 +94,13 @@ export async function handleMutationRoutes(req, res, url, context) {
         throw context.statusError(409, `${answering.agent} is answering right now, so this message was not recorded. Tell the user that it cannot be recorded while another agent is answering, and that they can ask you to try again once it has answered. Do not record a reply, and do not retry on your own; record the message again only when the user asks you to.`);
       }
       context.refuseFinal(body);
-      if (body.kind !== 'question' && !answering.open && !tutorialOpening) {
+      if (body.kind !== 'question' && !isFollowUp && !answering.open && !tutorialOpening) {
         throw context.statusError(409, answering.cancelled
           ? `The user cancelled the answer to question ${answering.cancelled} from the page, so it takes no reply and nothing was recorded. Do not record this answer anywhere: tell the user it was cancelled, and record their next message as a question.`
-          : "No question is waiting for a reply, so nothing was recorded. One question takes one reply. Record the user's next message as a question before any other step.");
+          : "No question is waiting for a reply, so nothing was recorded. One question takes one reply. Record the user's next message as a question before any other step. If this is the later result of background work you started for an answered question, send it with followUp and that question's ID.");
       }
-      context.refuseOtherAnswer(res);
-      const pinned = body.kind === 'question' ? null : context.activeReplyTarget();
+      if (!isFollowUp) context.refuseOtherAnswer(res);
+      const pinned = body.kind === 'question' || isFollowUp ? null : context.activeReplyTarget();
       if (pinned) throw new Error(`Add reply is on for pinned entry ${pinned.id}: your reply edits that document. Send it to POST /api/pin/edit as old and new.`);
       if (body.kind !== 'question') context.enforceResponseLimit(sourceBody, runtime().current.maxResponseChars);
       await context.touchAgentOutlineClaim?.(res);
@@ -87,6 +113,7 @@ export async function handleMutationRoutes(req, res, url, context) {
         heading,
         body: sourceBody
       };
+      if (isFollowUp) event.followUp = body.followUp;
       if (res.writer) event.agent = res.writer;
       if (body.kind !== 'question') {
         const step = context.currentOutlineNo(res);

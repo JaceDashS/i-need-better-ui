@@ -20,6 +20,7 @@ function eventSummary(runtime, { hash, event }) {
   const item = { hash, t: event.t, time: event.time };
   if (event.t === 'entry') {
     Object.assign(item, { id: event.id, kind: event.kind, heading: event.heading || '' });
+    if (event.followUp) item.followUp = event.followUp;
     if (event.replyTo) item.replyTo = event.replyTo;
     if (event.broadcastUrl) item.broadcastUrl = event.broadcastUrl;
     if (event.outlineNo) item.outlineNo = event.outlineNo;
@@ -119,7 +120,7 @@ export function nextHint(runtime, writer, sync, replyTarget = null, outlineItems
     hints.push('sync.unseen holds events you have not seen (other agents or the user); take them into account.');
   }
   if (sync.messageBatch?.hasMore) hints.push(`If the current context is insufficient, request an older message batch with "ineedbetterui messages --beforeHead ${sync.messageBatch.beforeHead}". Use each batch's nextBeforeHead to continue until you have enough or hasMore is false.`);
-  const last = runtime.current.entries.at(-1);
+  const last = runtime.current.entries.findLast(entry => !entry.followUp);
   const { answering } = runtime.current;
   if (answering.cancelled) {
     hints.push(`The user cancelled the answer to question ${answering.cancelled} from the page: it takes no reply. Record their next message as a question.`);
@@ -133,6 +134,8 @@ export function nextHint(runtime, writer, sync, replyTarget = null, outlineItems
     hints.push('Record your reply to the user when you give it; it closes the answer.');
   } else {
     hints.push("When the user's next message arrives, record it as a question (rawBody + cleanedBody) before any other step: before reading files, running commands or planning the answer.");
+    const answered = runtime.current.entries.findLast(entry => entry.kind === 'question' && entry.agent === writer && !entry.cancelled);
+    if (answered) hints.push(`A background result that arrives later is not a user message: record what you tell the user about it with followUp "${answered.id}" (the question it belongs to).`);
   }
   const outlineHint = answering.cancelled ? null : outlineStepHint(outlineItems, answering.open, owner);
   if (outlineHint) hints.push(outlineHint);
@@ -163,6 +166,7 @@ export function answerBrief(runtime, sync, replyTarget = null, outlineItem = nul
 
 export function publicEntry(entry, full = false, questionMode = 'cleaned') {
   const result = { id: entry.id, kind: entry.kind, time: entry.time, heading: entry.heading };
+  if (entry.followUp) result.followUp = entry.followUp;
   if (entry.replyTo) result.replyTo = entry.replyTo;
   if (entry.revises) result.revises = entry.revises;
   if (entry.outlineNo) result.outlineNo = entry.outlineNo;

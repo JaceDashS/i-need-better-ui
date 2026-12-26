@@ -48,7 +48,7 @@ try {
     document: buttonDocument, language: 'en',
     markdown: { renderMarkdown: text => text, splitMemoryCitation: () => null },
     labels: () => ({
-      kind: { question: 'Question', report: 'Report' }, pin: 'Pin', sideChat: 'Side chat',
+      kind: { question: 'Question', report: 'Report' }, pin: 'Pin', sideChat: 'Side chat', followUp: 'Follow-up',
       addReply: 'Add reply', addReplyActive: 'On', addReplyPersistent: 'Locked',
       addReplyHint: 'Double-click to keep on.', addReplyUnlock: 'Click to turn off.'
     }),
@@ -66,6 +66,10 @@ try {
       responseActions?.children.map(node => node.className).join(',') === 'side-chat-toggle,pin-toggle' &&
       userActions?.children.map(node => node.className).join(',') === 'pin-toggle' &&
       openedSideChats[0] === 'response');
+  const followUpMeta = buttons.makeEntry({ ...response, id: 'later', followUp: 'a-7' }, false).children[0];
+  check('a follow-up names the question it belongs to, and other replies carry no such label',
+    followUpMeta.children.find(node => node.className === 'follow-up-label')?.textContent === 'Follow-up · a-7' &&
+      promptMeta.children.every(node => node.className !== 'follow-up-label'));
   const doubleButton = buttons.addReplyButton('doc');
   doubleButton.handlers.click({ detail: 1 });
   doubleButton.handlers.click({ detail: 2 });

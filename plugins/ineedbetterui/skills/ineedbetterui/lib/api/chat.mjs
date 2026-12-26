@@ -30,7 +30,7 @@ export function buildUnseenPrompt(rt, agent, text, syncResultFn) {
   const lines = unseenEntries.map(item => {
     const speaker = item.kind === 'question'
       ? `user -> ${item.agent || 'agent'}`
-      : `${item.agent || 'agent'} (${item.kind})`;
+      : `${item.agent || 'agent'} (${item.kind}${item.followUp ? `, follow-up to ${item.followUp}` : ''})`;
     const body = String(item.body || '').trim();
     return `- [${item.id}] ${speaker}: ${body}`;
   });

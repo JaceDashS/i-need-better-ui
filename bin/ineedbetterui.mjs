@@ -494,12 +494,16 @@ async function record(argv) {
   const { flags, rest } = readFlags(argv);
   const kind = rest[0];
   if (!kind) throw new Error('record needs a kind: question, report, decision, error, done or other.');
-  const known = new Set(['heading', 'clientRef', 'raw', 'rawFile', 'cleaned', 'cleanedFile', 'text', 'file', 'token', 'agent']);
+  const known = new Set(['heading', 'clientRef', 'raw', 'rawFile', 'cleaned', 'cleanedFile', 'text', 'file', 'followUp', 'token', 'agent']);
   const unknown = Object.keys(flags).filter(name => !known.has(name));
-  if (unknown.length) throw new Error(`record does not take ${unknown.map(name => `--${name}`).join(', ')}. It takes --raw/--rawFile and --cleaned/--cleanedFile for a question, --text/--file for a reply, and --heading, --clientRef, --token and --agent.`);
+  if (unknown.length) throw new Error(`record does not take ${unknown.map(name => `--${name}`).join(', ')}. It takes --raw/--rawFile and --cleaned/--cleanedFile for a question, --text/--file for a reply, --followUp <question ID> for a later result, and --heading, --clientRef, --token and --agent.`);
   const payload = { kind };
   if (typeof flags.heading === 'string') payload.heading = argumentText(flags.heading, '--heading');
   if (typeof flags.clientRef === 'string') payload.clientRef = flags.clientRef;
+  if (flags.followUp !== undefined) {
+    if (typeof flags.followUp !== 'string') throw new Error('--followUp needs the ID of the answered question, for example --followUp a-7.');
+    payload.followUp = flags.followUp;
+  }
   if (kind === 'question') {
     const raw = readContent(flags, 'raw', 'rawFile');
     const cleaned = readContent(flags, 'cleaned', 'cleanedFile');
@@ -676,6 +680,7 @@ Usage:
   ${APP_NAME} status             Server, registered agents, who is answering and recent entries
   ${APP_NAME} register --model M [--tool T]  Get an agent name and token for this session
   ${APP_NAME} record <kind> ...         Record a question or a reply
+  ${APP_NAME} record <kind> --followUp ID ...  Add a later background result to an answered question
   ${APP_NAME} progress "..."            Say what you are doing (not recorded)
   ${APP_NAME} progress --wait "..."     The same, then wait in the background until progress is due
   ${APP_NAME} inbox --wait              Wait in the background for the user's next chat message from the page

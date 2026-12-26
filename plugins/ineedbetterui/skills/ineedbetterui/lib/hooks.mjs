@@ -42,7 +42,11 @@ const HOOK_STATUS_MESSAGES = {
 };
 
 export const HOOK_REMINDER_MESSAGE =
-  'ineedbetterui is active: record the user message as a question first (`ineedbetterui record question ...`) unless the inbox already recorded it. Record your reply before finishing.';
+  'ineedbetterui is active: record the user message as a question first (`ineedbetterui record question ...`) unless the inbox already recorded it. Record your reply before finishing. A background or subagent result is not a user message: record what you tell the user about it with `--followUp <question id>` when that question already has its reply.';
+export const HOOK_BACKGROUND_MESSAGE =
+  'ineedbetterui is active: this is a background result, not a user message, so do not record it as a question. If your answer is still open, it belongs in that reply. If the question already has its reply, record what you now tell the user with `ineedbetterui record <kind> --followUp <question id>`.';
+// Claude Code hands a finished background task to the session as a prompt.
+const BACKGROUND_PROMPT = /^\s*<task-notification>/;
 export const HOOK_STOP_REASON =
   'You have an open ineedbetterui answer. Record your reply with `ineedbetterui record ...` before stopping.';
 
@@ -440,7 +444,8 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
 
   if (normalizedEvent === 'PreInvocation' || normalizedEvent === 'UserPromptSubmit') {
     const promptText = String(input?.lastUserInput || input?.prompt || '');
-    if (promptText.toLowerCase().includes(APP_NAME)) {
+    const isBackground = BACKGROUND_PROMPT.test(promptText);
+    if (!isBackground && promptText.toLowerCase().includes(APP_NAME)) {
       existingSession.tool = normalizedTool;
       existingSession.active = true;
       existingSession.updatedAt = new Date().toISOString();
@@ -463,7 +468,7 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
     return {
       hookSpecificOutput: {
         hookEventName: 'UserPromptSubmit',
-        additionalContext: HOOK_REMINDER_MESSAGE
+        additionalContext: isBackground ? HOOK_BACKGROUND_MESSAGE : HOOK_REMINDER_MESSAGE
       }
     };
   }

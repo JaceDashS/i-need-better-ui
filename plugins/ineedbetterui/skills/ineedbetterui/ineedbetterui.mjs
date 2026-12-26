@@ -65,7 +65,7 @@ export async function startProjectServer(feature = {}) {
   // within the file system's timestamp resolution, which a size or mtime check
   // would miss.
   function clearProgress(event) {
-    if (event.t === 'entry') runtime.progress = null;
+    if (event.t === 'entry' && !event.followUp) runtime.progress = null;
   }
 
   function appendEvent(event) {

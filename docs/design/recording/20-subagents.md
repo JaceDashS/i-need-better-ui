@@ -39,3 +39,21 @@ flowchart LR
 - Scenario: `claude-otter`가 `a-7`에 답하는 중에 시작한 서브에이전트가 `ineedbetterui record report --file part.md`를 실행합니다 → 이벤트에 부모의 `session_id`와 `agent_id`가 있습니다 → 명령을 거부하고, `a-7`은 부모의 답변을 기다리며 열려 있습니다.
 - All scenarios: [Subagent Scenarios](../../testing/scenarios/recording/20-subagents.md#subagent-scenarios)
 - Architecture: [Agents and Tokens](../../architecture/10-overview.md#agents-and-tokens)
+
+## Follow-up Results
+
+서브에이전트가 백그라운드에서 끝나면 부모는 이미 답변을 마친 뒤일 수 있습니다. 이때 부모가 전하는 결과를 원래 질문에 연결된 후속 결과로 기록합니다. 질문 하나에 답변 하나라는 규칙의 유일한 예외입니다.
+
+- Input: `POST /api/entries`의 `followUp`(질문 ID) 또는 CLI의 `--followUp`, 그리고 답변 종류와 본문
+- Output: `followUp`이 저장된 새 항목(`201`). 같은 내용을 다시 보내면 기존 항목(`200`, `deduplicated`)
+- Code:
+  - `plugins/ineedbetterui/skills/ineedbetterui/lib/api/mutations.mjs` → `checkFollowUp()`, `repeatedFollowUp()`
+  - `plugins/ineedbetterui/skills/ineedbetterui/lib/transcript.mjs` → `applyEvent()`: 후속 결과는 `answering`과 `pinReply`를 바꾸지 않습니다
+  - `plugins/ineedbetterui/skills/ineedbetterui/lib/sync.mjs` → `nextHint()`: 답변을 기록하면 후속 결과에 쓸 질문 ID를 알려 줍니다
+  - `plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs` → `HOOK_BACKGROUND_MESSAGE`: Claude Code는 끝난 백그라운드 작업을 `<task-notification>` 프롬프트로 전달하므로, 사용자 메시지로 기록하라는 알림 대신 후속 결과 안내를 넣습니다
+  - `plugins/ineedbetterui/skills/ineedbetterui/ui/entries.js` → `.follow-up-label`: 누르면 원래 질문으로 이동합니다
+- Steps: 대상이 본인이 답한 질문이고, 취소되지 않았고, 답변을 기다리는 중이 아닌지 확인 → 글자 수 제한 확인 → 기록. 다른 에이전트가 답변 중이어도 기록할 수 있습니다. 대상 질문이 명시되어 있어 대화가 섞이지 않기 때문입니다.
+- Limit: Antigravity는 백그라운드 완료로 다시 불릴 때도 원래 사용자 입력을 그대로 보내므로 구분할 수 없습니다. 그래서 일반 알림 문구에도 후속 결과 안내를 함께 넣습니다.
+- Scenario: 부모가 `a-7`에 "백그라운드에서 점검을 시작했습니다."라고 답함 → 5분 뒤 점검이 끝남 → `record report --followUp a-7` → `a-7`에 연결된 항목이 추가되고, 그 사이 `codex-lynx`가 답하던 `a-9`는 그대로 열려 있음
+- All scenarios: [Subagent Scenarios](../../testing/scenarios/recording/20-subagents.md#subagent-scenarios)
+- Architecture: [Data Flow](../../architecture/20-data-flow.md)

@@ -304,6 +304,14 @@ const ineedbetteruiEntries = (() => {
         who.title = labels().writtenBy + ' ' + entry.agent;
         meta.append(who);
       }
+      if (entry.followUp) {
+        const origin = document.createElement('button');
+        origin.type = 'button'; origin.className = 'follow-up-label';
+        origin.textContent = labels().followUp + ' · ' + entry.followUp;
+        origin.title = labels().followUpHint;
+        origin.addEventListener('click', () => rendered.get(entry.followUp)?.node.scrollIntoView({ block: 'center' }));
+        meta.append(origin);
+      }
       if (entry.outlineNo) {
         const item = (state.outline || []).find(row => row.no === entry.outlineNo);
         const step = document.createElement('span'); step.className = 'step-label';

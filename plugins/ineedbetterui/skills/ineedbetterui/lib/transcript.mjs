@@ -51,6 +51,7 @@ function eventEntry(event) {
     questionMode: event.questionMode,
     terminalDelivery: event.terminalDelivery,
     clientRef: event.clientRef,
+    followUp: typeof event.followUp === 'string' && event.followUp ? event.followUp : undefined,
     replyTo: typeof event.replyTo === 'string' && event.replyTo ? event.replyTo : undefined,
     broadcastId: typeof event.broadcastId === 'string' && event.broadcastId ? event.broadcastId : undefined,
     broadcastUrl: typeof event.broadcastUrl === 'string' && event.broadcastUrl ? event.broadcastUrl : undefined,
@@ -83,6 +84,9 @@ function applyEvent(current, event) {
         entryId: entry.id
       };
     }
+    // A follow-up belongs to a question answered earlier, so it neither closes
+    // the answer open now nor uses up Add reply.
+    if (entry.followUp) return;
     if (event.kind !== 'question' && current.pinReply) {
       if (current.pinReplyPersistent && event.revises === current.pinReply) current.pinReply = entry.id;
       else { current.pinReply = null; current.pinReplyPersistent = false; }

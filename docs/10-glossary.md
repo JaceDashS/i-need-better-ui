@@ -100,6 +100,11 @@
 - Code: `subagentOf`, `agent_id`, `rootConversationId`, `HOOK_SUBAGENT_DENIAL`
 - Avoid: "agent" alone, which means a registered writer (see Agent identity). A side chat and an agent sharing the outline from another port are not subagents.
 
+## Follow-up
+- Definition: A reply that carries the later result of background work and names the answered question it belongs to. The only exception to one reply per question.
+- Code: `followUp`, `--followUp`, `checkFollowUp`, `.follow-up-label`
+- Avoid: "second reply", "late reply". Not a pin edit (`revises`), and not the user's next message.
+
 ## Answering
 - Definition: The state from the moment an agent records a user's question until it records its one reply. Only that agent may reply or report progress meanwhile; other agents' questions are refused. It unlocks after ten minutes without a sign of life. After five minutes without progress it is marked quiet and the page says so in red until the next progress.
 - Code: `state.answering`, `answerLocked`, `refuseOtherAnswer`, `answerBrief`, `brief`, `createAnswerWatch`, `answering.quiet`
