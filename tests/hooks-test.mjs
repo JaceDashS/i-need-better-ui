@@ -144,6 +144,8 @@ try {
         UserPromptSubmit: 'Check recording session',
         PreToolUse: 'Check who is recording',
         PostToolUse: 'Link recording session',
+        SubagentStart: 'Count working subagents',
+        SubagentStop: 'Count working subagents',
         Stop: 'Check reply recording'
       }).every(([event, message]) =>
         config.hooks[event].at(-1).hooks[0].statusMessage === `I Need Better UI · ${message}`

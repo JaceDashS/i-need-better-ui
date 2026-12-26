@@ -10,6 +10,11 @@ export const PROMPT_MS = 3 * 60 * 1000;
 export const QUIET_MS = 5 * 60 * 1000;
 export const INACTIVITY_TIMEOUT_MS = 10 * 60 * 1000;
 
+// The later of the agent's own last word and its subagents' last activity.
+export function lastSignOfLife({ since, activeAt }) {
+  return Math.max(Date.parse(since), Date.parse(activeAt) || 0);
+}
+
 export function createAnswerWatch({ answering, locked, notifyWatchers, bumpState, promptMs = PROMPT_MS, quietMs = QUIET_MS }) {
   let waiter = null;
   let wasQuiet = false;
@@ -26,7 +31,8 @@ export function createAnswerWatch({ answering, locked, notifyWatchers, bumpState
   }
 
   function quiet() {
-    return locked() && silentFor() >= quietMs;
+    // A subagent at work is a sign of life, but not the progress the agent owes.
+    return locked() && Date.now() - lastSignOfLife(answering()) >= quietMs;
   }
 
   function check() {

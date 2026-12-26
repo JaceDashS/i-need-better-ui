@@ -30,14 +30,16 @@ const ANTIGRAVITY_HOOK_GROUP = 'i-need-better-ui-sync';
 // tools that run shell commands.
 const HOOK_EVENTS = {
   antigravity: { PreInvocation: null, PreToolUse: 'run_command', PostToolUse: '*', Stop: null },
-  claude: { UserPromptSubmit: null, PreToolUse: 'Bash|PowerShell', PostToolUse: null, Stop: null },
-  codex: { UserPromptSubmit: null, PreToolUse: 'Bash', PostToolUse: null, Stop: null }
+  claude: { UserPromptSubmit: null, PreToolUse: 'Bash|PowerShell', PostToolUse: null, SubagentStart: null, SubagentStop: null, Stop: null },
+  codex: { UserPromptSubmit: null, PreToolUse: 'Bash', PostToolUse: null, SubagentStart: null, SubagentStop: null, Stop: null }
 };
 const COMMAND_HOOK_EVENTS = Object.keys(HOOK_EVENTS.claude);
 const HOOK_STATUS_MESSAGES = {
   UserPromptSubmit: 'I Need Better UI · Check recording session',
   PreToolUse: 'I Need Better UI · Check who is recording',
   PostToolUse: 'I Need Better UI · Link recording session',
+  SubagentStart: 'I Need Better UI · Count working subagents',
+  SubagentStop: 'I Need Better UI · Count working subagents',
   Stop: 'I Need Better UI · Check reply recording'
 };
 
@@ -404,6 +406,34 @@ function resolveCommandAgent(commandText, projectInfo, sessions, nativeSessionId
     : { agentName: null, token: null };
 }
 
+function tokenOf(projectInfo, agentName) {
+  return Object.entries(projectInfo?.agents || {}).find(([, agent]) => agentName && agent?.name === agentName)?.[0] || null;
+}
+
+async function reportActivity(fetchImpl, port, token, body) {
+  if (!token) return null;
+  try {
+    const response = await fetchImpl(`http://127.0.0.1:${port}/api/agents/activity`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Ineedbetterui-Agent': token },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(500)
+    });
+    return response?.status === 200 ? await response.json() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function countSubagents(fetchImpl, port, agentName) {
+  try {
+    const response = await fetchImpl(`http://127.0.0.1:${port}/api/agents`, { signal: AbortSignal.timeout(500) });
+    return (await response.json()).agents.find(agent => agent.name === agentName)?.subagents || 0;
+  } catch {
+    return 0;
+  }
+}
+
 export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(), fetchImpl = fetch } = {}) {
   if (process.env.INEEDBETTERUI_MANAGED === '1') return {};
   const normalizedTool = String(tool || '').toLowerCase();
@@ -411,8 +441,11 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
   const subagent = subagentOf(normalizedTool, input);
   const nativeSessionId = subagent?.parentId || String(input?.conversationId || input?.session_id || '').trim();
   if (!nativeSessionId) return {};
-  // Most tool calls end here: only a subagent's command can be refused.
-  if (normalizedEvent === 'PreToolUse' && !subagent) return {};
+  // Most tool calls end here: only a subagent's command can be refused. Codex
+  // is not documented to name the subagent on tool events, so its writes are
+  // looked at below even without one.
+  const isWrite = normalizedEvent === 'PreToolUse' && isRecordingWrite(hookCommandText(input));
+  if (normalizedEvent === 'PreToolUse' && !subagent && !(normalizedTool === 'codex' && isWrite)) return {};
 
   let recordsDir;
   let projectInfo;
@@ -436,8 +469,24 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
 
   // A subagent never binds, reminds or holds back the session it shares with
   // its parent; it is only kept from writing to the parent's record.
+  const token = tokenOf(projectInfo, existingSession.agentName);
   if (subagent) {
-    return normalizedEvent === 'PreToolUse' && existingSession.active && isRecordingWrite(hookCommandText(input))
+    if (!existingSession.active) return {};
+    if (normalizedEvent === 'PreToolUse') return isWrite ? denyToolUse(normalizedTool, HOOK_SUBAGENT_DENIAL) : {};
+    // Antigravity has no subagent events; the subagent's own Stop ends it, unless
+    // subagents it started are still running.
+    const finished = normalizedEvent === 'SubagentStop' || (normalizedEvent === 'Stop' && input?.fullyIdle !== false);
+    await reportActivity(fetchImpl, port, token, { subagent: subagent.id, state: finished ? 'finished' : 'active' });
+    return {};
+  }
+
+  // While Codex subagents run, a command that would record under another name
+  // cannot be the main agent's.
+  if (normalizedEvent === 'PreToolUse') {
+    const commandText = hookCommandText(input);
+    const usesOtherName = /\bregister\b/i.test(commandText)
+      || (/--(?:token|agent)\b/.test(commandText) && !commandText.includes(token) && !commandText.includes(existingSession.agentName));
+    return token && usesOtherName && await countSubagents(fetchImpl, port, existingSession.agentName) > 0
       ? denyToolUse(normalizedTool, HOOK_SUBAGENT_DENIAL)
       : {};
   }
@@ -481,7 +530,7 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
         (inboxCheck && (!/\s--check(?:\s|$)/.test(commandText) || !/\s--token(?:\s|=)/.test(commandText)))) {
       return {};
     }
-    const { agentName, token } = resolveCommandAgent(
+    const { agentName, token: agentToken } = resolveCommandAgent(
       commandText,
       projectInfo,
       sessions,
@@ -490,7 +539,7 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
     );
     existingSession.tool = normalizedTool;
     existingSession.active = true;
-    if (!agentName || !token) return {};
+    if (!agentName || !agentToken) return {};
     existingSession.agentName = agentName;
     existingSession.updatedAt = new Date().toISOString();
     existingSession.postToolUseAt = existingSession.updatedAt;
@@ -502,7 +551,7 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json; charset=utf-8',
-          ...(token ? { 'X-Ineedbetterui-Agent': token } : {})
+          'X-Ineedbetterui-Agent': agentToken
         },
         body: JSON.stringify({
           agent: existingSession.agentName,
@@ -516,6 +565,12 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
   }
 
   if (normalizedEvent === 'Stop') {
+    if (existingSession.active && Array.isArray(input?.background_tasks)) {
+      const running = input.background_tasks
+        .filter(task => task?.type === 'subagent' && task.status === 'running' && typeof task.id === 'string' && task.id)
+        .map(task => task.id);
+      await reportActivity(fetchImpl, port, token, { running });
+    }
     if (!existingSession.active || !existingSession.agentName ||
         input?.continuationActive === true || input?.stop_hook_active === true ||
         input?.terminationReason === 'USER_CANCELED') {

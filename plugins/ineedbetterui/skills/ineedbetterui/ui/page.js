@@ -189,6 +189,14 @@
     }
     connectedAgentNames = next;
   }
+  function subagentText(count) {
+    return count > 0 ? `${count} ${count === 1 ? 'subagent' : 'subagents'} working` : '';
+  }
+  function updateChatSubagents(agent) {
+    const badge = document.getElementById('chat-subagents');
+    badge.textContent = subagentText(agent?.subagents);
+    badge.hidden = !badge.textContent;
+  }
   function updateChatCacheBadge() {
     const cacheBadge = document.getElementById('chat-cache-badge');
     if (!cacheBadge) return;
@@ -309,6 +317,7 @@
     select.value = selectedChatAgent;
     select.disabled = chatBusy || options.length === 0;
     const selectedAgent = sortedAgents.find(({ agent }) => 'agent:' + agent.name === selectedChatAgent)?.agent;
+    updateChatSubagents(chatSpawnMode ? null : selectedAgent);
     const hookIssue = chatSpawnMode ? null : selectedAgent?.hookIssue;
     const connectionNote = document.getElementById('chat-connection-note');
     if (connectionNote) {
@@ -568,7 +577,7 @@
     spinner.dataset.state = overdue ? 'overdue' : (answering ? 'working' : 'quiet');
     document.getElementById('answer-spinner-dot').hidden = !answering;
     spinner.querySelector('.answer-spinner-text').textContent = answering
-      ? (overdue ? L().answerNoProgress : (transcript.state.answering.progress || L().working))
+      ? (overdue ? L().answerNoProgress : [transcript.state.answering.progress || L().working, subagentText(transcript.state.answering.subagents)].filter(Boolean).join(' · '))
       : L().answerQuiet;
     const cancelButton = document.getElementById('answer-cancel');
     cancelButton.hidden = !cancelTarget();

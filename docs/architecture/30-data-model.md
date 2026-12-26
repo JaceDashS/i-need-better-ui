@@ -45,7 +45,7 @@
 - `lastResetIndex`, `outlineVersion`, `stateVersion`, `progress`(메모리에만 있음. 후속 결과가 아닌 다음 항목이 지움)
 - `current`: 마지막 초기화 이후의 대화. `entries`, `byId`, `threads`(메시지 앵커별 사이드 스레드와 독립 `answering` 상태), `outline.items`, `pin`, `pinReply`, `pinReplyPersistent`, `questionMode`, `maxResponseChars`(기본 3000), `messageBatchSize`(기본 20), `broadcast`, `answering`(`open`, `since`, `agent`, `question`, `cancelled`)
 
-질문은 `answering`을 열고, 다른 항목은 닫습니다. `followUp`이 있는 후속 결과는 열린 답변과 Add reply를 그대로 둡니다. 10분 동안 쓰기가 없으면 잠금이 만료되며, `POST /api/progress`가 이 시간을 다시 잽니다.
+질문은 `answering`을 열고, 다른 항목은 닫습니다. `followUp`이 있는 후속 결과는 열린 답변과 Add reply를 그대로 둡니다. 10분 동안 쓰기가 없으면 잠금이 만료되며, `POST /api/progress`가 이 시간을 다시 잽니다. 서브에이전트 활동은 메모리에만 있는 `answering.activeAt`을 갱신해 잠금을 유지하고, `since`는 바꾸지 않습니다.
 
 ## Reset
 

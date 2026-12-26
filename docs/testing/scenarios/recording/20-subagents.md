@@ -4,7 +4,7 @@
 
 ## Subagent Scenarios
 
-- Design: [Subagent Write Guard](../../../design/recording/20-subagents.md#subagent-write-guard), [Follow-up Results](../../../design/recording/20-subagents.md#follow-up-results)
+- Design: [Subagent Write Guard](../../../design/recording/20-subagents.md#subagent-write-guard), [Follow-up Results](../../../design/recording/20-subagents.md#follow-up-results), [Subagent Activity](../../../design/recording/20-subagents.md#subagent-activity)
 
 ### Subagent Records a Partial Result
 - Input: 부모가 답변 중이고, 서브에이전트가 `ineedbetterui record report --token <부모 토큰>`을 실행
@@ -65,3 +65,33 @@
 - Steps: 백그라운드 결과로 구분 → 세션을 새로 활성화하지 않음 → 이미 기록 중이면 후속 결과 안내를 넣음
 - Result: 질문으로 기록하라는 알림이 나오지 않음
 - Test: `subagents-test.mjs` → "a background result does not switch recording on, even when it names ineedbetterui", "a background result is not announced as a user message to record"
+
+### Long Subagent Work Keeps the Answer
+- Input: 마지막 진행 상태에서 10분이 넘게 지난 답변. 서브에이전트가 계속 도구를 사용
+- Steps: 활동 보고 → `answering.activeAt` 갱신 → `answerLocked()`가 나중 시각을 기준으로 판단
+- Result: 답변이 열려 있고, 다른 에이전트의 질문은 `409`. `since`는 그대로
+- Test: `subagents-test.mjs` → "an answer whose subagent is still at work stays locked past ten minutes", "a working subagent is counted and takes back the overdue mark, without moving the agent's own clock"
+
+### Subagent Work Keeps the Outline Claim
+- Input: 부모가 개요 1번을 점유한 상태에서 서브에이전트가 연속으로 도구를 사용
+- Steps: 첫 활동이 점유를 갱신 → 1분 안의 다음 활동은 갱신하지 않음
+- Result: 점유가 유지되고, 도구를 쓸 때마다 기록 파일에 줄이 늘지 않음
+- Test: `subagents-test.mjs` → "subagent work keeps the parent's outline claim, without a transcript line per tool call"
+
+### Interrupted Subagent Leaves the Count
+- Input: 사용자가 중단하여 `SubagentStop`이 오지 않음
+- Steps: Claude Code는 다음 `Stop`의 `background_tasks`로 수를 교체. 다른 도구는 10분 뒤 제외
+- Result: 끝난 서브에이전트가 작업 중으로 남지 않음
+- Test: `subagents-test.mjs` → "subagents missed by an interruption are cleared at the next Stop", "a subagent that went silent without a stop event is dropped, a working one stays"
+
+### Antigravity Subagent Waits for Its Own Subagents
+- Input: 서브에이전트의 `Stop`에 `fullyIdle: false`
+- Steps: 종료가 아니라 활동으로 처리 → `fullyIdle: true`인 `Stop`에서 종료
+- Result: 완전히 끝날 때까지 작업 중으로 셈
+- Test: `subagents-test.mjs` → "an Antigravity subagent counts from its first call until it is fully idle"
+
+### Codex Subagent Uses Another Name
+- Input: Codex 서브에이전트가 작업 중이고, `agent_id` 없는 `PreToolUse`에서 `ineedbetterui register`를 실행
+- Steps: 세션의 에이전트에 작업 중인 서브에이전트가 있는지 조회 → 다른 이름을 쓰는 쓰기 명령이면 거부
+- Result: 거부. 부모 토큰을 쓴 명령과 서브에이전트가 없을 때의 명령은 통과
+- Test: `subagents-test.mjs` → "while Codex subagents run, only a write under another name is refused"

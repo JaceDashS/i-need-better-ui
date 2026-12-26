@@ -14,7 +14,7 @@ const ineedbetteruiTranscript = (() => {
   }
 
   function signature(value) {
-    return JSON.stringify({ head: value.head, answering: value.answering?.open === true, progress: value.answering?.progress || null, hooksInstalled: value.hooksInstalled, agents: value.agents || null, terminalSetup: value.terminalSetup || null, threadCounts: value.threadCounts || null, entryCount: value.entryCount, last: value.lastEntry?.id || null, pin: value.pin, broadcast: value.broadcast || null, outline: value.outline, questionMode: value.questionMode, maxResponseChars: value.maxResponseChars, messageBatchSize: value.messageBatchSize });
+    return JSON.stringify({ head: value.head, answering: value.answering?.open === true, progress: value.answering?.progress || null, quiet: value.answering?.quiet === true, subagents: value.answering?.subagents || 0, hooksInstalled: value.hooksInstalled, agents: value.agents || null, terminalSetup: value.terminalSetup || null, threadCounts: value.threadCounts || null, entryCount: value.entryCount, last: value.lastEntry?.id || null, pin: value.pin, broadcast: value.broadcast || null, outline: value.outline, questionMode: value.questionMode, maxResponseChars: value.maxResponseChars, messageBatchSize: value.messageBatchSize });
   }
 
   function create(options) {
@@ -165,5 +165,5 @@ const ineedbetteruiTranscript = (() => {
     };
   }
 
-  return { create, fetchEntries };
+  return { create, fetchEntries, signature };
 })();

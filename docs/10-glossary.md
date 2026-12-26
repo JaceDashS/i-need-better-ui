@@ -100,6 +100,10 @@
 - Code: `subagentOf`, `agent_id`, `rootConversationId`, `HOOK_SUBAGENT_DENIAL`
 - Avoid: "agent" alone, which means a registered writer (see Agent identity). A side chat and an agent sharing the outline from another port are not subagents.
 
+## Subagent count
+- Definition: How many subagents an agent has at work, shown as "N subagents working" without names or tasks. Kept in memory, never recorded.
+- Code: `subagents`, `createSubagentActivity`, `POST /api/agents/activity`, `#chat-subagents`
+
 ## Follow-up
 - Definition: A reply that carries the later result of background work and names the answered question it belongs to. The only exception to one reply per question.
 - Code: `followUp`, `--followUp`, `checkFollowUp`, `.follow-up-label`

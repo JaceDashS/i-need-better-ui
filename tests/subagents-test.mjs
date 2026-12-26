@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOOK_BACKGROUND_MESSAGE, runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
+import { createSubagentActivity } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/subagent-activity.mjs';
 import { createApiClient } from './helpers/api-client.mjs';
 import { createResults } from './helpers/results.mjs';
 import { startServer, stopServer } from './helpers/server.mjs';
@@ -11,10 +12,25 @@ import { removeTemp } from './helpers/temp.mjs';
 
 const { check, finish } = createResults({ jsonDetails: true });
 const cliPath = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'ineedbetterui.mjs');
+// ---------- The count, with a clock the test moves ----------
+let clock = 0;
+const activity = createSubagentActivity({ now: () => clock, staleMs: 1000 });
+check('starting and finishing a subagent changes the count, repeating either does not',
+  activity.active('p', 'a') === true && activity.active('p', 'a') === false && activity.active('p', 'b') === true && activity.count('p') === 2 &&
+    activity.finished('p', 'a') === true && activity.finished('p', 'a') === false && activity.count('p') === 1 && activity.count('q') === 0);
+clock = 900;
+activity.active('p', 'c');
+clock = 1000;
+check('a subagent that went silent without a stop event is dropped, a working one stays',
+  activity.dropStale() === true && activity.count('p') === 1 && activity.dropStale() === false);
+check('the parent\'s own list replaces the count', activity.replace('p', ['x', 'y']) === true && activity.count('p') === 2 && activity.replace('p', []) === true && activity.count('p') === 0);
+check('claims are refreshed at most once a tenth of the expiry', activity.claimBeatDue('p') === true && activity.claimBeatDue('p') === false && (clock += 100, activity.claimBeatDue('p')) === true);
+
 const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'inbu-subagents-')));
 const projectDir = path.join(tmp, 'project');
 fs.mkdirSync(projectDir);
-const env = { ...process.env, HOME: tmp, USERPROFILE: tmp };
+// Overdue progress turns up within a second here, not after five minutes.
+const env = { ...process.env, HOME: tmp, USERPROFILE: tmp, INEEDBETTERUI_PROGRESS_QUIET_MS: '700' };
 let server = startServer(projectDir, [], { env });
 
 try {
@@ -94,6 +110,86 @@ try {
   await prompt('warm', 'use /ineedbetterui');
   const reminded = await prompt('warm', notice);
   check('a background result is not announced as a user message to record', reminded.hookSpecificOutput?.additionalContext === HOOK_BACKGROUND_MESSAGE, reminded);
+
+  // ---------- Subagents at work ----------
+  const report = (body, headers = parent.as) => call('POST', '/api/agents/activity', body, headers);
+  const shown = async () => (await call('GET', '/api/agents')).data.agents.find(agent => agent.name === parent.name).subagents;
+  const hook = (event, extra = {}) => runHookEvent({ tool: 'claude', event, input: { session_id: 'warm', ...extra }, cwd: projectDir });
+  const helper = { agent_id: 'helper-1', agent_type: 'general-purpose' };
+  await hook('SubagentStart', helper);
+  check('a session that has not named its agent yet reports nothing', await shown() === 0);
+  await hook('PostToolUse', { tool_input: { command: `ineedbetterui record question --token ${parent.token}` } });
+
+  await call('PATCH', '/api/outline', { items: [{ no: '1', title: 'Audit', type: 'done' }], version: 0 }, parent.as);
+  await call('PATCH', '/api/outline/status', { items: [{ no: '1', status: 'active' }] }, parent.as);
+  const claimBeat = async () => (await call('GET', '/api/outline')).data.items[0].claim?.lastHeartbeatAt;
+  const third = (await ask(parent, 'Audit the payment code')).data.entry.id;
+  const beatBefore = await claimBeat();
+  await new Promise(resolve => setTimeout(resolve, 900));
+  const overdue = (await state()).answering;
+  await hook('SubagentStart', helper);
+  const revived = (await state()).answering;
+  check('a working subagent is counted and takes back the overdue mark, without moving the agent\'s own clock',
+    overdue.quiet === true && revived.quiet === false && revived.subagents === 1 && revived.question === third && revived.since === overdue.since && await shown() === 1,
+    { overdue, revived });
+  const beatAfter = await claimBeat();
+  await hook('PostToolUse', { ...helper, tool_name: 'Read', tool_input: { file_path: 'a.js' } });
+  check('subagent work keeps the parent\'s outline claim, without a transcript line per tool call',
+    Date.parse(beatAfter) > Date.parse(beatBefore) && await claimBeat() === beatAfter, { beatBefore, beatAfter });
+  await hook('SubagentStart', { agent_id: 'helper-2' });
+  check('several subagents are counted together', await shown() === 2);
+  await hook('SubagentStop', helper);
+  check('a finished subagent leaves the count', await shown() === 1);
+  await hook('Stop', { background_tasks: [
+    { id: 'helper-3', type: 'subagent', status: 'running' },
+    { id: 'helper-4', type: 'subagent', status: 'running' },
+    { id: 'helper-5', type: 'subagent', status: 'completed' },
+    { id: 'build', type: 'shell', status: 'running' }
+  ] });
+  check('the parent\'s Stop replaces the count with the subagents still running', await shown() === 2);
+  await hook('Stop', { background_tasks: [], stop_hook_active: true });
+  check('subagents missed by an interruption are cleared at the next Stop', await shown() === 0);
+
+  const antigravity = (event, extra) => runHookEvent({ tool: 'antigravity', event, input: { conversationId: 'child', rootConversationId: 'warm', ...extra }, cwd: projectDir });
+  await antigravity('PreInvocation', { invocationNum: 0 });
+  const agStarted = await shown();
+  await antigravity('Stop', { fullyIdle: false });
+  const agWaiting = await shown();
+  await antigravity('Stop', { fullyIdle: true });
+  check('an Antigravity subagent counts from its first call until it is fully idle', agStarted === 1 && agWaiting === 1 && await shown() === 0, { agStarted, agWaiting });
+
+  const codexWrite = command => runHookEvent({ tool: 'codex', event: 'PreToolUse', input: { session_id: 'warm', tool_input: { command } }, cwd: projectDir });
+  const alone = await codexWrite('ineedbetterui register --model gpt-6');
+  await runHookEvent({ tool: 'codex', event: 'SubagentStart', input: { session_id: 'warm', agent_id: 'cx-1' }, cwd: projectDir });
+  const foreign = [await codexWrite('ineedbetterui register --model gpt-6'), await codexWrite(`ineedbetterui record done --token ${other.token} --text x`)];
+  const own = await codexWrite(`ineedbetterui record done --token ${parent.token} --text x`);
+  await runHookEvent({ tool: 'codex', event: 'SubagentStop', input: { session_id: 'warm', agent_id: 'cx-1' }, cwd: projectDir });
+  check('while Codex subagents run, only a write under another name is refused',
+    foreign.every(result => result.hookSpecificOutput?.permissionDecision === 'deny') && [alone, own].every(result => Object.keys(result).length === 0),
+    { alone, foreign, own });
+
+  const refusedReports = [
+    await report({ subagent: 'x', state: 'active' }, { 'X-Ineedbetterui-Agent': 'user' }),
+    await report({ subagent: '', state: 'active' }),
+    await report({ subagent: 'x', state: 'thinking' }),
+    await report({ running: 'x' })
+  ];
+  check('activity needs an agent, a subagent ID and a known state', refusedReports.map(result => result.status).join() === '403,400,400,400' && await shown() === 0, refusedReports.map(result => result.data.error));
+  await reply(parent, { body: 'Audited.' });
+
+  // Past the lock, only a subagent still at work keeps the answer.
+  await stopServer(server);
+  const staleId = 'a-900';
+  const old = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+  fs.appendFileSync(path.join(projectDir, 'node_modules', '.ineedbetterui', 'transcript.jsonl'), JSON.stringify({ t: 'entry', id: staleId, kind: 'question', time: old, heading: '', body: 'long work', rawBody: 'long work', cleanedBody: 'long work', questionMode: 'cleaned', agent: parent.name }) + '\n');
+  server = startServer(projectDir, [], { env });
+  await server.ready;
+  base = server.url();
+  const lapsed = (await state()).answering.open;
+  await report({ subagent: 'helper-9', state: 'active' });
+  const held = (await state()).answering;
+  const intruder = await ask(other, 'May I?');
+  check('an answer whose subagent is still at work stays locked past ten minutes', lapsed === false && held.open === true && held.question === staleId && intruder.status === 409, { lapsed, held, intruder: intruder.status });
 
   await stopServer(server);
   server = startServer(projectDir, [], { env });

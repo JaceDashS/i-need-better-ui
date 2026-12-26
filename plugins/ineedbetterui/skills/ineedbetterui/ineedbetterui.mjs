@@ -14,6 +14,7 @@ import { handleReadRoutes } from './lib/api/read.mjs';
 import { handleSettingsRoutes } from './lib/api/settings.mjs';
 import { handleOutlineRoutes } from './lib/api/outline.mjs';
 import { handleMutationRoutes } from './lib/api/mutations.mjs';
+import { handleActivityRoutes } from './lib/api/activity.mjs';
 import { handleChatRoutes } from './lib/api/chat.mjs';
 import { handleThreadRoutes } from './lib/api/threads.mjs';
 import { handleFileRoutes } from './lib/api/files.mjs';
@@ -24,7 +25,8 @@ import { createAgentRunner, SUPPORTED_TOOLS } from './lib/agent-runner.mjs';
 import { checkAgentRecordingHooks, detectHookStatus, installHooks } from './lib/hooks.mjs';
 import { createProjectInfoStore } from './lib/project-info.mjs';
 import { createServerRuntime } from './lib/server-runtime.mjs';
-import { createAnswerWatch, INACTIVITY_TIMEOUT_MS, PROMPT_MS, QUIET_MS } from './lib/answer-watch.mjs';
+import { createAnswerWatch, INACTIVITY_TIMEOUT_MS, lastSignOfLife, PROMPT_MS, QUIET_MS } from './lib/answer-watch.mjs';
+import { createSubagentActivity } from './lib/subagent-activity.mjs';
 
 export async function startProjectServer(feature = {}) {
   const MAX_REQUEST_BYTES = 2_000_000;
@@ -345,11 +347,12 @@ export async function startProjectServer(feature = {}) {
   // unlocks after the inactivity timeout, so a stopped agent cannot block it for good.
   function answerLocked() {
     const { answering } = runtime.current;
-    return answering.open && Date.now() - Date.parse(answering.since) < INACTIVITY_TIMEOUT_MS;
+    return answering.open && Date.now() - lastSignOfLife(answering) < INACTIVITY_TIMEOUT_MS;
   }
 
   // The test suites shorten the progress clock; nothing else sets these.
   const clockMs = (name, fallback) => Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback;
+  const subagentActivity = createSubagentActivity();
   const answerWatch = createAnswerWatch({
     answering: () => runtime.current.answering,
     locked: answerLocked,
@@ -370,6 +373,7 @@ export async function startProjectServer(feature = {}) {
       progress: locked ? runtime.progress : null,
       quiet: locked && answerWatch.quiet(),
       waiting: locked && answerWatch.waiting(),
+      subagents: locked ? subagentActivity.count(answering.agent) : 0,
       cancelled: answering.cancelled ?? null
     };
   }
@@ -450,7 +454,7 @@ export async function startProjectServer(feature = {}) {
         (agent.status === 'busy' && answering.open && answering.agent === agent.name)
       )
     );
-    return { ...agent, tool, liveBridge, canChat, hookIssue };
+    return { ...agent, tool, liveBridge, canChat, hookIssue, subagents: subagentActivity.count(agent.name) };
   });
   const outlineLinkStore = createOutlineLinkStore({
     readProjectInfo,
@@ -582,6 +586,9 @@ export async function startProjectServer(feature = {}) {
     appendEvent,
     nowIso,
     answerLocked,
+    answerWatch,
+    subagentActivity,
+    touchAgentOutlineClaim,
     currentOutlineNoForAgent,
     agentHookIssue,
     noteBlockedTerminal,
@@ -619,6 +626,8 @@ export async function startProjectServer(feature = {}) {
         return errorResponse(res, 400, error.message);
       }
     }
+    if (await handleActivityRoutes(req, res, url, chatApiContext)) return;
+
     if (await handleChatRoutes(req, res, url, chatApiContext)) return;
 
     if (await handleThreadRoutes(req, res, url, chatApiContext)) return;
@@ -749,6 +758,10 @@ export async function startProjectServer(feature = {}) {
       releaseExpiredOutlineClaims();
     } catch (error) {
       console.error(`Could not release expired outline claims: ${error.message}`);
+    }
+    if (subagentActivity.dropStale()) {
+      runtime.stateVersion += 1;
+      notifyWatchers();
     }
   }, 1000);
   claimTimer.unref();

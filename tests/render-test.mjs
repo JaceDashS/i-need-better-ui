@@ -104,8 +104,13 @@ try {
   await new Promise(resolve => setTimeout(resolve, 450));
   check('a pending click cannot change Add reply after its pin changes', buttonCalls.length === 0, buttonCalls);
   const { highlightCode, inlineMarkdown, renderMarkdown, splitMemoryCitation } = new Function(`${markdownSource}; return ineedbetteruiMarkdown;`)();
-  const { fetchEntries } = new Function(`${transcriptSource}; return ineedbetteruiTranscript;`)();
+  const { fetchEntries, signature } = new Function(`${transcriptSource}; return ineedbetteruiTranscript;`)();
   const tok = (kind, text) => `<span class="tok-${kind}">${text}</span>`;
+  const calm = { answering: { open: true, progress: 'reading', quiet: false, subagents: 0 } };
+  check('overdue progress and a change in working subagents redraw the page',
+    signature(calm) === signature({ answering: { ...calm.answering } }) &&
+      signature(calm) !== signature({ answering: { ...calm.answering, quiet: true } }) &&
+      signature(calm) !== signature({ answering: { ...calm.answering, subagents: 1 } }));
   check('markdown: inline renderer is public for entry headings', inlineMarkdown('**Title**') === '<strong>Title</strong>');
   const cases = [
     ['js line comment', 'js', 'const a = 1; // note', [tok('keyword', 'const'), tok('comment', '// note'), tok('number', '1')]],

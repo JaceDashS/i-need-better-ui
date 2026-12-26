@@ -93,6 +93,7 @@ Only you, the agent the user talks to, record. A subagent you start only works a
 
 - Never give a subagent your token, and tell it not to register, record, report progress, attach files, open an inbox or change the outline. The hooks refuse those commands from a subagent.
 - Give it the outline step's number, title and `description` as its task. Mark the step `active` yourself before you start it and `done` when you accept its result; steps running in parallel may be `active` together.
+- The page shows how many of your subagents are working, and their work keeps your answer and your claims from expiring. It does not replace progress: say what you are waiting for.
 - **A result that arrives after your reply** is not a user message, so never record it as a question. Record what you tell the user about it with `ineedbetterui record <kind> --followUp <question ID> --file result.md`, naming the question you started the work for. A question may take several follow-ups. While the answer is still open, put the result in your reply instead.
 
 ## Answering and sync
