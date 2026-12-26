@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { readSetupChoice, TOOL_NAMES } from './setup-choice.mjs';
 
 const MARKER = '.ineedbetterui-install.json';
 const OWNERS = new Set(['ineedbetterui', 'ineedbetterui-broadcast']);
@@ -34,7 +35,9 @@ function copySkill(dir, source, coreRoot, owners, version) {
 }
 
 export function installSkillTargets(targets, { owner, version, coreRoot }) {
+  const chosen = readSetupChoice()?.tools.map(tool => TOOL_NAMES[tool]);
   for (const target of targets) {
+    if (chosen && !chosen.includes(target.tool)) { console.log(`${target.tool}: skipped, not chosen in setup`); continue; }
     const previous = fs.existsSync(target.dir) ? ownership(readMarker(target.dir)) : {};
     if (!previous) { console.log(`${target.tool}: skipped, ${target.dir} is not an owned installation. Update it with the tool that installed it, such as "npx skills update"`); continue; }
     const owners = { ...previous, [owner]: { source: target.source, coreRoot, version } };

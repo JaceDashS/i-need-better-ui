@@ -13,7 +13,7 @@
 - `@jace-s`는 npm 사용자 `jace-s`의 사용자 스코프라 조직이 필요 없고, `jace-s`로 로그인해 배포합니다. GitHub 저장소는 `JaceDashS/ineedbetterui`라 이름이 달라도 동작에는 영향이 없습니다. 저장소를 옮기면 `git grep JaceDashS`로 찾은 곳(두 `package.json`의 `repository`·`homepage`·`bugs`, README 스크린샷 주소, 설정 화면의 Source 링크, glossary)을 함께 바꿉니다.
 - 예전 스코프 없는 `ineedbetterui`(0.3.1까지)는 같은 `ineedbetterui` 명령을 설치하므로, 사용자는 먼저 `npm uninstall -g ineedbetterui`를 해야 합니다. 새 버전을 배포한 뒤 `npm deprecate ineedbetterui "Moved to @jace-s/ineedbetterui"`로 옛 패키지에 안내를 남깁니다.
 - 두 패키지는 항상 같은 버전입니다. 브로드캐스트 패키지의 `ineedbetteruiCoreVersion`이 함께 실행할 코어 버전 하나를 정합니다.
-- `postinstall`은 전역 설치일 때만 스킬을 등록하고(Codex는 `~/.agents/skills/`, Claude Code는 `~/.claude/skills/`, Antigravity는 `~/.gemini/config/skills/`, 각각 `.ineedbetterui-install.json` 표식 포함) 배너를 출력합니다.
+- `postinstall`은 전역 설치일 때만 [`setup`에서 고른 에이전트](../design/recording/50-setup.md)에, 고른 적이 없으면 세 도구 모두에 스킬을 등록하고(Codex는 `~/.agents/skills/`, Claude Code는 `~/.claude/skills/`, Antigravity는 `~/.gemini/config/skills/`, 각각 `.ineedbetterui-install.json` 표식 포함) 배너를 출력합니다.
 - 두 패키지 모두 `prepublishOnly`로 전체 테스트를 실행합니다.
 
 ## Release Steps

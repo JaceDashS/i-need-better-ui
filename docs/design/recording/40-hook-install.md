@@ -3,6 +3,7 @@
 훅은 도구가 **지금 읽는** 설정 폴더에 있어야 실행됩니다. 이 문서는 설치할 폴더와 훅이 실행할 CLI를 정하는 방법을 설명합니다.
 
 - Code: `plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs` → `installHooks()`, `uninstallHooks()`, `detectHookStatus()`, `checkAgentRecordingHooks()`
+- Setup: [Setup](50-setup.md)
 - Architecture: [Overview](../../architecture/10-overview.md)
 - Scenarios: [Hook Install Scenarios](../../testing/scenarios/recording/40-hook-install.md)
 
@@ -29,7 +30,7 @@
 1. npm 설치가 남긴 표시 파일의 패키지 경로
 2. 스킬이 들어 있는 소스 저장소나 패키지의 `bin/`
 3. `PATH`에 있는 전역 npm 패키지 — `npx skills add`로 스킬만 복사한 경우
-4. 없으면 `npm install -g @jace-s/ineedbetterui`를 안내하는 오류
+4. 없으면 `npx @jace-s/ineedbetterui@latest setup`을 안내하는 오류
 
 ```mermaid
 flowchart LR
@@ -39,7 +40,7 @@ flowchart LR
     C -- "예" --> Z
     C -- "아니요" --> D{"PATH의 npm 패키지?"}
     D -- "예" --> Z
-    D -- "아니요" --> E["npm 설치 명령 안내"]
+    D -- "아니요" --> E["setup 명령 안내"]
 ```
 
 ## Skills CLI Discovery

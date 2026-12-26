@@ -27,7 +27,7 @@
 
 - Input: `npx skills add`로 스킬만 복사했고 `ineedbetterui` 명령이 없음
 - Steps: 페이지에서 Install hooks 선택
-- Result: `npm install -g @jace-s/ineedbetterui`를 실행하라는 오류
+- Result: `npx @jace-s/ineedbetterui@latest setup`을 실행하라는 오류
 - Test: `tests/hooks-test.mjs` → "a skill copied without the npm package names the command that installs it"
 
 ## Skill Copied with the Npm Package

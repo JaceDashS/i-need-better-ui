@@ -212,3 +212,8 @@
 - Definition: Text whose encoding broke before it reached the command or the server, such as a non-ASCII argument a Windows shell re-encoded. It is refused, never shown or recorded.
 - Code: `brokenTextPath`, `BROKEN_TEXT_HINT`, `argumentText`
 - Notes: Judged by code points (a lone UTF-16 surrogate; U+FFFD as well for command arguments), never by how a terminal displays it. Mojibake that is still valid text cannot be detected.
+
+## Setup choice
+- Definition: The agents and hook setting the user picked in `ineedbetterui setup`. Later installs and npm updates touch only those agents.
+- Code: `readSetupChoice`, `writeSetupChoice`, `~/.ineedbetterui/setup.json`
+- Notes: Belongs to the computer, not to a project. Without it every supported agent counts as chosen.

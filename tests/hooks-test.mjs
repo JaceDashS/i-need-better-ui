@@ -43,7 +43,7 @@ try {
     process.env.PATH = npmPrefix;
     let missing = '';
     try { copiedHooks.installHooks({ homeDir: copiedHome, requiredTool: 'codex' }); } catch (error) { missing = error.message; }
-    check('a skill copied without the npm package names the command that installs it', missing.includes('npm install -g @jace-s/ineedbetterui'), missing);
+    check('a skill copied without the npm package names the command that installs it', missing.includes('npx @jace-s/ineedbetterui@latest setup'), missing);
     fs.mkdirSync(path.dirname(npmCli), { recursive: true });
     fs.writeFileSync(npmCli, '');
     copiedHooks.installHooks({ homeDir: copiedHome, requiredTool: 'codex' });

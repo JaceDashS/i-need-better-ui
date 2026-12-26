@@ -38,12 +38,22 @@ I Need Better UI (`ineedbetterui`) is a skill for **Codex**, **Claude Code**, an
 ## Install
 
 ```bash
-npm install -g @jace-s/ineedbetterui
+npx @jace-s/ineedbetterui@latest setup
 ```
 
-The package is published under the `@jace-s` scope; the command it installs is still `ineedbetterui`. If you installed the earlier unscoped `ineedbetterui` package, remove it first with `npm uninstall -g ineedbetterui`, because both provide the same command.
+Setup asks three questions, shows the files it will change, and installs everything after you agree:
 
-A global install registers the skill for these agents and prints a banner with the link to this manual:
+| Question | Default |
+|---|---|
+| Which agents do you use? | the ones found on this computer |
+| Install the recording hooks? Nothing is recorded without them. | yes |
+| Install LAN sharing, to open the page on another device? | no |
+
+Then restart your agents. Codex also asks you to approve the hooks. Run `ineedbetterui setup` again at any time to change your choices; an agent you leave out loses its skill and hooks.
+
+The package is published under the `@jace-s` scope; the command it installs is `ineedbetterui`. If you installed the earlier unscoped `ineedbetterui` package, remove it first with `npm uninstall -g ineedbetterui`, because both provide the same command.
+
+The skill goes to these folders:
 
 | Agent | Skill folder |
 |---|---|
@@ -51,22 +61,21 @@ A global install registers the skill for these agents and prints a banner with t
 | Claude Code | `~/.claude/skills/ineedbetterui/` |
 | Antigravity | `~/.gemini/config/skills/ineedbetterui/` |
 
-If your package manager skips install scripts (for example `--ignore-scripts`, pnpm or Bun), run this once:
+### Install without questions
+
+Where nobody can answer, such as in a script or when an AI agent runs it, add `--yes` and name your choices:
 
 ```bash
-ineedbetterui install
+npx @jace-s/ineedbetterui@latest setup --yes --tools codex,claude --hooks --no-broadcast
 ```
+
+An option you leave out takes the default above. Without `--yes`, setup prints what it would do and changes nothing.
+
+`npm install -g @jace-s/ineedbetterui` also works. It adds the skill to all three agents but not the hooks, so run `ineedbetterui setup` afterwards.
 
 ### Install with the skills CLI
 
-`npx skills add JaceDashS/ineedbetterui` copies the skill only. Recording also needs the `ineedbetterui` command, so install the npm package as well:
-
-```bash
-npx skills add JaceDashS/ineedbetterui
-npm install -g @jace-s/ineedbetterui
-```
-
-The npm package leaves skill folders it did not create as they are. Update such a copy with `npx skills update`, together with the npm package. The npm install alone sets up everything, so use the skills CLI only if you manage your other skills with it.
+`npx skills add JaceDashS/ineedbetterui` copies the skill only, without the `ineedbetterui` command and the hooks that recording needs. Run setup as well; it installs the rest and leaves the copied skill as it is. Update such a copy with `npx skills update`.
 
 ### Learn with your AI
 
@@ -210,7 +219,8 @@ Run these in a terminal, from the project folder where it matters.
 | `ineedbetterui stop` | Stop the server for the project in the current folder |
 | `ineedbetterui status` | What is being recorded here: the server, the agents connected to it and the last entries. An agent that loses track of the conversation uses it to find its place again |
 | `ineedbetterui register`, `record`, `progress`, `attach` | What the agent uses to write to the transcript and hand you files; you do not need them |
-| `ineedbetterui install` | Register the skill |
+| `ineedbetterui setup` | Choose your agents and install the skill and the recording hooks; run it again to change your choices |
+| `ineedbetterui install` | Register the skill again for the agents chosen in setup, or for all three |
 | `ineedbetterui uninstall` | Remove the skill (transcripts stay in each project) |
 | `ineedbetterui --version` | Print the version |
 
@@ -221,7 +231,7 @@ npm update -g @jace-s/ineedbetterui
 npm update -g @jace-s/ineedbetterui-broadcast   # if you installed it; the versions must match
 ```
 
-The install script registers the new skill files again. If it did not run, use `ineedbetterui install`.
+The install script registers the new skill files again for the agents you chose in setup. If it did not run, use `ineedbetterui install`.
 
 npm does not run uninstall scripts, so remove the skill before the package:
 
@@ -234,7 +244,7 @@ npm uninstall -g @jace-s/ineedbetterui @jace-s/ineedbetterui-broadcast
 
 ## Troubleshooting
 
-**The agent does not know the skill.** The install script was probably skipped. Run `ineedbetterui install`, then start a new agent session.
+**The agent does not know the skill.** The install script was probably skipped. Run `ineedbetterui setup`, choose that agent, then start a new agent session.
 
 **The page is empty.** Nothing appears until the agent records it. Ask it to record the conversation; if it says it cannot, run `ineedbetterui status` in the project folder to see whether the server is running.
 

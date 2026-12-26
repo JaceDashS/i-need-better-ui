@@ -11,6 +11,8 @@ import { recordsDirFor, sessionIdFor } from '../plugins/ineedbetterui/skills/ine
 import { BROKEN_TEXT_HINT } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/checks.mjs';
 
 import { installSkillTargets, uninstallSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
+import { removeSetupChoice } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/setup-choice.mjs';
+import { parseSetupOptions, runSetup } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/setup.mjs';
 import { runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs';
 import { detectHookStatus, installHooks, uninstallHooks } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
 
@@ -120,7 +122,7 @@ function banner(useDevice = false) {
     `${APP_NAME} ${packageJson.version} is installed.`,
     `Manual  ->  ${packageJson.homepage}`,
     `Skill   ->  Codex "$${APP_NAME}", Claude Code "/${APP_NAME}", Antigravity "/${APP_NAME}"`,
-    `Hooks   ->  Run "${APP_NAME} hooks install" for automatic recording guards`,
+    `Setup   ->  Run "${APP_NAME} setup" to choose your agents and add the recording hooks`,
     `Tutorial -> Start the skill, then ask your AI: "Start the tutorial"`
   ];
   // Colour only where the banner lands on a terminal.
@@ -154,21 +156,25 @@ function detectInstallPrefix(pkgRoot) {
   return process.env.npm_config_prefix || null;
 }
 
+function runNpm(args) {
+  return process.platform === 'win32'
+    ? spawnSync(['npm.cmd', ...args].map(quote).join(' '), { encoding: 'utf8', shell: true, windowsHide: true })
+    : spawnSync('npm', args, { encoding: 'utf8', windowsHide: true });
+}
+
+async function setup(argv) {
+  process.exitCode = await runSetup({
+    options: parseSetupOptions(readFlags(argv)),
+    packageRoot, version: packageJson.version, skills: skillTargets(), broadcastSkills: broadcastSkillTargets(), npm: runNpm
+  });
+}
+
 function uninstallGlobalPackages() {
   const prefix = detectInstallPrefix(packageRoot);
   const args = ['uninstall', '-g', ...(prefix ? ['--prefix', prefix] : []), packageJson.name, BROADCAST_PACKAGE];
   const fallback = ['npm', ...args.map(quote)].join(' ');
   try {
-    const result = process.platform === 'win32'
-      ? spawnSync(['npm.cmd', ...args].map(quote).join(' '), {
-          encoding: 'utf8',
-          shell: true,
-          windowsHide: true
-        })
-      : spawnSync('npm', args, {
-          encoding: 'utf8',
-          windowsHide: true
-        });
+    const result = runNpm(args);
     if (result.status === 0) {
       console.log(`Removed global npm packages (${packageJson.name}, ${BROADCAST_PACKAGE}).`);
     } else {
@@ -183,6 +189,7 @@ function uninstall() {
   uninstallSkillTargets(skillTargets(), APP_NAME);
   uninstallSkillTargets(broadcastSkillTargets(), BROADCAST_APP_NAME);
   try { uninstallHooks(); } catch {}
+  removeSetupChoice();
   uninstallGlobalPackages();
   console.log(`Transcripts were kept in each project's node_modules/.${APP_NAME} folder.`);
 }
@@ -696,6 +703,7 @@ Usage:
   ${APP_NAME} hook <tool> <event>       Run a single hook event from stdin JSON
   ${APP_NAME} tutorial           Start a practice server in a new temporary folder
   ${APP_NAME} messages --beforeHead H [--limit N] Request an older message batch
+  ${APP_NAME} setup [--yes]      Choose agents, add the skill and recording hooks (--yes asks nothing)
   ${APP_NAME} install            Register the skill for Codex, Claude Code, and Antigravity
   ${APP_NAME} uninstall          Remove skills, hooks, and global packages (transcripts stay in each project)
   ${APP_NAME} --version | --help
@@ -717,6 +725,8 @@ try {
   } else if (command === 'install') {
     install();
     banner();
+  } else if (command === 'setup') {
+    await setup(process.argv.slice(3));
   } else if (command === 'uninstall') {
     uninstall();
   } else if (command === 'stop') {

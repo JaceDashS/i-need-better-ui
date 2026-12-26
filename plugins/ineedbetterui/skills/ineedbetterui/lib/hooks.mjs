@@ -37,7 +37,7 @@ function resolveHookCliPath() {
   if (fs.existsSync(bundled)) return bundled;
   const installed = findInstalledCli();
   if (installed) return installed;
-  throw new Error('The ineedbetterui command is not installed. Run "npm install -g @jace-s/ineedbetterui" in a terminal, then install the hooks again.');
+  throw new Error('The ineedbetterui command is not installed. Run "npx @jace-s/ineedbetterui@latest setup" in a terminal; it installs the hooks too.');
 }
 
 const HOOK_TIMEOUT_SECONDS = 5;
@@ -227,7 +227,27 @@ function addHooks(tool, filePath, cliPath) {
   writeJsonFile(filePath, config);
 }
 
-export function installHooks({ cliPath = resolveHookCliPath(), all = false, requiredTool, ...location } = {}) {
+// The agents whose settings folder exists on this computer.
+export function detectTools(location) {
+  const { homeDir, env } = hookLocation(location);
+  return Object.entries(toolPaths(homeDir, env)).filter(([tool, files]) => files.some(file => isToolDetected(tool, file, homeDir))).map(([tool]) => tool);
+}
+
+// The files an install for the given tools writes: the one each tool reads now,
+// and the usual one where its folder exists.
+export function hookTargets({ tools, ...location } = {}) {
+  const { homeDir, env } = hookLocation(location);
+  return Object.entries(toolPaths(homeDir, env)).filter(([tool]) => tools.includes(tool)).flatMap(([tool, files]) =>
+    files.filter((file, index) => index === 0 || isToolDetected(tool, file, homeDir)).map(file => ({ tool, path: file })));
+}
+
+export function installHooks({ cliPath = resolveHookCliPath(), all = false, requiredTool, tools, ...location } = {}) {
+  if (tools) {
+    return hookTargets({ tools, ...location }).map(({ tool, path: filePath }) => {
+      addHooks(tool, filePath, cliPath);
+      return { tool, installed: true, path: filePath };
+    });
+  }
   const { homeDir, env } = hookLocation(location);
   const paths = toolPaths(homeDir, env);
   if (requiredTool !== undefined && (typeof requiredTool !== 'string' || !Object.hasOwn(paths, requiredTool))) {
@@ -267,9 +287,23 @@ function removeHooks(tool, filePath) {
   return true;
 }
 
-export function uninstallHooks(location) {
+// The settings files that hold any of this app's hooks, complete or not.
+export function installedHookFiles(location) {
   const { homeDir, env } = hookLocation(location);
-  return Object.entries(toolPaths(homeDir, env)).flatMap(([tool, files]) =>
+  return Object.entries(toolPaths(homeDir, env)).flatMap(([tool, files]) => files.filter(file => {
+    try {
+      const config = readJsonFile(file);
+      if (tool === 'antigravity') return APP_NAME in config || ANTIGRAVITY_HOOK_GROUP in config;
+      return hasAnyEventHook(config.hooks) || (tool === 'codex' && hasAnyEventHook(config));
+    } catch {
+      return false;
+    }
+  }).map(file => ({ tool, path: file })));
+}
+
+export function uninstallHooks({ tools, ...location } = {}) {
+  const { homeDir, env } = hookLocation(location);
+  return Object.entries(toolPaths(homeDir, env)).filter(([tool]) => !tools || tools.includes(tool)).flatMap(([tool, files]) =>
     files.map(filePath => ({ tool, removed: removeHooks(tool, filePath), path: filePath })));
 }
 
