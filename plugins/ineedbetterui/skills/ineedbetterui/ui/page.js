@@ -21,7 +21,14 @@
   const pinnedHKey = 'agent-pinned-h:' + pageKey;
   const outlineColumnsKey = 'agent-outline-columns:' + pageKey;
   const fontSizeKey = 'agent-font-size:' + pageKey;
-  const hooksToastDismissedKey = 'agent-hooks-toast-dismissed';
+  const hooksSetup = document.getElementById('hooks-setup');
+  const appShell = document.querySelector('.app-shell');
+  const hooksSetupInstall = document.getElementById('hooks-setup-install');
+  const hooksSetupCheck = document.getElementById('hooks-setup-check');
+  const hooksSetupStatus = document.getElementById('hooks-setup-status');
+  const hooksSetupManual = document.getElementById('hooks-setup-manual');
+  let hooksSetupBusy = false;
+  let hooksSetupReview = false;
   // Text size of the conversation: a viewing preference kept in this browser,
   // like the theme, not a setting shared through the server.
   const FONT_SIZES = { 13: 'Small', 15: 'Medium', 17: 'Large', 19: 'Extra large' };
@@ -112,7 +119,7 @@
   let chatAgentUserChosen = false;
   let chatSpawnMode = false;
   let selectedChatTool = '';
-  let knownAgentStatuses = null;
+  let connectedAgentNames = null;
   let presenceToastTimer = 0;
   const CACHE_REFERENCE_WINDOW_MS = 5 * 60 * 1000;
   const CHAT_TOOL_ORDER = ['antigravity', 'claude', 'codex'];
@@ -165,29 +172,22 @@
   }
   function trackAgentPresence(agents) {
     if (!isThisComputer() || !Array.isArray(agents)) return;
-    const next = new Map();
-    for (const agent of agents) next.set(agent.name, agent.status || 'online');
-    if (knownAgentStatuses !== null) {
+    const next = new Set(agents.filter(agent => agent.liveBridge || agent.canChat).map(agent => agent.name));
+    if (connectedAgentNames !== null) {
       const notices = [];
+      for (const name of connectedAgentNames) {
+        if (!next.has(name) && transcript.state.answering?.agent !== name) notices.push(`${name} disconnected`);
+      }
       for (const agent of agents) {
         const name = agent.name;
-        const status = agent.status || 'online';
-        const prev = knownAgentStatuses.get(name);
-        const label = `${name}${agent.model ? ' (' + agent.model + ')' : ''}`;
-        if (!prev) {
-          notices.push(`${label} joined`);
-          if (!chatAgentUserChosen && !chatSpawnMode) {
-            selectedChatAgent = 'agent:' + name;
-          }
-        } else if (prev !== 'offline' && status === 'offline') {
-          notices.push(`${name} went offline`);
-        } else if (prev === 'offline' && status === 'online') {
-          notices.push(`${name} is back online`);
+        if (next.has(name) && !connectedAgentNames.has(name)) {
+          const label = `${name}${agent.model ? ' (' + agent.model + ')' : ''}`;
+          notices.push(`${label} connected`);
         }
       }
       if (notices.length) showPresenceToast(notices[notices.length - 1]);
     }
-    knownAgentStatuses = next;
+    connectedAgentNames = next;
   }
   function updateChatCacheBadge() {
     const cacheBadge = document.getElementById('chat-cache-badge');
@@ -237,10 +237,10 @@
     if (elapsed < 86400000) return `${Math.floor(elapsed / 3600000)}h ago`;
     return `${Math.floor(elapsed / 86400000)}d ago`;
   }
-  function formatAgentOptionLabel(agent, status, lastMsgMs) {
+  function formatAgentOptionLabel(agent, lastMsgMs) {
     const ago = formatRelativeAgo(lastMsgMs);
     const metaParts = [agent.tool, agent.model && agent.model !== agent.tool ? agent.model : '', agent.effort].filter(Boolean);
-    return `${agent.name}${ago ? ' · ' + ago : ''}${metaParts.length ? ' (' + metaParts.join(' · ') + ')' : ''} · ${status}${agent.liveBridge ? ' · live' : ''}`;
+    return `${agent.name}${ago ? ' · ' + ago : ''}${metaParts.length ? ' (' + metaParts.join(' · ') + ')' : ''}`;
   }
   function refreshAgentOptionLabels() {
     const select = document.getElementById('chat-agent-select');
@@ -250,9 +250,7 @@
       const agentName = opt.value.slice('agent:'.length);
       const agent = chatAgents.find(item => item.name === agentName);
       if (!agent) continue;
-      const isAnswering = Boolean(transcript.state.answering?.open && transcript.state.answering?.agent === agent.name);
-      const status = isAnswering ? 'busy' : (agent.status || 'online');
-      opt.textContent = formatAgentOptionLabel(agent, status, getAgentLastMessageMs(agent));
+      opt.textContent = formatAgentOptionLabel(agent, getAgentLastMessageMs(agent));
     }
   }
   function renderChatComposer() {
@@ -274,13 +272,12 @@
     const effortSelect = document.getElementById('chat-effort-select');
     const spawnConfirm = document.getElementById('chat-spawn-confirm');
     const newBtn = document.getElementById('chat-new-btn');
-    const statusBadge = document.getElementById('chat-agent-status');
-    const resumeBtn = document.getElementById('chat-resume-btn');
     const input = document.getElementById('chat-input');
     const sendBtn = document.getElementById('chat-send');
-    if (!select || !statusBadge || !resumeBtn || !input || !sendBtn) return;
+    if (!select || !input || !sendBtn) return;
 
-    const sortedAgents = [...chatAgents]
+    const sortedAgents = chatAgents
+      .filter(agent => agent.liveBridge || agent.canChat)
       .map(agent => ({ agent, lastMsgMs: getAgentLastMessageMs(agent) }))
       .sort((a, b) => {
         if (b.lastMsgMs !== a.lastMsgMs) return b.lastMsgMs - a.lastMsgMs;
@@ -290,36 +287,39 @@
       });
     const options = [];
     for (const { agent, lastMsgMs } of sortedAgents) {
-      const isAnswering = Boolean(transcript.state.answering?.open && transcript.state.answering?.agent === agent.name);
-      const status = isAnswering ? 'busy' : (agent.status || 'online');
       const opt = document.createElement('option');
       opt.value = 'agent:' + agent.name;
-      opt.textContent = formatAgentOptionLabel(agent, status, lastMsgMs);
-      opt.dataset.status = status;
-      opt.dataset.canResume = String(Boolean(agent.canResume));
+      opt.textContent = formatAgentOptionLabel(agent, lastMsgMs);
       options.push(opt);
     }
-    if (options.length === 0) {
-      const opt = document.createElement('option');
-      opt.value = '';
-      opt.textContent = 'No agents connected';
-      opt.disabled = true;
-      options.push(opt);
+    const validValues = new Set(options.map(opt => opt.value));
+    if (selectedChatAgent && !validValues.has(selectedChatAgent)) {
+      selectedChatAgent = '';
+      chatAgentUserChosen = true;
     }
-    const validValues = new Set(options.filter(opt => !opt.disabled && opt.value).map(opt => opt.value));
-    if (!selectedChatAgent || !validValues.has(selectedChatAgent)) {
-      const activeAgent = transcript.state.answering?.agent;
-      if (activeAgent && validValues.has('agent:' + activeAgent)) {
-        selectedChatAgent = 'agent:' + activeAgent;
-      } else if (sortedAgents.length > 0) {
-        selectedChatAgent = 'agent:' + sortedAgents[0].agent.name;
-      } else {
-        selectedChatAgent = '';
-      }
+    if (!selectedChatAgent && options.length && (!chatAgentUserChosen || options.length === 1)) {
+      const answeringValue = 'agent:' + transcript.state.answering?.agent;
+      selectedChatAgent = validValues.has(answeringValue) ? answeringValue : options[0].value;
     }
-    select.replaceChildren(...options);
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = options.length ? 'Select an agent' : 'No agents connected';
+    placeholder.disabled = true;
+    select.replaceChildren(placeholder, ...options);
     select.value = selectedChatAgent;
-    select.disabled = chatBusy || chatAgents.length === 0;
+    select.disabled = chatBusy || options.length === 0;
+    const selectedAgent = sortedAgents.find(({ agent }) => 'agent:' + agent.name === selectedChatAgent)?.agent;
+    const hookIssue = chatSpawnMode ? null : selectedAgent?.hookIssue;
+    const connectionNote = document.getElementById('chat-connection-note');
+    if (connectionNote) {
+      const tool = CHAT_TOOL_LABELS[selectedAgent?.tool] || 'the agent CLI';
+      const restart = `Restart ${tool}${selectedAgent?.tool === 'codex' ? ' and approve the recording hooks when prompted' : ''}, then invoke ineedbetterui again.`;
+      const missingHooks = hookIssue?.code === 'hooks_not_installed';
+      connectionNote.textContent = hookIssue
+        ? `${selectedAgent.name}: ${missingHooks ? 'Install recording hooks first. ' : ''}${restart}`
+        : '';
+      connectionNote.hidden = !hookIssue;
+    }
 
     if (newBtn) {
       newBtn.dataset.active = String(chatSpawnMode);
@@ -344,9 +344,7 @@
     }
 
     if (chatSpawnMode) {
-      statusBadge.hidden = true;
       updateChatCacheBadge();
-      resumeBtn.hidden = true;
       const loggedInTools = getLoggedInChatTools();
       if (loggedInTools.length > 0 && selectedChatTool && loggedInTools.includes(selectedChatTool)) {
         input.placeholder = `Send first message to spawn ${CHAT_TOOL_LABELS[selectedChatTool] || selectedChatTool}…`;
@@ -356,27 +354,16 @@
         sendBtn.disabled = true;
       }
     } else if (selectedChatAgent.startsWith('agent:')) {
-      const agentName = selectedChatAgent.slice('agent:'.length);
-      const agent = chatAgents.find(item => item.name === agentName);
-      const isAnswering = Boolean(transcript.state.answering?.open && transcript.state.answering?.agent === agentName);
-      const status = isAnswering ? 'busy' : (agent?.status || 'online');
-      statusBadge.hidden = false;
-      statusBadge.dataset.status = status;
-      statusBadge.textContent = status;
-      statusBadge.title = agent?.lastError || `${status}${agent?.liveBridge ? ' · live' : ''}`;
       updateChatCacheBadge();
-      resumeBtn.hidden = !(status === 'offline' && agent?.canResume);
-      resumeBtn.disabled = chatBusy || answerOpen();
       input.placeholder = 'Send a message to the selected agent…';
-      sendBtn.disabled = chatBusy || answerOpen() || status === 'offline';
+      sendBtn.disabled = chatBusy || answerOpen() || !selectedAgent?.canChat;
     } else {
-      statusBadge.hidden = true;
       updateChatCacheBadge();
-      resumeBtn.hidden = true;
       input.placeholder = 'Send a message to the selected agent…';
       sendBtn.disabled = true;
     }
-    input.disabled = chatBusy;
+    input.disabled = chatBusy || Boolean(hookIssue);
+    renderHooksSetup();
   }
   async function loadChatTools() {
     if (!isThisComputer()) return;
@@ -533,11 +520,6 @@
     const clear = document.getElementById('outline-clear');
     const hasOutlineItems = Array.isArray(transcript.state.outline) && transcript.state.outline.length > 0;
     clear.title = L().clearOutline; clear.setAttribute('aria-label', L().clearOutline); clear.hidden = !isThisComputer() || !hasOutlineItems || Boolean(linkInfo && linkInfo.port); empty.textContent = L().empty;
-    const hooksToast = document.getElementById('hooks-toast');
-    if (hooksToast) {
-      const dismissed = read(localStorage, hooksToastDismissedKey) === '1' || read(localStorage, hooksToastDismissedKey) === 'true';
-      hooksToast.hidden = !(isThisComputer() && transcript.state.hooksInstalled === false && !dismissed);
-    }
     settings.syncForm(false);
     document.getElementById('settings-heading').textContent = L().settings;
     const settingsButton = document.getElementById('settings-button');
@@ -819,23 +801,96 @@
       } catch (error) { window.alert(error.message); }
     });
   }
-  const hooksToastClose = document.getElementById('hooks-toast-close');
-  if (hooksToastClose) {
-    hooksToastClose.addEventListener('click', () => {
-      write(localStorage, hooksToastDismissedKey, '1');
-      render();
-    });
+  function selectedHookAgent() {
+    const agents = transcript.state.agents || [];
+    if (selectedChatAgent) return agents.find(agent => 'agent:' + agent.name === selectedChatAgent);
+    if (!agents.some(agent => agent.canChat)) {
+      return agents.find(agent => agent.liveBridge && agent.hookIssue) || transcript.state.terminalSetup;
+    }
   }
-  const hooksToastCopy = document.getElementById('hooks-toast-copy');
-  if (hooksToastCopy) {
-    hooksToastCopy.addEventListener('click', async () => {
-      try {
-        await navigator.clipboard.writeText('ineedbetterui hooks install');
-        hooksToastCopy.textContent = L().codeCopied;
-        setTimeout(() => { hooksToastCopy.textContent = 'Copy'; }, 1400);
-      } catch {}
-    });
+
+  function renderHooksSetup() {
+    if (!hooksSetup) return;
+    const { hooksInstalled, hooksSetupRequired } = transcript.state;
+    const agent = selectedHookAgent();
+    const missingAgent = agent?.hookIssue?.code === 'hooks_not_installed';
+    const needsSetup = hooksInstalled === false || missingAgent;
+    if (agent?.canChat) hooksSetupReview = false;
+    const needsRestart = !needsSetup && (agent?.hookIssue?.code === 'hooks_not_active' || hooksSetupReview);
+    const open = isThisComputer() && hooksSetupRequired && (needsSetup || needsRestart);
+    const heading = document.getElementById('hooks-setup-heading');
+    heading.textContent = needsRestart ? 'Restart your agent' : 'Install recording hooks';
+    const description = document.getElementById('hooks-setup-description');
+    if (needsRestart) {
+      const tool = CHAT_TOOL_LABELS[agent?.tool] || 'Codex CLI';
+      const trust = !agent || agent.tool === 'codex'
+        ? ' When prompted, review and approve the I Need Better UI hooks in Codex.'
+        : '';
+      description.textContent = `${agent ? agent.name + ': ' : ''}Recording hooks are installed and have not run in this session. Restart ${tool} to load them.${trust} Then invoke ineedbetterui again.`;
+    } else {
+      description.textContent = missingAgent
+        ? `${agent.name}: Recording hooks are missing. Install them to continue.`
+        : 'Install the hooks for your agent tools to continue. They remind agents to record each turn and catch unanswered messages before a session stops.';
+    }
+    if (appShell) appShell.inert = open;
+    hooksSetupInstall.disabled = hooksSetupBusy;
+    hooksSetupInstall.hidden = Boolean(needsRestart);
+    hooksSetupCheck.disabled = hooksSetupBusy;
+    hooksSetupCheck.textContent = needsRestart ? 'Check connection' : 'Check again';
+    hooksSetupCheck.classList.toggle('primary-button', Boolean(needsRestart));
+    hooksSetupManual.hidden = Boolean(needsRestart);
+    if (open && !hooksSetup.open) hooksSetup.showModal();
+    if (!open && hooksSetup.open) hooksSetup.close();
   }
+
+  function showHooksSetupStatus(text) {
+    hooksSetupStatus.textContent = text;
+    hooksSetupStatus.hidden = !text;
+  }
+
+  async function refreshHooksSetup(install = false) {
+    if (hooksSetupBusy) return;
+    hooksSetupBusy = true;
+    const agent = selectedHookAgent();
+    const requiredTool = agent?.tool;
+    showHooksSetupStatus(install ? 'Installing hooks…' : 'Checking hooks and connection…');
+    renderHooksSetup();
+    try {
+      const data = await fetchJson('/api/hooks', install ? {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tool: requiredTool })
+      } : { cache: 'no-store' });
+      const installed = requiredTool ? data.tools?.[requiredTool] === true : data.installed === true;
+      if (install && installed && data.results?.some(result => result.needsTrustApproval)) {
+        hooksSetupReview = true;
+      }
+      transcript.setState({ ...transcript.state, hooksInstalled: data.installed });
+      await transcript.scheduleRefresh();
+      showHooksSetupStatus(!installed ? (install
+        ? 'The required recording hooks were not installed. Use the terminal command below and check again.'
+        : 'Recording hooks are still missing.') : '');
+    } catch (error) {
+      showHooksSetupStatus(error.message);
+    } finally {
+      hooksSetupBusy = false;
+      renderHooksSetup();
+    }
+  }
+
+  hooksSetup?.addEventListener('cancel', event => event.preventDefault());
+  hooksSetup?.addEventListener('close', renderHooksSetup);
+  hooksSetupInstall?.addEventListener('click', () => { void refreshHooksSetup(true); });
+  hooksSetupCheck?.addEventListener('click', () => { void refreshHooksSetup(); });
+  window.addEventListener('focus', () => { void transcript.scheduleRefresh(); });
+  document.getElementById('hooks-setup-copy')?.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText('ineedbetterui hooks install');
+      showHooksSetupStatus('Command copied.');
+    } catch {
+      showHooksSetupStatus('Select the command below to copy it manually.');
+    }
+  });
   const chatAgentSelect = document.getElementById('chat-agent-select');
   const chatSpawnOverlay = document.getElementById('chat-spawn-overlay');
   const chatSpawnPanel = document.getElementById('chat-spawn-panel');
@@ -848,7 +903,6 @@
   const chatSpawnPillClear = document.getElementById('chat-spawn-pill-clear');
   const chatInput = document.getElementById('chat-input');
   const chatSend = document.getElementById('chat-send');
-  const chatResumeBtn = document.getElementById('chat-resume-btn');
   function renderSpawnPicker(toolSelect, modelSelect, effortSelect, confirmBtn) {
     const loggedInTools = getLoggedInChatTools();
     if (loggedInTools.length > 0) {
@@ -1029,6 +1083,7 @@
   }, 15000);
   async function submitNativeChat() {
     if (!isThisComputer() || chatBusy || answerOpen() || !chatInput) return;
+    if (!chatSpawnMode && !chatAgents.some(agent => agent.canChat && selectedChatAgent === 'agent:' + agent.name)) return;
     const text = (chatInput.value || '').trim();
     if (!text) return;
     chatBusy = true;
@@ -1078,38 +1133,8 @@
       renderChatComposer();
     }
   }
-  async function submitChatResume() {
-    if (!isThisComputer() || chatBusy || !selectedChatAgent.startsWith('agent:')) return;
-    const agent = selectedChatAgent.slice('agent:'.length);
-    const text = (chatInput?.value || '').trim();
-    chatBusy = true;
-    renderChatComposer();
-    try {
-      const result = await fetchJson('/api/chat/resume', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Ineedbetterui-Agent': 'user' },
-        body: JSON.stringify(text ? { agent, text } : { agent })
-      });
-      if (text && chatInput) {
-        chatInput.value = '';
-        autoSizeTextarea(chatInput);
-      }
-      if (result.state) transcript.setState(result.state);
-      await loadChatTools();
-      transcript.scheduleRefresh();
-    } catch (error) {
-      await loadChatTools();
-      window.alert(error.message);
-    } finally {
-      chatBusy = false;
-      renderChatComposer();
-    }
-  }
   if (chatSend) {
     chatSend.addEventListener('click', () => { void submitNativeChat(); });
-  }
-  if (chatResumeBtn) {
-    chatResumeBtn.addEventListener('click', () => { void submitChatResume(); });
   }
   if (chatInput) {
     chatInput.addEventListener('input', () => autoSizeTextarea(chatInput));

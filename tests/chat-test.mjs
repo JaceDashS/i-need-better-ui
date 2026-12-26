@@ -10,6 +10,7 @@ import {
   parseOutput
 } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs';
 import { createServerRuntime } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/server-runtime.mjs';
+import { installHooks, runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
 import { createApiClient } from './helpers/api-client.mjs';
 import { createResults } from './helpers/results.mjs';
 import { removeTemp } from './helpers/temp.mjs';
@@ -19,6 +20,7 @@ const { check, finish } = createResults({ jsonDetails: true });
 const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'inbu-chat-')));
 const projectDir = path.join(tmp, 'project');
 const remoteDir = path.join(tmp, 'remote-project');
+const hookHomeDir = path.join(tmp, 'home');
 fs.mkdirSync(projectDir, { recursive: true });
 fs.mkdirSync(remoteDir, { recursive: true });
 
@@ -339,7 +341,8 @@ let remoteServer = null;
 try {
   server = await startProjectServer({
     projectPath: projectDir,
-    agentRunner: mockRunner
+    agentRunner: mockRunner,
+    hookHomeDir
   });
   const base = server.url;
   const apiClient = createApiClient();
@@ -352,7 +355,10 @@ try {
     prefetchedCount >= 1 &&
       pageHtml.includes('id="native-chat"') &&
       pageHtml.includes('id="chat-agent-select"') &&
-      pageHtml.includes('id="chat-resume-btn"') &&
+      !pageHtml.includes('id="chat-agent-status"') &&
+      pageHtml.includes('.filter(agent => agent.liveBridge || agent.canChat)') &&
+      pageHtml.includes('id="chat-connection-note"') &&
+      !pageHtml.includes('id="chat-resume-btn"') &&
       pageHtml.includes('id="chat-new-btn"') &&
       pageHtml.includes('class="chat-beta-tag"') &&
       pageHtml.includes('Beta') &&
@@ -372,11 +378,13 @@ try {
   // Security: non-page requests to /api/chat/* must be rejected with 403
   const anonTools = await call('GET', '/api/chat/tools');
   const anonSpawn = await call('POST', '/api/chat/spawn', { tool: 'claude', text: 'hi' });
-  const regAgent = (await call('POST', '/api/agents', { model: 'claude-opus-5' })).data;
+  const regAgent = (await call('POST', '/api/agents', { model: 'gpt-6.2-sol', tool: 'codex' })).data;
   check(
-    'POST /api/agents next hint tells terminal agents to start ineedbetterui inbox --wait --token in the background',
+    'POST /api/agents next hint opens the inbox before the separate hook check',
     typeof regAgent.next === 'string' &&
-      regAgent.next.includes(`ineedbetterui inbox --wait --token ${regAgent.token}`),
+      regAgent.next.includes(`ineedbetterui inbox --check --tool <your CLI> --token ${regAgent.token}`) &&
+      regAgent.next.includes(`ineedbetterui inbox --wait --tool <your CLI> --token ${regAgent.token}`) &&
+      regAgent.next.indexOf('inbox --wait') < regAgent.next.indexOf('inbox --check'),
     regAgent
   );
   const asToken = { 'X-Ineedbetterui-Agent': regAgent.token };
@@ -411,7 +419,7 @@ try {
       initialTools.data.toolOptions?.codex?.defaultModel === 'gpt-6.2-sol' &&
       initialTools.data.toolOptions?.antigravity?.defaultModel === 'gemini-3.1-pro-high' &&
       Array.isArray(initialTools.data.agents) &&
-      initialTools.data.agents.some(a => a.name === regAgent.agent) &&
+      initialTools.data.agents.some(a => a.name === regAgent.agent && a.status === 'online' && a.canChat === false) &&
       !JSON.stringify(initialTools.data).includes(regAgent.token),
     initialTools.data
   );
@@ -457,12 +465,15 @@ try {
   check(
     'spawned agents transition to online with canResume: true, stored effort, and lastUsedAt timestamp without exposing raw nativeSessionId',
     claudeInfo?.status === 'online' &&
+      claudeInfo?.canChat === true &&
+      claudeInfo?.liveBridge === false &&
       claudeInfo?.canResume === true &&
       claudeInfo?.tool === 'claude' &&
       claudeInfo?.effort === 'high' &&
       typeof claudeInfo?.lastUsedAt === 'string' &&
       !('nativeSessionId' in claudeInfo) &&
       codexInfo?.status === 'online' &&
+      codexInfo?.canChat === true &&
       codexInfo?.canResume === true &&
       codexInfo?.tool === 'codex' &&
       codexInfo?.effort === 'xhigh' &&
@@ -532,14 +543,79 @@ try {
 
   // Live Terminal Inbox Bridge: POST /api/inbox/wait receives POST /api/chat/send directly without spawning CLI
   const turnCountBeforeInbox = turnCalls.length;
-  const inboxWaitPromise = call('POST', '/api/inbox/wait', { wait: true }, asToken);
+  const terminalMessage = { kind: 'question', rawBody: 'Typed in the terminal', cleanedBody: 'Typed in the terminal' };
+  const blockedTerminalBeforeWait = await call('POST', '/api/entries', terminalMessage, asToken);
+  const blockedTerminalState = await call('GET', '/api/state', undefined, asPage);
+  check('a blocked terminal message reports its reason to the page even before opening the inbox',
+    blockedTerminalBeforeWait.status === 409 && blockedTerminalBeforeWait.data.code === 'hooks_not_installed' &&
+      blockedTerminalBeforeWait.data.written === false &&
+      blockedTerminalState.data.terminalSetup?.name === regAgent.agent &&
+      blockedTerminalState.data.terminalSetup?.hookIssue?.code === blockedTerminalBeforeWait.data.code);
+  const hookCheck = () => call('POST', '/api/inbox/wait', { check: true, tool: 'codex' }, asToken);
+  const inboxWaitPromise = call('POST', '/api/inbox/wait', { wait: true, tool: 'codex' }, asToken);
   await new Promise(resolve => setTimeout(resolve, 40));
+  const missingHooks = await hookCheck();
+  const missingState = await call('GET', '/api/state', undefined, asPage);
+  const missingAgent = missingState.data.agents.find(agent => agent.name === regAgent.agent);
+  const blockedWithoutInstall = await call('POST', '/api/chat/send',
+    { agent: regAgent.agent, text: 'Do not deliver until the hooks are installed' }, asPage);
+  installHooks({ homeDir: hookHomeDir, all: true });
+  const inactiveHooks = await hookCheck();
+  const blockedTerminalAfterInstall = await call('POST', '/api/entries', terminalMessage, asToken);
+  const connectionIssue = await call('GET', '/api/state', undefined, asPage);
+  const inactiveAgent = connectionIssue.data.agents.find(agent => agent.name === regAgent.agent);
+  const blockedSend = await call('POST', '/api/chat/send',
+    { agent: regAgent.agent, text: 'Do not deliver without verified hooks' }, asPage);
+  const proveHooks = (token, sessionId, tool) => runHookEvent({
+    tool,
+    event: 'PostToolUse',
+    input: { session_id: sessionId, tool_input: { command: `ineedbetterui register --token ${token}` } },
+    cwd: projectDir
+  });
+  await runHookEvent({
+    tool: 'codex',
+    event: 'PostToolUse',
+    input: {
+      session_id: 'verified-terminal-session',
+      tool_input: { command: `ineedbetterui inbox --check --tool codex --token ${regAgent.token}` }
+    },
+    cwd: projectDir
+  });
+  const activeHooks = await hookCheck();
+  const codexSettings = path.join(hookHomeDir, '.codex', 'hooks.json');
+  const oldTimes = fs.statSync(codexSettings);
+  const future = new Date(Date.now() + 30_000);
+  fs.utimesSync(codexSettings, future, future);
+  const outdatedProof = await hookCheck();
+  fs.utimesSync(codexSettings, oldTimes.atime, oldTimes.mtime);
+  check('terminal hook check distinguishes missing, inactive, verified, and outdated hooks before delivery',
+    missingHooks.status === 200 && missingHooks.data.listening === true && missingHooks.data.code === 'hooks_not_installed' &&
+      missingHooks.data.error.includes('ineedbetterui hooks install --all') &&
+      missingAgent?.liveBridge === true && missingAgent.canChat === false &&
+      missingAgent.hookIssue?.code === 'hooks_not_installed' && missingAgent.tool === 'codex' &&
+      blockedWithoutInstall.status === 409 && blockedWithoutInstall.data.code === 'hooks_not_installed' &&
+      inactiveHooks.status === 200 && inactiveHooks.data.ready === false && inactiveHooks.data.code === 'hooks_not_active' &&
+      inactiveHooks.data.error.includes('Restart the agent') &&
+      blockedTerminalAfterInstall.status === 409 && blockedTerminalAfterInstall.data.code === inactiveHooks.data.code &&
+      blockedTerminalAfterInstall.data.next === blockedTerminalAfterInstall.data.error &&
+      inactiveAgent?.liveBridge === true && inactiveAgent.canChat === false &&
+      inactiveAgent.hookIssue?.code === 'hooks_not_active' &&
+      blockedSend.status === 409 && blockedSend.data.code === 'hooks_not_active' &&
+      activeHooks.status === 200 && activeHooks.data.ready === true && activeHooks.data.listening === true &&
+      outdatedProof.status === 200 && outdatedProof.data.ready === false && outdatedProof.data.code === 'hooks_not_active' &&
+      turnCalls.length === turnCountBeforeInbox);
 
   const toolsWhileWaiting = await call('GET', '/api/chat/tools', undefined, asPage);
   const bridgedAgentInfo = toolsWhileWaiting.data.agents.find(a => a.name === regAgent.agent);
+  const waitingCheck = await hookCheck();
+  const beforeFirstMessage = await call('GET', '/api/state', undefined, asPage);
   check(
-    'POST /api/inbox/wait marks terminal agent online with liveBridge: true',
-    bridgedAgentInfo?.status === 'online' && bridgedAgentInfo?.liveBridge === true,
+    'the same terminal connection becomes ready before the first message without reopening the inbox',
+    bridgedAgentInfo?.status === 'online' && bridgedAgentInfo?.liveBridge === true &&
+      bridgedAgentInfo?.canChat === true && waitingCheck.data.listening === true &&
+      bridgedAgentInfo.hookIssue === null &&
+      beforeFirstMessage.data.terminalSetup === null &&
+      beforeFirstMessage.data.entryCount === missingState.data.entryCount,
     bridgedAgentInfo
   );
 
@@ -573,7 +649,8 @@ try {
   const repliedAgentInfo = afterReplyTools.data.agents.find(a => a.name === regAgent.agent);
   check(
     'POST /api/entries reply from terminal agent updates lastUsedAt timestamp',
-    typeof repliedAgentInfo?.lastUsedAt === 'string' && repliedAgentInfo.lastUsedAt.length > 0,
+    typeof repliedAgentInfo?.lastUsedAt === 'string' && repliedAgentInfo.lastUsedAt.length > 0 &&
+      repliedAgentInfo.liveBridge === false,
     repliedAgentInfo
   );
 
@@ -611,7 +688,7 @@ try {
     error: null
   });
 
-  // Sending to an unbound terminal agent (no tool) marks it offline and returns 409 with actionable inbox --wait message
+  // A verified but disconnected terminal agent cannot fall back to a managed turn.
   const sendUnbound = await call(
     'POST',
     '/api/chat/send',
@@ -619,12 +696,9 @@ try {
     asPage
   );
   check(
-    'POST /api/chat/send to an agent without inboxWaiters or nativeSessionId marks it offline and returns actionable inbox --wait error message',
+    'POST /api/chat/send to a verified terminal agent without a waiter refuses delivery',
     sendUnbound.status === 409 &&
-      sendUnbound.data.offline === true &&
-      sendUnbound.data.canResume === false &&
-      sendUnbound.data.error ===
-        `${regAgent.agent} is not listening for UI chat yet. In that terminal, run: ineedbetterui inbox --wait --agent ${regAgent.agent} (or pass its --token).`,
+      sendUnbound.data.error.includes('Reopen the ineedbetterui inbox'),
     sendUnbound.data
   );
 
@@ -741,6 +815,7 @@ try {
     regLive.status === 201 && stateMatches.length >= 2 && stateMatches[1] > stateMatches[0],
     { stateMatches, sseText }
   );
+  await proveHooks(liveToken, 'reconnecting-terminal-session', 'claude');
 
   const abortCtrl = new AbortController();
   const openInboxPromise = fetch(`${base}/api/inbox/wait`, {
@@ -758,8 +833,10 @@ try {
   check(
     'aborting open /api/inbox/wait TCP connection immediately marks agent offline',
     whileConnected?.liveBridge === true &&
+      whileConnected?.canChat === true &&
       whileConnected?.status === 'online' &&
       afterDisconnect?.liveBridge === false &&
+      afterDisconnect?.canChat === false &&
       afterDisconnect?.status === 'offline',
     { whileConnected, afterDisconnect }
   );
@@ -777,9 +854,49 @@ try {
   await reopenPromise;
   check(
     'reopening /api/inbox/wait restores agent to online with liveBridge true',
-    afterReconnect?.liveBridge === true && afterReconnect?.status === 'online',
+    afterReconnect?.liveBridge === true && afterReconnect?.status === 'online' && afterReconnect?.canChat === true,
     afterReconnect
   );
+
+  const native = (await call('POST', '/api/agents', { model: 'gpt-6.2-sol', tool: 'codex' })).data;
+  const nativeHeaders = { 'X-Ineedbetterui-Agent': native.token };
+  const nativeSessionId = '11111111-2222-4333-8444-555555555555';
+  await proveHooks(native.token, nativeSessionId, 'codex');
+  const nativeAbort = new AbortController();
+  const nativeWait = fetch(`${base}/api/inbox/wait`, {
+    method: 'POST',
+    headers: { ...nativeHeaders, 'Content-Type': 'application/json' },
+    body: '{"wait":true,"tool":"codex"}',
+    signal: nativeAbort.signal
+  }).catch(() => null);
+  await new Promise(resolve => setTimeout(resolve, 40));
+  const queueCalls = [];
+  mockRunner.queueCodex = async params => { queueCalls.push(params); return { ok: true }; };
+  const nativeText = 'Use the existing Codex terminal.';
+  const queued = await call('POST', '/api/chat/send', { agent: native.agent, text: nativeText }, asPage);
+  const questionId = queued.data.entry?.id;
+  const wrongReader = await call('POST', '/api/inbox/wait', { read: questionId }, asToken);
+  const received = await call('POST', '/api/inbox/wait', { read: questionId }, nativeHeaders);
+  const receiptState = await call('GET', '/api/state', undefined, asPage);
+  const recorded = await call('POST', '/api/entries', { kind: 'done', body: 'Native terminal reply.' }, nativeHeaders);
+  check('Codex native delivery wakes the same session, keeps its waiter, and only its agent can read the recorded message',
+    queued.status === 202 && queued.data.delivered === 'queue' &&
+      queued.data.state.answering?.progress.includes('Waiting for Codex') &&
+      queueCalls.length === 1 && queueCalls[0].nativeSessionId === nativeSessionId &&
+      queueCalls[0].text.includes(`ineedbetterui inbox --read ${questionId} --agent ${native.agent}`) &&
+      !queueCalls[0].text.includes(nativeText) && wrongReader.status === 409 &&
+      received.status === 200 && received.data.message?.text === nativeText &&
+      received.data.listening === true && receiptState.data.answering?.progress === 'Codex received the browser message.' &&
+      recorded.status === 201);
+  mockRunner.queueCodex = async () => ({ ok: false, error: 'Synthetic queue rejection' });
+  const rejected = await call('POST', '/api/chat/send', { agent: native.agent, text: 'Queue failure' }, asPage);
+  const afterRejection = await call('GET', '/api/state', undefined, asPage);
+  check('a rejected native dispatch closes the attempted turn and leaves the same terminal available',
+    rejected.status === 502 && rejected.data.error === 'Synthetic queue rejection' &&
+      !afterRejection.data.answering.open &&
+      afterRejection.data.agents.some(agent => agent.name === native.agent && agent.canChat));
+  nativeAbort.abort();
+  await nativeWait;
 
   // ---------- 3. Non-loopback security check ----------
   remoteServer = await startProjectServer({

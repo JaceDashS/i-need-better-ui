@@ -487,7 +487,7 @@ async function register(argv) {
   const { flags } = readFlags(argv);
   const model = typeof flags.model === 'string' ? flags.model : null;
   if (!model) throw new Error('register needs --model <the model you run as>, for example --model claude-opus-5.');
-  await send('/api/agents', { model }, null);
+  await send('/api/agents', { model, tool: flags.tool }, null);
 }
 
 async function record(argv) {
@@ -562,7 +562,9 @@ async function inbox(argv) {
   const { flags } = readFlags(argv);
   const identity = agentIdentity(flags);
   try {
-    await sendLongPoll('/api/inbox/wait', { wait: Boolean(flags.wait) }, identity);
+    await sendLongPoll('/api/inbox/wait', {
+      wait: Boolean(flags.wait), check: Boolean(flags.check), tool: flags.tool, read: flags.read
+    }, identity);
   } catch (error) {
     console.log(JSON.stringify({ ok: false, waited: 'lost', error: error.message, next: 'The inbox wait ended because the server stopped or restarted. Run "ineedbetterui inbox --wait" again once the server is running.' }, null, 2));
     process.exitCode = 1;
@@ -657,7 +659,8 @@ async function hook(argv) {
     try { input = JSON.parse(raw); } catch { input = {}; }
   }
   try {
-    const result = await runHookEvent({ tool, event, input, cwd: process.cwd() });
+    const cwd = typeof input?.cwd === 'string' && path.isAbsolute(input.cwd) ? input.cwd : process.cwd();
+    const result = await runHookEvent({ tool, event, input, cwd });
     console.log(JSON.stringify(result || {}));
   } catch {
     console.log('{}');
@@ -671,11 +674,13 @@ Usage:
   ${APP_NAME}                    Start (or reuse) the local server for this project
   ${APP_NAME} stop               Stop the server for the project in this folder
   ${APP_NAME} status             Server, registered agents, who is answering and recent entries
-  ${APP_NAME} register --model M         Get an agent name and token for this session
+  ${APP_NAME} register --model M [--tool T]  Get an agent name and token for this session
   ${APP_NAME} record <kind> ...         Record a question or a reply
   ${APP_NAME} progress "..."            Say what you are doing (not recorded)
   ${APP_NAME} progress --wait "..."     The same, then wait in the background until progress is due
   ${APP_NAME} inbox --wait              Wait in the background for the user's next chat message from the page
+  ${APP_NAME} inbox --check --tool T    Check recording hooks for this terminal session
+  ${APP_NAME} inbox --read ID           Read a queued browser message in the existing Codex session
   ${APP_NAME} attach <path> [--name N]  Give the user a file: returns a download link for a reply
   ${APP_NAME} outline [status]          Show outline items and port-link status
   ${APP_NAME} outline link --port P     Share the outline from another local ${APP_NAME} port

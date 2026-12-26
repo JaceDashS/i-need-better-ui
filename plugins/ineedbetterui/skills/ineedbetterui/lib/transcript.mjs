@@ -49,6 +49,7 @@ function eventEntry(event) {
     rawBody: event.rawBody,
     cleanedBody: event.cleanedBody,
     questionMode: event.questionMode,
+    terminalDelivery: event.terminalDelivery,
     clientRef: event.clientRef,
     replyTo: typeof event.replyTo === 'string' && event.replyTo ? event.replyTo : undefined,
     broadcastId: typeof event.broadcastId === 'string' && event.broadcastId ? event.broadcastId : undefined,

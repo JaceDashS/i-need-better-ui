@@ -4,16 +4,34 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { APP_NAME, recordsDirFor } from './paths.mjs';
 
-const DEFAULT_CLI_PATH = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  '..', '..', '..', '..', '..', 'bin', 'ineedbetterui.mjs'
-);
+const SKILL_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+function resolveHookCliPath() {
+  // A user-level skill is a copy. Its marker points back to the package
+  // that owns the CLI, while a checkout can resolve the CLI directly.
+  try {
+    const { coreRoot } = JSON.parse(fs.readFileSync(path.join(SKILL_ROOT, '.ineedbetterui-install.json'), 'utf8'));
+    if (typeof coreRoot === 'string' && path.isAbsolute(coreRoot)) {
+      const installed = path.join(coreRoot, 'bin', 'ineedbetterui.mjs');
+      if (fs.existsSync(installed)) return installed;
+    }
+  } catch {}
+  const bundled = path.resolve(SKILL_ROOT, '..', '..', '..', '..', 'bin', 'ineedbetterui.mjs');
+  if (fs.existsSync(bundled)) return bundled;
+  throw new Error('The ineedbetterui CLI was not found. Run "ineedbetterui hooks install" from a terminal.');
+}
 
 const HOOK_TIMEOUT_SECONDS = 5;
 const HOOK_SESSIONS_FILE = 'hook-sessions.json';
+const ANTIGRAVITY_HOOK_GROUP = 'i-need-better-ui-sync';
+const HOOK_STATUS_MESSAGES = {
+  UserPromptSubmit: 'I Need Better UI · Check recording session',
+  PostToolUse: 'I Need Better UI · Link recording session',
+  Stop: 'I Need Better UI · Check reply recording'
+};
 
 export const HOOK_REMINDER_MESSAGE =
-  'ineedbetterui is active: record the user message as a question first (`ineedbetterui record question ...`) and record your reply before finishing.';
+  'ineedbetterui is active: record the user message as a question first (`ineedbetterui record question ...`) unless the inbox already recorded it. Record your reply before finishing.';
 export const HOOK_STOP_REASON =
   'You have an open ineedbetterui answer. Record your reply with `ineedbetterui record ...` before stopping.';
 
@@ -119,6 +137,7 @@ function mergeEventHooks(container, tool, cliPath) {
       {
         type: 'command',
         command: hookCommand(cliPath, tool, 'UserPromptSubmit'),
+        statusMessage: HOOK_STATUS_MESSAGES.UserPromptSubmit,
         timeout: HOOK_TIMEOUT_SECONDS
       }
     ]
@@ -127,11 +146,11 @@ function mergeEventHooks(container, tool, cliPath) {
 
   const postToolHooks = stripOwnedEntries(next.PostToolUse);
   postToolHooks.push({
-    matcher: '*',
     hooks: [
       {
         type: 'command',
         command: hookCommand(cliPath, tool, 'PostToolUse'),
+        statusMessage: HOOK_STATUS_MESSAGES.PostToolUse,
         timeout: HOOK_TIMEOUT_SECONDS
       }
     ]
@@ -144,6 +163,7 @@ function mergeEventHooks(container, tool, cliPath) {
       {
         type: 'command',
         command: hookCommand(cliPath, tool, 'Stop'),
+        statusMessage: HOOK_STATUS_MESSAGES.Stop,
         timeout: HOOK_TIMEOUT_SECONDS
       }
     ]
@@ -172,13 +192,16 @@ function ensureClaudeBackup(settingsPath) {
   }
 }
 
-export function installHooks({ homeDir = os.homedir(), cliPath = DEFAULT_CLI_PATH, all = false } = {}) {
+export function installHooks({ homeDir = os.homedir(), cliPath = resolveHookCliPath(), all = false, requiredTool } = {}) {
   const paths = toolPaths(homeDir);
+  if (requiredTool !== undefined && (typeof requiredTool !== 'string' || !Object.hasOwn(paths, requiredTool))) {
+    throw new Error('tool must be antigravity, claude, or codex.');
+  }
   const results = [];
 
   for (const tool of ['antigravity', 'claude', 'codex']) {
     const filePath = paths[tool];
-    const shouldInstall = all || isToolDetected(tool, homeDir) || fs.existsSync(filePath);
+    const shouldInstall = all || tool === requiredTool || isToolDetected(tool, homeDir) || fs.existsSync(filePath);
     if (!shouldInstall) {
       results.push({ tool, installed: false, path: filePath });
       continue;
@@ -186,7 +209,8 @@ export function installHooks({ homeDir = os.homedir(), cliPath = DEFAULT_CLI_PAT
 
     const config = readJsonFile(filePath);
     if (tool === 'antigravity') {
-      config[APP_NAME] = buildAntigravityGroup(cliPath);
+      delete config[APP_NAME];
+      config[ANTIGRAVITY_HOOK_GROUP] = buildAntigravityGroup(cliPath);
       writeJsonFile(filePath, config);
       results.push({ tool, installed: true, path: filePath });
     } else if (tool === 'claude') {
@@ -226,9 +250,10 @@ export function uninstallHooks({ homeDir = os.homedir() } = {}) {
 
   if (fs.existsSync(paths.antigravity)) {
     const config = readJsonFile(paths.antigravity);
-    const hadOwned = Boolean(config && typeof config === 'object' && APP_NAME in config);
+    const hadOwned = APP_NAME in config || ANTIGRAVITY_HOOK_GROUP in config;
     if (hadOwned) {
       delete config[APP_NAME];
+      delete config[ANTIGRAVITY_HOOK_GROUP];
       writeJsonFile(paths.antigravity, config);
     }
     results.push({ tool: 'antigravity', removed: hadOwned, path: paths.antigravity });
@@ -293,8 +318,7 @@ export function detectHookStatus({ homeDir = os.homedir() } = {}) {
   try {
     if (fs.existsSync(paths.antigravity)) {
       const config = readJsonFile(paths.antigravity);
-      const group = config?.[APP_NAME];
-      antigravity = Boolean(
+      antigravity = [config[ANTIGRAVITY_HOOK_GROUP], config[APP_NAME]].some(group =>
         group &&
         hasOwnedEntry(group.PreInvocation) &&
         hasOwnedEntry(group.PostToolUse) &&
@@ -347,6 +371,27 @@ function readHookSessions(recordsDir) {
   }
 }
 
+export function checkAgentRecordingHooks({ recordsDir, agent, tool = agent?.tool, homeDir = os.homedir() }) {
+  const status = detectHookStatus({ homeDir });
+  const paths = toolPaths(homeDir);
+  const config = Object.hasOwn(paths, tool) ? paths[tool] : null;
+  if (!(config ? status.tools[tool] : status.installed)) {
+    return {
+      code: 'hooks_not_installed',
+      message: 'Recording hooks are missing. Run "ineedbetterui hooks install --all" in a terminal, or choose Install hooks if the local page shows the setup dialog. Then restart the agent. For Codex, review and approve the hooks when prompted.'
+    };
+  }
+  const proof = readHookSessions(recordsDir)[agent?.nativeSessionId];
+  try {
+    if (config && agent?.tool === tool && proof?.tool === tool && proof.agentName === agent.name &&
+        Date.parse(proof.postToolUseAt) >= Math.floor(fs.statSync(config).mtimeMs)) return null;
+  } catch {}
+  return {
+    code: 'hooks_not_active',
+    message: 'Recording hooks are installed but have not run for this agent session. Restart the agent and invoke ineedbetterui again. For Codex, review and approve the hooks when prompted.'
+  };
+}
+
 function writeHookSessions(recordsDir, sessions) {
   try {
     fs.mkdirSync(recordsDir, { recursive: true });
@@ -358,8 +403,7 @@ function writeHookSessions(recordsDir, sessions) {
 function resolveCommandAgent(commandText, projectInfo, sessions, nativeSessionId, currentAgentName) {
   const agentsMap = projectInfo?.agents && typeof projectInfo.agents === 'object' ? projectInfo.agents : {};
   const entries = Object.entries(agentsMap)
-    .filter(([, agent]) => agent && typeof agent.name === 'string' && agent.name)
-    .sort(([, a], [, b]) => String(b.lastSeenAt || b.createdAt || '').localeCompare(String(a.lastSeenAt || a.createdAt || '')));
+    .filter(([, agent]) => agent && typeof agent.name === 'string' && agent.name);
 
   if (!entries.length) return { agentName: currentAgentName || null, token: null };
 
@@ -385,9 +429,13 @@ function resolveCommandAgent(commandText, projectInfo, sessions, nativeSessionId
       .filter(([id, s]) => id !== nativeSessionId && s?.agentName)
       .map(([, s]) => s.agentName)
   );
-  const unbound = entries.find(([, agent]) => !boundToOthers.has(agent.name));
-  const chosen = unbound || entries[0];
-  return { agentName: chosen[1].name, token: chosen[0] };
+  const requestedModel = /--model(?:=|\s+)["']?([\w.:-]+)/.exec(commandText)?.[1];
+  const unbound = entries.filter(([, agent]) =>
+    !boundToOthers.has(agent.name) && !agent.nativeSessionId && (!requestedModel || agent.model === requestedModel)
+  );
+  return isRegister && unbound.length === 1
+    ? { agentName: unbound[0][1].name, token: unbound[0][0] }
+    : { agentName: null, token: null };
 }
 
 export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(), fetchImpl = fetch } = {}) {
@@ -428,6 +476,7 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
     }
     if (!existingSession.active) return {};
     if (normalizedTool === 'antigravity') {
+      if (Number(input?.invocationNum) > 1) return {};
       return {
         injectSteps: [
           {
@@ -453,7 +502,10 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
       input?.tool_input?.cmd ||
       ''
     );
-    if (!/\bineedbetterui(?:\.mjs)?["']?\s+(register|record)\b/i.test(commandText)) {
+    const command = /\bineedbetterui(?:\.(?:mjs|ps1|cmd))?["']?\s+(register|record|inbox)\b/i.exec(commandText);
+    const inboxCheck = command?.[1].toLowerCase() === 'inbox';
+    if (input?.error || !command ||
+        (inboxCheck && (!/\s--check(?:\s|$)/.test(commandText) || !/\s--token(?:\s|=)/.test(commandText)))) {
       return {};
     }
     const { agentName, token } = resolveCommandAgent(
@@ -461,12 +513,14 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
       projectInfo,
       sessions,
       nativeSessionId,
-      existingSession.agentName
+      inboxCheck ? null : existingSession.agentName
     );
     existingSession.tool = normalizedTool;
     existingSession.active = true;
-    if (agentName) existingSession.agentName = agentName;
+    if (!agentName || !token) return {};
+    existingSession.agentName = agentName;
     existingSession.updatedAt = new Date().toISOString();
+    existingSession.postToolUseAt = existingSession.updatedAt;
     sessions[nativeSessionId] = existingSession;
     writeHookSessions(recordsDir, sessions);
 
@@ -489,7 +543,9 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
   }
 
   if (normalizedEvent === 'Stop') {
-    if (!existingSession.active || input?.continuationActive === true || input?.stop_hook_active === true) {
+    if (!existingSession.active || !existingSession.agentName ||
+        input?.continuationActive === true || input?.stop_hook_active === true ||
+        input?.terminationReason === 'USER_CANCELED') {
       return {};
     }
     let state = null;
@@ -506,7 +562,7 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
     if (
       state?.answering?.open === true &&
       !state.answering.cancelled &&
-      (!existingSession.agentName || state.answering.agent === existingSession.agentName)
+      state.answering.agent === existingSession.agentName
     ) {
       if (normalizedTool === 'antigravity') {
         return {

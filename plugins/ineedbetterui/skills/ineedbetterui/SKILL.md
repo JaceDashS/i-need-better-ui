@@ -11,7 +11,7 @@ Calling this skill is the request to start recording. Apply it only in the sessi
 
 This applies to every message for the rest of the conversation, not only the one that called the skill. The only exception is a call of the skill with no request, covered under [Start](#start). While the tutorial runs, these steps go to its own transcript instead, as [references/tutorial.md](references/tutorial.md) describes.
 
-1. **Record it as `question` as your first action**, before you read a file, run a command or plan the answer. Short questions are no exception.
+1. For every message typed directly in the terminal after invoking this skill, check hook readiness before recording or doing work. If `ready` is false, reply directly in the terminal in the user's language with the reason and setup instructions from [Start](#start), then end the turn. Leave the inbox open. Give the setup reply without recording the blocked message or answering the requested task. For a verified session, **record the message as `question` before starting the work** unless the inbox already recorded it.
 2. Send `progress` saying what you will do first. If your tool tells you when a background command ends (Claude Code does), send this one as `ineedbetterui progress --wait "…"` in the background: it ends only when progress is overdue or the answer closes. When it ends with `waited: "prompt"`, start it again the same way; with `waited: "cancelled"`, the user cancelled the answer: stop and record nothing for it.
 3. Do the work.
 4. Record your reply.
@@ -26,14 +26,16 @@ From the **project folder** being recorded, run the server in the background. Po
 node <skill folder>/ineedbetterui.mjs              # this computer only
 ~~~
 
-- Start the live inbox bridge in the background right after registering so browser UI chat reaches your terminal directly (in Claude Code, run it in the background and re-run it after answering each inbox message):
+- Register your terminal session and **immediately start the inbox in the background**, even if hooks are missing. This makes your name appear in the browser before the first message. Then check the hooks in a separate, foreground tool call. Use `antigravity`, `claude`, or `codex` for the CLI you are using and pass the registration token as the literal value of `--token`. If the first check reports `hooks_not_active`, repeat it once in a separate call. The first check's `PostToolUse` can identify the session by its explicit token, even when registration could not:
 
 ~~~bash
-ineedbetterui register --model <your model>
-ineedbetterui inbox --wait --token <token>
+ineedbetterui register --model <your model> --tool <your CLI>
+ineedbetterui inbox --wait --tool <your CLI> --token <token>
+ineedbetterui inbox --check --tool <your CLI> --token <token>
 ~~~
 
-- If called alone, start it, immediately register (`ineedbetterui register --model <your model>`) and if your tool supports background commands start `ineedbetterui inbox --wait --token <token>` in the background so you appear online in the browser UI right away, then give the startup guidance below and do not record that message. If called with a request, start first, register, start `ineedbetterui inbox --wait --token <token>` in the background, give the printed address, and record from that request on.
+- If the check fails, leave the inbox waiting so the browser keeps showing this agent and the setup instructions. Give the user the local page address. For `hooks_not_installed`, tell them to use **Install hooks** in the page or run `ineedbetterui hooks install --all`, then restart their agent and invoke this skill again. For `hooks_not_active`, tell them to restart their agent and invoke this skill again. Mention Codex's trust review if they use Codex. Stop the requested work there and have them resend it after setup.
+- Confirm `listening: true` before giving startup guidance. If it is false, reopen the background inbox and check again. If an inbox cannot stay open, tell the user that the terminal is not connected. If the invocation included a request and the hook check passed, give the address and record from that request on. Reopen the inbox after answering each browser message.
 - **Startup guidance** is short and in the user's language: a language they explicitly asked for, else the natural-language words they typed with the invocation, else the language of their earlier messages in this conversation, else English. Only text the user wrote counts; skill names, commands, paths and tool output never do. Give, one line each:
   1. The printed address.
   2. That this call is not recorded and recording starts with their next message.
@@ -45,7 +47,7 @@ ineedbetterui inbox --wait --token <token>
 - **Tutorial**: on the user's request, follow [references/tutorial.md](references/tutorial.md). No other skill or download is needed.
 - **Broadcast**: LAN sharing is the separate npm package `@jace-s/ineedbetterui-broadcast`, left out of the default install because some security software flags its network code. The user cannot turn it on from the page; **only on the user's explicit request to turn broadcast on or off**, follow [references/broadcast.md](references/broadcast.md). A question about broadcast is not a request to enable it.
 - **Stop**: on the user's request, run `ineedbetterui stop` from the project folder.
-- **Automatic hooks**: users can install optional 3-tool recording hooks (`ineedbetterui hooks install`) so active sessions receive turn reminders and cannot stop while an answer is still open; when hooks are not installed, follow these skill instructions directly as the prompt fallback.
+- **Recording hooks at startup**: a centered dialog blocks the local page while the selected agent needs setup. It shows **Install recording hooks** when hooks are missing and **Restart your agent** when they are installed but have not run in this session. The connected agent remains in the list, and the dialog clears when the session's hooks are verified.
 - Records are in `<project>/node_modules/.ineedbetterui/`. Warn before any command, such as `npm ci`, that deletes `node_modules`. If that folder cannot be created, show the error; never record elsewhere.
 
 ## Record
@@ -63,6 +65,10 @@ ineedbetterui record done --file reply.md
 ~~~
 
 Pass `--token` or set `INEEDBETTERUI_TOKEN` on every write; with neither, the write is refused. To bridge a live terminal session to the page's chat composer without spawning a separate CLI process, keep `ineedbetterui inbox --wait` (`POST /api/inbox/wait`) running in the background: when the user sends a message from the page to your agent, the server records the question and delivers `{id, text, time}` directly to your waiting command. If you lost your token, find it with `ineedbetterui status` rather than registering again. Put recorded text in files in a temporary directory, not the project folder; shell arguments can damage quotes, backslashes and encoding. When a command says text `arrived broken`, a shell re-encoded a non-ASCII argument (Git Bash on Windows does): send that text from standard input, such as `ineedbetterui progress --file - <<'EOF'`, and judge encoding by code points, not by how the terminal shows it. Read every JSON result and follow `next`; a refused command exits non-zero and saves nothing. For HTTP fallback or command details, read [references/reference.md](references/reference.md).
+
+When Codex receives an `ineedbetterui browser message` notification, run the indicated `inbox --read` command to verify and retrieve the browser question. The question is already recorded. Answer the returned text, record one reply, and keep the existing inbox open. If the command fails, report its error and end the turn.
+
+When a Claude Code or Antigravity inbox waiter returns a browser message, use the question the server already recorded. Record one reply, then start another inbox wait.
 
 **A new conversation is a new agent**: register, even when `ineedbetterui status` lists agents already. **If this conversation recorded before and lost the thread** — a compacted context, a resumed session — run `ineedbetterui status` before writing anything and take back your own token and name from it. Never register twice in one conversation, and never take a name your conversation did not register.
 

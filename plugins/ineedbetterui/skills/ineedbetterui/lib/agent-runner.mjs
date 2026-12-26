@@ -735,16 +735,17 @@ export function createAgentRunner({
     return new Promise(resolve => {
       const sessionId = typeof nativeSessionId === 'string' && nativeSessionId.trim() ? nativeSessionId.trim() : '';
       const messageText = String(text ?? '').trim();
-      if (!sessionId || !messageText) {
-        resolve({ ok: false, error: 'nativeSessionId and text are required to queue a Codex turn.' });
+      if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(sessionId) || !messageText) {
+        resolve({ ok: false, error: 'A Codex session UUID and message are required.' });
         return;
       }
 
       const rawBin = 'codex';
-      const rawArgs = ['queue', '--thread', sessionId, '--message', messageText, '--resume'];
+      const rawArgs = ['queue', '--thread', sessionId, '--message', messageText];
       const bin = spawnImpl === spawn && process.platform === 'win32' ? resolveWindowsBinary(rawBin) : rawBin;
       const isWinCmd = spawnImpl === spawn && process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
-      const childEnv = { ...process.env, INEEDBETTERUI_MANAGED: '1' };
+      const childEnv = { ...process.env };
+      delete childEnv.INEEDBETTERUI_MANAGED;
       let settled = false;
       let stdout = '';
       let stderr = '';
@@ -787,31 +788,7 @@ export function createAgentRunner({
         }, timeoutMs);
       }
 
-      let lineBuffer = '';
-      let lastProgressText = '';
-      const emitLine = rawLine => {
-        if (typeof onProgress !== 'function') return;
-        const trimmedLine = rawLine.trim();
-        if (!trimmedLine.startsWith('{')) return;
-        try {
-          const obj = JSON.parse(trimmedLine);
-          const progressText = extractProgressFromEvent(tool, obj);
-          if (progressText && progressText !== lastProgressText) {
-            lastProgressText = progressText;
-            try { onProgress(progressText); } catch {}
-          }
-        } catch {}
-      };
-      child.stdout?.on('data', chunk => {
-        const textChunk = String(chunk);
-        stdout += textChunk;
-        if (typeof onProgress === 'function') {
-          lineBuffer += textChunk;
-          const parts = lineBuffer.split(/\r?\n/);
-          lineBuffer = parts.pop() || '';
-          for (const line of parts) emitLine(line);
-        }
-      });
+      child.stdout?.on('data', chunk => { stdout += String(chunk); });
       child.stderr?.on('data', chunk => { stderr += String(chunk); });
       child.on('error', error => {
         finish({ ok: false, error: error.message || 'Failed to execute codex queue.' });

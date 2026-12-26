@@ -18,8 +18,9 @@ import { handleThreadRoutes } from './lib/api/threads.mjs';
 import { handleFileRoutes } from './lib/api/files.mjs';
 import { createLocalFileRoutes } from './lib/api/local-files.mjs';
 import { createAgentRegistry, USER_NAME } from './lib/agents.mjs';
-import { createAgentRunner } from './lib/agent-runner.mjs';
-import { detectHookStatus } from './lib/hooks.mjs';
+import { createTerminalInbox } from './lib/terminal-inbox.mjs';
+import { createAgentRunner, SUPPORTED_TOOLS } from './lib/agent-runner.mjs';
+import { checkAgentRecordingHooks, detectHookStatus, installHooks } from './lib/hooks.mjs';
 import { createProjectInfoStore } from './lib/project-info.mjs';
 import { createServerRuntime } from './lib/server-runtime.mjs';
 import { createAnswerWatch, INACTIVITY_TIMEOUT_MS, PROMPT_MS, QUIET_MS } from './lib/answer-watch.mjs';
@@ -213,6 +214,7 @@ export async function startProjectServer(feature = {}) {
       : null;
     const replyActive = Boolean(pinTarget && current.pinReply === pinTarget.id);
     const threadCounts = {};
+    const agents = forPage ? listAgents() : null;
     for (const thread of current.threads.values()) {
       if (thread.anchorEntryId) {
         threadCounts[thread.anchorEntryId] = (threadCounts[thread.anchorEntryId] || 0) + 1;
@@ -230,8 +232,9 @@ export async function startProjectServer(feature = {}) {
         replyPersistent: replyActive && current.pinReplyPersistent === true
       } : null,
       answering: answeringSummary(),
-      hooksInstalled: detectHookStatus().installed,
-      ...(forPage ? { agents: listAgents() } : {}),
+      hooksInstalled: detectHookStatus({ homeDir: feature.hookHomeDir }).installed,
+      hooksSetupRequired: feature.tutorial !== true,
+      ...(forPage ? { agents, terminalSetup: terminalSetupState(agents) } : {}),
       threadCounts,
       questionMode: current.questionMode,
       broadcast: serverRuntime.state().broadcastInfo ? { ...serverRuntime.state().broadcastInfo } : null,
@@ -395,11 +398,58 @@ export async function startProjectServer(feature = {}) {
     appName: APP_NAME, sessionId, projectPath, sessionDir, nowIso
   });
   const { readProjectInfo, writeProjectInfo } = projectInfoStore;
-  const { bindAgentSession, getAgentByName, identify, listAgents, registerAgent, updateAgentSession } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
+  const { bindAgentSession, getAgentByName, identify, listAgents: listRegisteredAgents, registerAgent, updateAgentSession } = createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso });
   const agentRunner = feature.agentRunner || createAgentRunner({ projectPath });
   void agentRunner.prefetchToolOptions?.();
-  const inboxWaiters = new Map();
-  const pendingInbox = new Map();
+  const terminalInbox = createTerminalInbox({
+    respond: jsonResponse,
+    onDisconnect(name) {
+      const { answering } = runtime.current;
+      if (!answering.open || answering.agent !== name) updateAgentSession(name, { status: 'offline' });
+      runtime.stateVersion += 1;
+      notifyWatchers();
+    }
+  });
+  let blockedTerminal = null;
+  const agentHookIssue = (agent, tool) => checkAgentRecordingHooks({
+    recordsDir: sessionDir, agent, tool, homeDir: feature.hookHomeDir
+  });
+  function noteBlockedTerminal(name, tool) {
+    if (!tool || (blockedTerminal?.name === name && blockedTerminal.tool === tool)) return;
+    blockedTerminal = { name, tool };
+    runtime.stateVersion += 1;
+    notifyWatchers();
+  }
+  function terminalSetupState(agents) {
+    if (!blockedTerminal) return null;
+    const { name, tool } = blockedTerminal;
+    const agent = getAgentByName(name);
+    const hookIssue = agent && agentHookIssue(agent, tool);
+    if (!hookIssue || agents.some(item => item.liveBridge && item.canChat && item.tool === tool)) {
+      blockedTerminal = null;
+      return null;
+    }
+    return { name, tool, hookIssue };
+  }
+  function terminalChatState(agent, waiter = terminalInbox.get(agent.name)) {
+    const tool = waiter?.tool || agent.terminalTool || agent.tool;
+    return { waiter, tool, hookIssue: agentHookIssue(agent, tool) };
+  }
+  const listAgents = () => listRegisteredAgents().map(agent => {
+    const waiter = terminalInbox.get(agent.name);
+    const liveBridge = Boolean(waiter);
+    const terminal = waiter ? terminalChatState(getAgentByName(agent.name) || agent, waiter) : null;
+    const tool = terminal?.tool || agent.tool;
+    const hookIssue = terminal?.hookIssue || null;
+    const answering = runtime.current.answering;
+    const canChat = (liveBridge && !hookIssue) || (
+      agent.managed && (
+        (agent.status === 'online' && agent.canResume) ||
+        (agent.status === 'busy' && answering.open && answering.agent === agent.name)
+      )
+    );
+    return { ...agent, tool, liveBridge, canChat, hookIssue };
+  });
   const outlineLinkStore = createOutlineLinkStore({
     readProjectInfo,
     writeProjectInfo,
@@ -515,8 +565,8 @@ export async function startProjectServer(feature = {}) {
   const chatApiContext = {
     runtime: () => runtime,
     agentRunner,
-    inboxWaiters,
-    pendingInbox,
+    terminalInbox,
+    terminalChatState,
     syncResult,
     kinds: KINDS,
     readJson,
@@ -531,6 +581,8 @@ export async function startProjectServer(feature = {}) {
     nowIso,
     answerLocked,
     currentOutlineNoForAgent,
+    agentHookIssue,
+    noteBlockedTerminal,
     publicEntry: (entry, full) => publicEntry(entry, full, runtime.current.questionMode),
     isLoopbackRequest: serverRuntime.isLoopbackRequest,
     bindAgentSession,
@@ -542,6 +594,24 @@ export async function startProjectServer(feature = {}) {
 
   async function handleApi(req, res, url) {
     releaseExpiredOutlineClaims();
+    if (url.pathname === '/api/hooks' && (req.method === 'GET' || req.method === 'POST')) {
+      if (!res.fromPage || !serverRuntime.isLoopbackRequest(req)) {
+        return errorResponse(res, 403, 'Open the local page on the computer running this server to manage hooks.');
+      }
+      if (req.method === 'GET') return jsonResponse(res, 200, { ok: true, ...detectHookStatus({ homeDir: feature.hookHomeDir }) });
+      if (req.headers.origin !== `http://${req.headers.host}`) {
+        return errorResponse(res, 403, 'Install hooks from this page or use the terminal command.');
+      }
+      try {
+        const body = await readJson(req);
+        const results = installHooks({ homeDir: feature.hookHomeDir, requiredTool: body.tool });
+        runtime.stateVersion += 1;
+        notifyWatchers();
+        return jsonResponse(res, 200, { ok: true, ...detectHookStatus({ homeDir: feature.hookHomeDir }), results });
+      } catch (error) {
+        return errorResponse(res, 400, error.message);
+      }
+    }
     if (await handleChatRoutes(req, res, url, chatApiContext)) return;
 
     if (await handleThreadRoutes(req, res, url, chatApiContext)) return;
@@ -549,14 +619,29 @@ export async function startProjectServer(feature = {}) {
     if (req.method !== 'GET' && !OPEN_ROUTES.has(url.pathname) && !res.writer) {
       return errorResponse(res, 401, 'Say who you are: send the token from POST /api/agents as the X-Ineedbetterui-Agent header. Register once with the model you run as, then send that header with every write.');
     }
+    if (req.method === 'POST' && !res.fromPage && !feature.tutorial &&
+        ['/api/entries', '/api/pin/edit', '/api/progress'].includes(url.pathname)) {
+      const agent = getAgentByName(res.writer);
+      const tool = agent?.terminalTool || terminalInbox.get(res.writer)?.tool;
+      if (tool && !agent?.managed) {
+        const issue = agentHookIssue(agent, tool);
+        if (issue) {
+          noteBlockedTerminal(agent.name, tool);
+          return errorResponse(res, 409, issue.message, { code: issue.code, next: issue.message });
+        }
+      }
+    }
     if (req.method === 'POST' && url.pathname === '/api/agents') {
       try {
         const body = await readJson(req);
         if (body.model !== undefined && typeof body.model !== 'string') throw new Error('model must be a string, such as the model you run as.');
-        const registered = registerAgent(body.model);
+        if (body.tool !== undefined && !SUPPORTED_TOOLS.includes(body.tool)) {
+          throw new Error('tool must be antigravity, claude, or codex.');
+        }
+        const registered = registerAgent(body.model, { terminalTool: body.tool });
         runtime.stateVersion += 1;
         notifyWatchers();
-        return jsonResponse(res, 201, { ok: true, ...registered, next: `You are ${registered.agent}. Send token as the X-Ineedbetterui-Agent header with every write, and tell the user this name if they ask who is answering. Start "ineedbetterui inbox --wait --token ${registered.token}" in the background if your tool supports background commands so browser UI chat reaches you directly.` });
+        return jsonResponse(res, 201, { ok: true, ...registered, next: `You are ${registered.agent}. Send token as the X-Ineedbetterui-Agent header with every write. Start "ineedbetterui inbox --wait --tool <your CLI> --token ${registered.token}" in the background now, even if hooks are missing (use antigravity, claude, or codex). Then run "ineedbetterui inbox --check --tool <your CLI> --token ${registered.token}" in a separate foreground tool call to confirm listening and hook readiness.` });
       } catch (error) {
         return errorResponse(res, 400, error.message);
       }
@@ -664,14 +749,7 @@ export async function startProjectServer(feature = {}) {
     stop: async () => {
       clearInterval(claimTimer);
       outlineLinkStore.close();
-      for (const [, waiter] of inboxWaiters) {
-        if (waiter.timer) clearTimeout(waiter.timer);
-        try {
-          jsonResponse(waiter.res, 200, { ok: true, waited: 'closed', message: null });
-        } catch {}
-      }
-      inboxWaiters.clear();
-      pendingInbox.clear();
+      terminalInbox.close();
       for (const res of watchers) {
         try { res.end(); } catch {}
       }

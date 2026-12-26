@@ -41,8 +41,7 @@ export function buildUnseenPrompt(rt, agent, text, syncResultFn) {
 
 export async function handleChatRoutes(req, res, url, context) {
   const runtime = () => context.runtime();
-  const inboxWaiters = context.inboxWaiters;
-  const pendingInbox = context.pendingInbox;
+  const inbox = context.terminalInbox;
 
   if (req.method === 'POST' && url.pathname === '/api/inbox/wait') {
     if (!res.writer) {
@@ -58,61 +57,58 @@ export async function handleChatRoutes(req, res, url, context) {
       return true;
     }
     try {
-      await context.readJson(req);
+      const body = await context.readJson(req);
+      const tool = typeof body.tool === 'string' ? body.tool.trim().toLowerCase() : undefined;
+      if (tool !== undefined && !SUPPORTED_TOOLS.includes(tool)) {
+        throw new Error('tool must be antigravity, claude, or codex.');
+      }
+      const agent = context.getAgentByName(res.writer);
+      const waiter = inbox.get(res.writer);
+      const listening = Boolean(waiter);
+      const expectedTool = tool || waiter?.tool || agent?.terminalTool || agent?.tool;
+      if (body.check === true) {
+        const issue = context.agentHookIssue(agent, expectedTool);
+        if (issue) context.noteBlockedTerminal(res.writer, expectedTool);
+        // A completed probe lets PostToolUse bind its explicit token.
+        context.jsonResponse(res, 200, issue
+          ? { ok: true, ready: false, listening, code: issue.code, error: issue.message }
+          : { ok: true, ready: true, listening });
+        return true;
+      }
+      if (body.read !== undefined) {
+        const rt = runtime();
+        const entry = rt.current.byId.get(body.read);
+        if (!context.answerLocked() || rt.current.answering.question !== body.read ||
+            entry?.terminalDelivery !== 'codex-queue' || entry.agent !== agent?.name) {
+          context.errorResponse(res, 409, 'This browser message is no longer waiting for a reply from this agent.');
+          return true;
+        }
+        const issue = context.agentHookIssue(agent, expectedTool);
+        if (issue) {
+          context.noteBlockedTerminal(res.writer, expectedTool);
+          context.errorResponse(res, 409, issue.message, { code: issue.code });
+          return true;
+        }
+        rt.current.answering.since = context.nowIso();
+        rt.progress = 'Codex received the browser message.';
+        rt.stateVersion += 1;
+        context.notifyWatchers();
+        context.jsonResponse(res, 200, terminalMessage(context.publicEntry(entry, true), { listening }));
+        return true;
+      }
       req.setTimeout?.(0);
       res.setTimeout?.(0);
       req.socket?.setKeepAlive?.(true, 30_000);
       const agentName = res.writer;
       context.updateAgentSession(agentName, {
         status: 'online',
-        liveBridge: true,
+        terminalTool: expectedTool,
         lastError: null
       });
+
+      inbox.open(agentName, res, expectedTool);
       runtime().stateVersion += 1;
       context.notifyWatchers();
-
-      const queue = pendingInbox?.get(agentName);
-      if (queue && queue.length > 0) {
-        const message = queue.shift();
-        if (!queue.length) pendingInbox.delete(agentName);
-        context.jsonResponse(res, 200, {
-          ok: true,
-          message,
-          next: `Question ${message.id} is waiting for your reply. Answer it, record your reply with "ineedbetterui record <kind>", and run "ineedbetterui inbox --wait" again.`
-        });
-        return true;
-      }
-
-      const previous = inboxWaiters?.get(agentName);
-      if (previous && previous.res !== res) {
-        inboxWaiters.delete(agentName);
-        if (previous.timer) clearTimeout(previous.timer);
-        try {
-          context.jsonResponse(previous.res, 200, {
-            ok: true,
-            waited: 'replaced',
-            message: null,
-            next: 'A newer inbox --wait took over for this agent.'
-          });
-        } catch {}
-      }
-
-      const waiter = { res, timer: null };
-      inboxWaiters?.set(agentName, waiter);
-
-      res.on('close', () => {
-        if (!res.writableFinished && inboxWaiters?.get(agentName)?.res === res) {
-          inboxWaiters.delete(agentName);
-          if (waiter.timer) clearTimeout(waiter.timer);
-          const isAnswering = Boolean(runtime().current.answering?.open && runtime().current.answering?.agent === agentName);
-          context.updateAgentSession(agentName, {
-            liveBridge: false,
-            ...(isAnswering ? {} : { status: 'offline' })
-          });
-          runtime().stateVersion += 1;
-          context.notifyWatchers();
-        }
-      });
     } catch (error) {
       context.errorResponse(res, 400, error.message);
     }
@@ -165,7 +161,15 @@ export async function handleChatRoutes(req, res, url, context) {
     return true;
   }
 
-  function recordQuestion(agentName, text) {
+  function terminalMessage(entry, extra = {}) {
+    const message = { id: entry.id, text: entry.body, time: entry.time };
+    return {
+      ok: true, message, entry, ...extra,
+      next: `Question ${entry.id} is already recorded. Answer it and use ineedbetterui record <kind> for your reply. If your inbox is no longer listening, reopen it with ineedbetterui inbox --wait.`
+    };
+  }
+
+  function recordQuestion(agentName, text, terminalDelivery) {
     const rt = runtime();
     const id = `a-${rt.nextEntryNo + 1}`;
     const event = {
@@ -178,7 +182,8 @@ export async function handleChatRoutes(req, res, url, context) {
       agent: agentName,
       rawBody: text,
       cleanedBody: text,
-      questionMode: rt.current.questionMode
+      questionMode: rt.current.questionMode,
+      ...(terminalDelivery ? { terminalDelivery } : {})
     };
     context.appendEvent(event);
     return context.publicEntry(rt.current.byId.get(id), true);
@@ -326,7 +331,7 @@ export async function handleChatRoutes(req, res, url, context) {
       }
 
       const tools = await context.agentRunner.detectTools();
-      const registered = context.registerAgent(model || tool, { tool, effort, status: 'busy' });
+      const registered = context.registerAgent(model || tool, { tool, effort, status: 'busy', managed: true });
 
       if (!isToolAvailable(tools, tool)) {
         const reason = `CLI tool "${tool}" is not available on PATH.`;
@@ -388,37 +393,75 @@ export async function handleChatRoutes(req, res, url, context) {
         return true;
       }
 
+      const terminal = target.managed ? null : context.terminalChatState(target);
+      const waiter = terminal?.waiter;
+      if (terminal) {
+        const { hookIssue } = terminal;
+        if (hookIssue) {
+          context.errorResponse(res, 409, hookIssue.message, { code: hookIssue.code });
+          return true;
+        }
+        if (!waiter) {
+          context.errorResponse(res, 409, `${target.name} is not listening for messages. Reopen the ineedbetterui inbox in that agent session.`);
+          return true;
+        }
+      }
+
       if (context.answerLocked() || target.status === 'busy') {
         const answeringAgent = runtime().current.answering.agent || target.name;
         context.errorResponse(res, 409, `${answeringAgent} is currently answering a question.`);
         return true;
       }
 
-      // Priority 1: Live Inbox Waiter
-      if (inboxWaiters?.has(target.name)) {
-        const waiter = inboxWaiters.get(target.name);
-        inboxWaiters.delete(target.name);
-        if (waiter.timer) clearTimeout(waiter.timer);
+      if (waiter) {
+        if (terminal.tool === 'codex' && target.nativeSessionId && typeof context.agentRunner.queueCodex === 'function') {
+          const entry = recordQuestion(target.name, text, 'codex-queue');
+          const rt = runtime();
+          rt.progress = 'Waiting for Codex to receive the browser message.';
+          context.updateAgentSession(target.name, { status: 'busy', lastError: null, lastSyncedHead: rt.head });
+          rt.stateVersion += 1;
+          context.notifyWatchers();
 
+          const prompt = `ineedbetterui browser message ${entry.id}. This question is already recorded. Run ineedbetterui inbox --read ${entry.id} --agent ${target.name}. If it succeeds, answer the returned message and record your reply as ${target.name}. If it fails, report its error. Keep the existing inbox wait open.`;
+          let queued;
+          try {
+            queued = await context.agentRunner.queueCodex({ nativeSessionId: target.nativeSessionId, text: prompt });
+          } catch (error) {
+            queued = { ok: false, error: error.message };
+          }
+          if (!queued?.ok) {
+            const reason = queued?.error || 'Codex could not queue the browser message.';
+            recordReplyIfStillOpen(target.name, entry.id, 'error', reason);
+            context.updateAgentSession(target.name, { status: 'online', lastError: reason });
+            rt.stateVersion += 1;
+            context.notifyWatchers();
+            context.errorResponse(res, 502, reason);
+            return true;
+          }
+          context.jsonResponse(res, 202, {
+            ok: true, agent: target.name, delivered: 'queue', status: 'busy', entry,
+            state: context.responseState(res)
+          });
+          return true;
+        }
         const entry = recordQuestion(target.name, text);
         context.updateAgentSession(target.name, {
           status: 'busy',
-          liveBridge: true,
           lastError: null,
           lastSyncedHead: runtime().head
         });
         runtime().stateVersion += 1;
         context.notifyWatchers();
 
-        const message = { id: entry.id, text, time: entry.time };
-        try {
-          context.jsonResponse(waiter.res, 200, {
-            ok: true,
-            message,
-            entry,
-            next: `Question ${entry.id} is recorded and waiting for your reply. Answer it, record your reply with "ineedbetterui record <kind>", and run "ineedbetterui inbox --wait" again.`
-          });
-        } catch {}
+        if (!inbox.deliver(target.name, terminalMessage(entry, { listening: false }))) {
+          const reason = `${target.name} disconnected before the browser message could be sent.`;
+          recordReplyIfStillOpen(target.name, entry.id, 'error', reason);
+          context.updateAgentSession(target.name, { status: 'offline', lastError: reason });
+          runtime().stateVersion += 1;
+          context.notifyWatchers();
+          context.errorResponse(res, 503, reason);
+          return true;
+        }
 
         context.jsonResponse(res, 200, {
           ok: true,
@@ -429,49 +472,6 @@ export async function handleChatRoutes(req, res, url, context) {
           state: context.responseState(res)
         });
         return true;
-      }
-
-      // Priority 2: Codex Queue when liveBridge is active on a Codex session
-      if (target.tool === 'codex' && target.nativeSessionId && target.liveBridge) {
-        if (typeof context.agentRunner.queueCodex === 'function') {
-          const queued = await context.agentRunner.queueCodex({
-            nativeSessionId: target.nativeSessionId,
-            text
-          });
-          if (queued && queued.ok) {
-            const entry = recordQuestion(target.name, text);
-            context.updateAgentSession(target.name, {
-              status: 'busy',
-              lastError: null,
-              lastSyncedHead: runtime().head
-            });
-            runtime().stateVersion += 1;
-            context.notifyWatchers();
-            context.jsonResponse(res, 202, {
-              ok: true,
-              agent: target.name,
-              delivered: 'queue',
-              status: 'busy',
-              entry,
-              state: context.responseState(res)
-            });
-            return true;
-          }
-          const reason = queued?.error || `Failed to queue message to Codex session for ${target.name}.`;
-          context.updateAgentSession(target.name, {
-            status: 'offline',
-            liveBridge: false,
-            lastError: reason
-          });
-          runtime().stateVersion += 1;
-          context.notifyWatchers();
-          context.errorResponse(res, 409, reason, {
-            offline: true,
-            canResume: true,
-            agent: target.name
-          });
-          return true;
-        }
       }
 
       if (target.status === 'offline') {
@@ -490,8 +490,8 @@ export async function handleChatRoutes(req, res, url, context) {
       }
 
       const tools = await context.agentRunner.detectTools();
-      if (!target.tool || !isToolAvailable(tools, target.tool)) {
-        const reason = !target.tool
+      if (!target.tool || !target.nativeSessionId || !isToolAvailable(tools, target.tool)) {
+        const reason = !target.tool || !target.nativeSessionId
           ? `${target.name} is not listening for UI chat yet. In that terminal, run: ineedbetterui inbox --wait --agent ${target.name} (or pass its --token).`
           : `CLI tool "${target.tool}" for ${target.name} is not available on PATH.`;
         context.updateAgentSession(target.name, { status: 'offline', lastError: reason });
@@ -505,7 +505,7 @@ export async function handleChatRoutes(req, res, url, context) {
         return true;
       }
 
-      // Priority 3: Managed CLI --resume with batch sync.unseen
+      // Run the next turn for a browser-managed agent.
       const prompt = buildUnseenPrompt(runtime(), target, text, context.syncResult);
       const entry = recordQuestion(target.name, text);
       context.updateAgentSession(target.name, {
@@ -556,6 +556,12 @@ export async function handleChatRoutes(req, res, url, context) {
       const target = context.getAgentByName(agentName);
       if (!target) {
         context.errorResponse(res, 404, `Agent "${agentName}" is not registered.`);
+        return true;
+      }
+      if (!target.managed) {
+        const hookIssue = context.agentHookIssue(target);
+        const message = hookIssue?.message || 'Reopen this agent in its terminal and invoke ineedbetterui again.';
+        context.errorResponse(res, 409, message, hookIssue ? { code: hookIssue.code } : {});
         return true;
       }
       if (!target.nativeSessionId || !target.tool) {

@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   HOOK_REMINDER_MESSAGE,
   HOOK_STOP_REASON,
@@ -29,6 +29,16 @@ fs.mkdirSync(projectDir, { recursive: true });
 let server = null;
 
 try {
+  const copiedSkill = path.join(tmp, 'copied-skill');
+  const copiedHome = path.join(tmp, 'copied-home');
+  fs.cpSync(path.join(repo, 'plugins/ineedbetterui/skills/ineedbetterui/lib'), path.join(copiedSkill, 'lib'), { recursive: true });
+  fs.writeFileSync(path.join(copiedSkill, '.ineedbetterui-install.json'), JSON.stringify({ coreRoot: repo }));
+  const copiedHooks = await import(pathToFileURL(path.join(copiedSkill, 'lib', 'hooks.mjs')).href);
+  copiedHooks.installHooks({ homeDir: copiedHome, requiredTool: 'codex' });
+  const copiedConfig = JSON.parse(fs.readFileSync(path.join(copiedHome, '.codex', 'hooks.json'), 'utf8'));
+  check('a copied global skill installs the requested tool without a config directory and uses its owning package CLI',
+    copiedConfig.hooks.Stop[0].hooks[0].command.includes(cliPath));
+
   // ---------- 1. Hook detection, installation, idempotency, and uninstall ----------
   const initialStatus = detectHookStatus({ homeDir });
   check(
@@ -48,9 +58,17 @@ try {
   fs.mkdirSync(path.dirname(antigravityPath), { recursive: true });
   fs.writeFileSync(
     antigravityPath,
-    JSON.stringify({ customExtension: { Stop: [{ type: 'command', command: 'echo custom-ag', timeout: 3 }] } }, null, 2) + '\n',
+    JSON.stringify({
+      customExtension: { Stop: [{ type: 'command', command: 'echo custom-ag', timeout: 3 }] },
+      ineedbetterui: {
+        PreInvocation: [{ command: 'node ineedbetterui.mjs hook antigravity PreInvocation' }],
+        PostToolUse: [{ hooks: [{ command: 'node ineedbetterui.mjs hook antigravity PostToolUse' }] }],
+        Stop: [{ command: 'node ineedbetterui.mjs hook antigravity Stop' }]
+      }
+    }, null, 2) + '\n',
     'utf8'
   );
+  check('detectHookStatus still recognizes the legacy Antigravity group', detectHookStatus({ homeDir }).tools.antigravity);
 
   fs.mkdirSync(path.dirname(claudePath), { recursive: true });
   const initialClaudeContent = JSON.stringify({
@@ -110,13 +128,24 @@ try {
   const codexJson = JSON.parse(fs.readFileSync(codexPath, 'utf8'));
 
   check(
-    'Antigravity hooks.json has top-level ineedbetterui group and preserves custom keys',
+    'Antigravity migrates the legacy group to i-need-better-ui-sync and preserves custom keys',
     Boolean(agJson.customExtension) &&
-      agJson.ineedbetterui?.PreInvocation?.length === 1 &&
-      agJson.ineedbetterui?.PostToolUse?.length === 1 &&
-      agJson.ineedbetterui?.Stop?.length === 1,
+      !('ineedbetterui' in agJson) &&
+      agJson['i-need-better-ui-sync']?.PreInvocation?.length === 1 &&
+      agJson['i-need-better-ui-sync']?.PostToolUse?.length === 1 &&
+      agJson['i-need-better-ui-sync']?.Stop?.length === 1,
     agJson
   );
+  check('Claude and Codex command hooks use event-specific status messages',
+    [claudeJson, codexJson].every(config =>
+      Object.entries({
+        UserPromptSubmit: 'Check recording session',
+        PostToolUse: 'Link recording session',
+        Stop: 'Check reply recording'
+      }).every(([event, message]) =>
+        config.hooks[event].at(-1).hooks[0].statusMessage === `I Need Better UI · ${message}`
+      )
+    ));
 
   check(
     'Claude settings.json is idempotent, uses grouped { hooks: [...] } entries, and preserves existing user hooks',
@@ -160,6 +189,7 @@ try {
     'user hooks and settings remain intact after uninstallHooks',
     Boolean(agAfter.customExtension) &&
       !('ineedbetterui' in agAfter) &&
+      !('i-need-better-ui-sync' in agAfter) &&
       claudeAfter.theme === 'dark' &&
       claudeAfter.hooks.UserPromptSubmit.length === 1 &&
       claudeAfter.hooks.PostToolUse.length === 1 &&
@@ -180,7 +210,7 @@ try {
   check('runHookEvent returns {} when no project server is running', Object.keys(noServerResult).length === 0, noServerResult);
 
   // ---------- 3. Start server & test hook event lifecycle and UI toast ----------
-  server = startServer(projectDir);
+  server = startServer(projectDir, [], { env: { ...process.env, HOME: homeDir, USERPROFILE: homeDir } });
   await server.ready;
   const base = server.url();
   const apiClient = createApiClient();
@@ -188,15 +218,33 @@ try {
 
   const pageHtml = await (await fetch(`${base}/`)).text();
   check(
-    'UI page includes local-only dismissible hooks toast elements and logic',
-    pageHtml.includes('id="hooks-toast"') &&
+    'UI page includes the required local hook installation dialog and terminal fallback',
+    pageHtml.includes('id="hooks-setup"') &&
       pageHtml.includes('ineedbetterui hooks install') &&
-      pageHtml.includes('agent-hooks-toast-dismissed') &&
-      pageHtml.includes('transcript.state.hooksInstalled === false')
+      pageHtml.includes('hooksSetup.showModal()') &&
+      pageHtml.includes('id="hooks-setup-install"') &&
+      pageHtml.includes('Restart your agent') &&
+      pageHtml.includes('review and approve the I Need Better UI hooks in Codex.') &&
+      !pageHtml.includes('hooks-toast')
   );
 
   const stateRes = await call('GET', '/api/state');
   check('GET /api/state includes boolean hooksInstalled field', typeof stateRes.data.hooksInstalled === 'boolean', stateRes.data);
+
+  const asPage = { 'X-Ineedbetterui-Agent': 'user' };
+  const asLocalPage = { ...asPage, Origin: base };
+  const beforeSetup = await call('GET', '/api/hooks', undefined, asPage);
+  const noOriginSetup = await call('POST', '/api/hooks', {}, asPage);
+  const installedFromPage = await call('POST', '/api/hooks', {}, asLocalPage);
+  const afterSetup = await call('GET', '/api/state', undefined, asPage);
+  check('local startup reports missing hooks, rejects a write without the page origin, and unlocks after install',
+    beforeSetup.status === 200 && beforeSetup.data.installed === false &&
+      stateRes.data.hooksSetupRequired === true && noOriginSetup.status === 403 &&
+      installedFromPage.status === 200 && installedFromPage.data.installed === true &&
+      Object.values(installedFromPage.data.tools).every(Boolean) &&
+      installedFromPage.data.results.some(result => result.needsTrustApproval) &&
+      afterSetup.data.hooksInstalled === true,
+    { beforeSetup, noOriginSetup: noOriginSetup.status, installedFromPage: installedFromPage.status, afterSetup: afterSetup.data.hooksInstalled });
 
   // Inactive session with normal prompt does not interfere
   const inactivePrompt = await runHookEvent({
@@ -295,6 +343,14 @@ try {
     { 'X-Ineedbetterui-Agent': agentToken }
   );
   check('question opens answer for the registered agent', q1.status === 201 && q1.data.state.answering.open === true);
+
+  const unboundStop = await runHookEvent({
+    tool: 'antigravity',
+    event: 'Stop',
+    input: { conversationId: 'ag-sess-1' },
+    cwd: projectDir
+  });
+  check('an activated session without an agent cannot block another session’s answer', Object.keys(unboundStop).length === 0, unboundStop);
 
   // Bind ag-sess-1 to the same agent via PostToolUse record
   await runHookEvent({
@@ -441,14 +497,14 @@ try {
   );
 
   const hookRunnerCli = spawnSync(process.execPath, [cliPath, 'hook', 'codex', 'UserPromptSubmit'], {
-    cwd: projectDir,
+    cwd: path.dirname(projectDir),
     env: cliEnv,
-    input: JSON.stringify({ session_id: 'codex-cli-1', prompt: 'Run $ineedbetterui' }),
+    input: JSON.stringify({ session_id: 'codex-cli-1', prompt: 'Run $ineedbetterui', cwd: projectDir }),
     encoding: 'utf8'
   });
   const hookRunnerData = JSON.parse(hookRunnerCli.stdout);
   check(
-    'CLI "ineedbetterui hook codex UserPromptSubmit" reads stdin JSON and prints hook output',
+    'CLI hook uses the agent working directory from the hook payload',
     hookRunnerCli.status === 0 && hookRunnerData?.hookSpecificOutput?.additionalContext === HOOK_REMINDER_MESSAGE,
     hookRunnerData
   );

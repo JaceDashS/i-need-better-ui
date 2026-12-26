@@ -42,6 +42,8 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
       lastSeenAt: time
     };
     if (tool) entry.tool = tool;
+    if (meta.terminalTool) entry.terminalTool = meta.terminalTool;
+    if (meta.managed === true) entry.managed = true;
     if (typeof meta?.nativeSessionId === 'string' && meta.nativeSessionId.trim()) {
       entry.nativeSessionId = meta.nativeSessionId.trim().slice(0, 120);
     }
@@ -97,6 +99,7 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
       if (typeof patch.tool === 'string' && patch.tool.trim()) target.tool = patch.tool.trim().slice(0, 40);
       else delete target.tool;
     }
+    if (patch.terminalTool) target.terminalTool = patch.terminalTool;
     if (patch.nativeSessionId !== undefined) {
       if (typeof patch.nativeSessionId === 'string' && patch.nativeSessionId.trim()) {
         target.nativeSessionId = patch.nativeSessionId.trim().slice(0, 120);
@@ -130,10 +133,6 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
         delete target.lastSyncedHead;
       }
     }
-    if (patch.liveBridge !== undefined) {
-      if (patch.liveBridge) target.liveBridge = true;
-      else delete target.liveBridge;
-    }
     target.lastSeenAt = typeof patch.lastSeenAt === 'string' && patch.lastSeenAt ? patch.lastSeenAt : nowIso();
     writeAgents(agents);
     return { token, ...target };
@@ -152,7 +151,7 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
         tool: agent.tool || '',
         effort: agent.effort || '',
         canResume: Boolean(agent.nativeSessionId),
-        liveBridge: Boolean(agent.liveBridge),
+        managed: agent.managed === true,
         status: agent.status || 'online',
         lastError: agent.lastError || null,
         createdAt: agent.createdAt,
