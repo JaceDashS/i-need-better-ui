@@ -4,6 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HOOK_BACKGROUND_MESSAGE, runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
+import { cacheTtlSeconds, readTranscriptCacheTtl } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/cache-ttl.mjs';
+import { readTurnMetadata } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs';
 import { createSubagentActivity } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/subagent-activity.mjs';
 import { createApiClient } from './helpers/api-client.mjs';
 import { createResults } from './helpers/results.mjs';
@@ -150,6 +152,31 @@ try {
   await hook('Stop', { background_tasks: [], stop_hook_active: true });
   check('subagents missed by an interruption are cleared at the next Stop', await shown() === 0);
 
+  // ---------- When the prompt cache was last used, and how long it lives ----------
+  const written = (hour, minutes, extra = {}) => JSON.stringify({ type: 'assistant', ...extra, message: { usage: { cache_creation: { ephemeral_1h_input_tokens: hour, ephemeral_5m_input_tokens: minutes } } } });
+  const sessionFile = path.join(tmp, 'session.jsonl');
+  fs.writeFileSync(sessionFile, ['x'.repeat(600 * 1024), written(0, 50), written(120, 0), written(0, 0), written(0, 90, { isSidechain: true }), '{"cache_creation":'].join('\n'));
+  check('the cache lifetime comes from the main agent\'s last request that wrote to the cache',
+    readTranscriptCacheTtl(sessionFile) === 3600 && cacheTtlSeconds({ cache_creation: { ephemeral_5m_input_tokens: 9 } }) === 300 &&
+      cacheTtlSeconds({}) === null && readTranscriptCacheTtl(path.join(tmp, 'gone.jsonl')) === null && readTranscriptCacheTtl(undefined) === null);
+  check('a managed Claude turn reports its cache lifetime',
+    readTurnMetadata('claude', JSON.stringify({ type: 'result', usage: { cache_creation: { ephemeral_1h_input_tokens: 5 } } }), '').cacheTtlSeconds === 3600 &&
+      readTurnMetadata('codex', JSON.stringify({ type: 'turn.completed', usage: {} }), '').cacheTtlSeconds === undefined);
+  const use = async () => {
+    const { lastUsedAt, cacheTtlSeconds: ttl } = (await call('GET', '/api/agents')).data.agents.find(agent => agent.name === parent.name);
+    return { lastUsedAt, ttl };
+  };
+  const usedBefore = await use();
+  await hook('SubagentStart', helper);
+  await hook('SubagentStop', helper);
+  const usedBySubagent = await use();
+  await hook('Stop', { background_tasks: [], transcript_path: sessionFile, stop_hook_active: true });
+  const usedByParent = await use();
+  check('the main agent\'s Stop marks the last use and lifetime of its cache, a subagent\'s work does not',
+    usedBySubagent.lastUsedAt === usedBefore.lastUsedAt && usedBefore.ttl === null &&
+      Date.parse(usedByParent.lastUsedAt) > Date.parse(usedBefore.lastUsedAt) && usedByParent.ttl === 3600,
+    { usedBefore, usedBySubagent, usedByParent });
+
   const antigravity = (event, extra) => runHookEvent({ tool: 'antigravity', event, input: { conversationId: 'child', rootConversationId: 'warm', ...extra }, cwd: projectDir });
   await antigravity('PreInvocation', { invocationNum: 0 });
   const agStarted = await shown();
@@ -172,9 +199,11 @@ try {
     await report({ subagent: 'x', state: 'active' }, { 'X-Ineedbetterui-Agent': 'user' }),
     await report({ subagent: '', state: 'active' }),
     await report({ subagent: 'x', state: 'thinking' }),
-    await report({ running: 'x' })
+    await report({ running: 'x' }),
+    await report({ used: true, cacheTtlSeconds: -1 }),
+    await report({})
   ];
-  check('activity needs an agent, a subagent ID and a known state', refusedReports.map(result => result.status).join() === '403,400,400,400' && await shown() === 0, refusedReports.map(result => result.data.error));
+  check('activity needs an agent, a subagent ID and a known state', refusedReports.map(result => result.status).join() === '403,400,400,400,400,400' && await shown() === 0, refusedReports.map(result => result.data.error));
   await reply(parent, { body: 'Audited.' });
 
   // Past the lock, only a subagent still at work keeps the answer.

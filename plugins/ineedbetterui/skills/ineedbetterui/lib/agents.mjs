@@ -126,6 +126,7 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
       if (typeof patch.lastUsedAt === 'string' && patch.lastUsedAt.trim()) target.lastUsedAt = patch.lastUsedAt.trim();
       else if (patch.lastUsedAt === null) delete target.lastUsedAt;
     }
+    if (Number.isSafeInteger(patch.cacheTtlSeconds) && patch.cacheTtlSeconds > 0) target.cacheTtlSeconds = patch.cacheTtlSeconds;
     if (patch.lastSyncedHead !== undefined) {
       if (typeof patch.lastSyncedHead === 'string' && patch.lastSyncedHead.trim()) {
         target.lastSyncedHead = patch.lastSyncedHead.trim().slice(0, 80);
@@ -156,7 +157,8 @@ export function createAgentRegistry({ readProjectInfo, writeProjectInfo, nowIso 
         lastError: agent.lastError || null,
         createdAt: agent.createdAt,
         lastSeenAt: agent.lastSeenAt,
-        lastUsedAt: agent.lastUsedAt || null
+        lastUsedAt: agent.lastUsedAt || null,
+        cacheTtlSeconds: agent.cacheTtlSeconds || null
       }));
   }
 

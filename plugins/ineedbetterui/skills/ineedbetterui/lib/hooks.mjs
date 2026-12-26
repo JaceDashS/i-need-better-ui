@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readTranscriptCacheTtl } from './cache-ttl.mjs';
 import { denyToolUse, HOOK_SUBAGENT_DENIAL, hookCommandText, isRecordingWrite, subagentOf } from './hook-subagents.mjs';
 import { APP_NAME, recordsDirFor } from './paths.mjs';
 
@@ -565,11 +566,12 @@ export async function runHookEvent({ tool, event, input = {}, cwd = process.cwd(
   }
 
   if (normalizedEvent === 'Stop') {
-    if (existingSession.active && Array.isArray(input?.background_tasks)) {
-      const running = input.background_tasks
+    if (existingSession.active) {
+      const cacheTtlSeconds = normalizedTool === 'claude' ? readTranscriptCacheTtl(input?.transcript_path) : null;
+      const running = Array.isArray(input?.background_tasks) && input.background_tasks
         .filter(task => task?.type === 'subagent' && task.status === 'running' && typeof task.id === 'string' && task.id)
         .map(task => task.id);
-      await reportActivity(fetchImpl, port, token, { running });
+      await reportActivity(fetchImpl, port, token, { used: true, ...(cacheTtlSeconds ? { cacheTtlSeconds } : {}), ...(running ? { running } : {}) });
     }
     if (!existingSession.active || !existingSession.agentName ||
         input?.continuationActive === true || input?.stop_hook_active === true ||

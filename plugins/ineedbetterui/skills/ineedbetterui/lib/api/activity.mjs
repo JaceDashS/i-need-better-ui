@@ -3,7 +3,8 @@ function readId(value, name) {
   return value.trim().slice(0, 120);
 }
 
-// The hooks report here what an agent's subagents are doing.
+// The hooks report here what an agent's subagents are doing and when the agent
+// itself last ran. Only the latter counts as use of the agent's prompt cache.
 export async function handleActivityRoutes(req, res, url, context) {
   if (req.method !== 'POST' || url.pathname !== '/api/agents/activity') return false;
   if (!res.writer || res.fromPage) {
@@ -13,17 +14,28 @@ export async function handleActivityRoutes(req, res, url, context) {
   try {
     const body = await context.readJson(req);
     const { subagentActivity } = context;
-    let changed;
-    let alive = true;
+    let changed = false;
+    let alive = false;
+    if (body.used !== undefined) {
+      if (body.used !== true) throw new Error('used must be true.');
+      if (body.cacheTtlSeconds !== undefined && !(Number.isSafeInteger(body.cacheTtlSeconds) && body.cacheTtlSeconds > 0)) {
+        throw new Error('cacheTtlSeconds must be a positive whole number.');
+      }
+    }
     if (body.running !== undefined) {
       if (!Array.isArray(body.running)) throw new Error('running must be an array of subagent IDs.');
       const ids = body.running.map((id, index) => readId(id, `running[${index}]`));
       changed = subagentActivity.replace(res.writer, ids);
       alive = ids.length > 0;
-    } else {
+    } else if (body.used !== true || body.subagent !== undefined) {
       const id = readId(body.subagent, 'subagent');
       if (!['active', 'finished'].includes(body.state)) throw new Error('state must be active or finished.');
       changed = subagentActivity[body.state](res.writer, id);
+      alive = true;
+    }
+    if (body.used === true) {
+      context.updateAgentSession(res.writer, { lastUsedAt: context.nowIso(), cacheTtlSeconds: body.cacheTtlSeconds });
+      changed = true;
     }
     const runtime = context.runtime();
     if (alive) {

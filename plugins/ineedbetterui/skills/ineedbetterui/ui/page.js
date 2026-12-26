@@ -197,6 +197,23 @@
     badge.textContent = subagentText(agent?.subagents);
     badge.hidden = !badge.textContent;
   }
+  // Only Claude Code says how long its cache lives. For the others the window is
+  // a reference, so the wording stays a guess.
+  function cacheEstimate(elapsed, ttlSeconds) {
+    const known = Number.isFinite(ttlSeconds) && ttlSeconds > 0;
+    const windowMs = known ? ttlSeconds * 1000 : CACHE_REFERENCE_WINDOW_MS;
+    const warm = elapsed < windowMs;
+    if (known) return {
+      warm,
+      text: warm ? `Cache warm for about ${formatCacheDuration(windowMs - elapsed)}` : 'Cache likely expired',
+      basis: `The agent's last request kept its cache for ${formatCacheDuration(windowMs)}. The next message renews it.`
+    };
+    return {
+      warm,
+      text: warm ? 'Cache may be warm' : 'Cache may be cold',
+      basis: 'Estimate uses a 5-minute reference window. Cache retention depends on the provider and model.'
+    };
+  }
   function updateChatCacheBadge() {
     const cacheBadge = document.getElementById('chat-cache-badge');
     if (!cacheBadge) return;
@@ -216,12 +233,11 @@
       return;
     }
     const elapsed = Math.max(0, Date.now() - lastUsedMs);
-    const recentlyUsed = elapsed < CACHE_REFERENCE_WINDOW_MS;
+    const estimate = cacheEstimate(elapsed, agent.cacheTtlSeconds);
     cacheBadge.hidden = false;
-    cacheBadge.dataset.cache = recentlyUsed ? 'warm' : 'expired';
-    const estimate = recentlyUsed ? 'Cache may be warm' : 'Cache may be cold';
-    cacheBadge.textContent = `Last used ${formatCacheDuration(elapsed)} ago · ${estimate}`;
-    cacheBadge.title = `Last recorded reply: ${new Date(lastUsedMs).toLocaleString()}. Estimate uses a 5-minute reference window. Cache retention depends on the provider and model.`;
+    cacheBadge.dataset.cache = estimate.warm ? 'warm' : 'expired';
+    cacheBadge.textContent = `Last used ${formatCacheDuration(elapsed)} ago · ${estimate.text}`;
+    cacheBadge.title = `Last use: ${new Date(lastUsedMs).toLocaleString()}. ${estimate.basis}`;
   }
   function getAgentLastMessageMs(agent) {
     if (!agent?.name) return 0;

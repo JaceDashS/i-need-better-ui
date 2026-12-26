@@ -259,7 +259,8 @@ export async function handleChatRoutes(req, res, url, context) {
         status: 'online',
         lastError: null,
         lastSyncedHead: rt.head,
-        lastUsedAt: context.nowIso()
+        lastUsedAt: context.nowIso(),
+        cacheTtlSeconds: result.cacheTtlSeconds
       });
       rt.stateVersion += 1;
       context.notifyWatchers();

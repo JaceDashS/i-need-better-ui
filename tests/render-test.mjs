@@ -111,6 +111,15 @@ try {
     signature(calm) === signature({ answering: { ...calm.answering } }) &&
       signature(calm) !== signature({ answering: { ...calm.answering, quiet: true } }) &&
       signature(calm) !== signature({ answering: { ...calm.answering, subagents: 1 } }));
+  const estimateSource = clientSource.slice(clientSource.indexOf('  const CACHE_REFERENCE_WINDOW_MS'), clientSource.indexOf('  const CHAT_TOOL_ORDER'))
+    + clientSource.slice(clientSource.indexOf('  function formatCacheDuration'), clientSource.indexOf('  function defaultToolOptionFallback'))
+    + clientSource.slice(clientSource.indexOf('  function cacheEstimate'), clientSource.indexOf('  function updateChatCacheBadge'));
+  const cacheEstimate = new Function(`${estimateSource}; return cacheEstimate;`)();
+  const minute = 60 * 1000;
+  check('a known cache lifetime counts down, an unknown one stays a guess',
+    cacheEstimate(8 * minute, 3600).text === 'Cache warm for about 52m' && cacheEstimate(61 * minute, 3600).text === 'Cache likely expired' &&
+      cacheEstimate(2 * minute, null).text === 'Cache may be warm' && cacheEstimate(8 * minute, null).text === 'Cache may be cold',
+    JSON.stringify([cacheEstimate(8 * minute, 3600), cacheEstimate(8 * minute, null)]));
   check('markdown: inline renderer is public for entry headings', inlineMarkdown('**Title**') === '<strong>Title</strong>');
   const cases = [
     ['js line comment', 'js', 'const a = 1; // note', [tok('keyword', 'const'), tok('comment', '// note'), tok('number', '1')]],

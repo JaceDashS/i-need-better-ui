@@ -2,6 +2,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { cacheTtlSeconds } from './cache-ttl.mjs';
 import { forkCodexThread } from './codex-fork.mjs';
 
 export const SUPPORTED_TOOLS = ['antigravity', 'claude', 'codex'];
@@ -235,6 +236,8 @@ export function readTurnMetadata(tool, stdout, text) {
       : tool === 'antigravity' && event?.event === 'result' ? event.result?.usage?.cache_read_tokens
       : undefined;
     if (Number.isSafeInteger(cached) && cached >= 0) metadata.cachedInputTokens = cached;
+    const ttl = tool === 'claude' && event?.type === 'result' ? cacheTtlSeconds(event.usage) : null;
+    if (ttl) metadata.cacheTtlSeconds = ttl;
   }
   return metadata;
 }

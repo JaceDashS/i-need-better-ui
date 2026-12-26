@@ -100,6 +100,11 @@
 - Code: `subagentOf`, `agent_id`, `rootConversationId`, `HOOK_SUBAGENT_DENIAL`
 - Avoid: "agent" alone, which means a registered writer (see Agent identity). A side chat and an agent sharing the outline from another port are not subagents.
 
+## Cache estimate
+- Definition: The badge beside the selected agent saying when it was last used and whether its prompt cache is likely still warm. It counts down when the tool reports the lifetime, and stays a guess otherwise.
+- Code: `lastUsedAt`, `cacheTtlSeconds`, `cacheEstimate`, `#chat-cache-badge`
+- Notes: Only the agent's own runs count as use; a subagent has a cache of its own.
+
 ## Subagent count
 - Definition: How many subagents an agent has at work, shown as "N subagents working" without names or tasks. Kept in memory, never recorded.
 - Code: `subagents`, `createSubagentActivity`, `POST /api/agents/activity`, `#chat-subagents`
