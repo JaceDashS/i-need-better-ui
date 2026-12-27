@@ -38,6 +38,6 @@ The broadcast package owns LAN binding, LAN address discovery, access-token vali
 
 ## Release
 
-This package is developed in the [ineedbetterui repository](https://github.com/JaceDashS/ineedbetterui) and versioned with the core. When releasing, set the same `version` in the root `package.json`, here, and in `ineedbetteruiCoreVersion`, then run `npm run release` at the repository root. It publishes the core and then this package, and each publish runs the full test suite first. Add `-- --dry-run` to check both packages without publishing.
+This package is developed in the [i-need-better-ui repository](https://github.com/JaceDashS/i-need-better-ui) and versioned with the core. When releasing, set the same `version` in the root `package.json`, here, and in `ineedbetteruiCoreVersion`, then run `npm run release` at the repository root. It publishes the core and then this package, and each publish runs the full test suite first. Add `-- --dry-run` to check both packages without publishing.
 
 Before packing, `prepack` runs `scripts/prepare-broadcast.mjs` from the source checkout to copy only publishable core files into `core/`. Private files and development tools are excluded.

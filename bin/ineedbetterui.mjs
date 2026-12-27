@@ -11,8 +11,14 @@ import { recordsDirFor, sessionIdFor } from '../plugins/ineedbetterui/skills/ine
 import { BROKEN_TEXT_HINT } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/checks.mjs';
 
 import { installSkillTargets, uninstallSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
+import { removeSetupChoice } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/setup-choice.mjs';
+import { parseSetupOptions, runSetup } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/setup.mjs';
+import { runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs';
+import { detectHookStatus, installHooks, uninstallHooks } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
 
 const APP_NAME = 'ineedbetterui';
+const BROADCAST_APP_NAME = 'ineedbetterui-broadcast';
+const BROADCAST_PACKAGE = '@jace-s/ineedbetterui-broadcast';
 const INSTALL_MARKER = '.ineedbetterui-install.json';
 const HEALTH_TIMEOUT_MS = 600;
 
@@ -27,6 +33,15 @@ function skillTargets() {
     { tool: 'Codex', dir: path.join(home, '.agents', 'skills', APP_NAME), usage: `$${APP_NAME}`, source: skillSource },
     { tool: 'Claude Code', dir: path.join(home, '.claude', 'skills', APP_NAME), usage: `/${APP_NAME}`, source: skillSource },
     { tool: 'Antigravity', dir: path.join(home, '.gemini', 'config', 'skills', APP_NAME), usage: `/${APP_NAME}`, source: skillSource }
+  ];
+}
+
+function broadcastSkillTargets() {
+  const home = os.homedir();
+  return [
+    { tool: 'Codex', dir: path.join(home, '.agents', 'skills', BROADCAST_APP_NAME), usage: `$${BROADCAST_APP_NAME}` },
+    { tool: 'Claude Code', dir: path.join(home, '.claude', 'skills', BROADCAST_APP_NAME), usage: `/${BROADCAST_APP_NAME}` },
+    { tool: 'Antigravity', dir: path.join(home, '.gemini', 'config', 'skills', BROADCAST_APP_NAME), usage: `/${BROADCAST_APP_NAME}` }
   ];
 }
 
@@ -107,6 +122,7 @@ function banner(useDevice = false) {
     `${APP_NAME} ${packageJson.version} is installed.`,
     `Manual  ->  ${packageJson.homepage}`,
     `Skill   ->  Codex "$${APP_NAME}", Claude Code "/${APP_NAME}", Antigravity "/${APP_NAME}"`,
+    `Setup   ->  Run "${APP_NAME} setup" to choose your agents and add the recording hooks`,
     `Tutorial -> Start the skill, then ask your AI: "Start the tutorial"`
   ];
   // Colour only where the banner lands on a terminal.
@@ -131,10 +147,51 @@ function banner(useDevice = false) {
   out.write(`\n${lines.map(line => (line ? `  ${line}` : line)).join('\n')}\n\n`);
 }
 
+const quote = value => (/[\s"]/.test(value) ? `"${value.replace(/"/g, '\\"')}"` : value);
+
+function detectInstallPrefix(pkgRoot) {
+  const normalized = String(pkgRoot || '').replace(/\\/g, '/').replace(/\/+$/, '');
+  if (normalized.endsWith('/lib/node_modules/@jace-s/ineedbetterui')) return path.resolve(pkgRoot, '../../../..');
+  if (normalized.endsWith('/node_modules/@jace-s/ineedbetterui')) return path.resolve(pkgRoot, '../../..');
+  return process.env.npm_config_prefix || null;
+}
+
+function runNpm(args) {
+  return process.platform === 'win32'
+    ? spawnSync(['npm.cmd', ...args].map(quote).join(' '), { encoding: 'utf8', shell: true, windowsHide: true })
+    : spawnSync('npm', args, { encoding: 'utf8', windowsHide: true });
+}
+
+async function setup(argv) {
+  process.exitCode = await runSetup({
+    options: parseSetupOptions(readFlags(argv)),
+    packageRoot, version: packageJson.version, skills: skillTargets(), broadcastSkills: broadcastSkillTargets(), npm: runNpm
+  });
+}
+
+function uninstallGlobalPackages() {
+  const prefix = detectInstallPrefix(packageRoot);
+  const args = ['uninstall', '-g', ...(prefix ? ['--prefix', prefix] : []), packageJson.name, BROADCAST_PACKAGE];
+  const fallback = ['npm', ...args.map(quote)].join(' ');
+  try {
+    const result = runNpm(args);
+    if (result.status === 0) {
+      console.log(`Removed global npm packages (${packageJson.name}, ${BROADCAST_PACKAGE}).`);
+    } else {
+      console.log(`\nTo remove the global npm packages manually, run: ${fallback}`);
+    }
+  } catch {
+    console.log(`\nTo remove the global npm packages manually, run: ${fallback}`);
+  }
+}
+
 function uninstall() {
   uninstallSkillTargets(skillTargets(), APP_NAME);
+  uninstallSkillTargets(broadcastSkillTargets(), BROADCAST_APP_NAME);
+  try { uninstallHooks(); } catch {}
+  removeSetupChoice();
+  uninstallGlobalPackages();
   console.log(`Transcripts were kept in each project's node_modules/.${APP_NAME} folder.`);
-  console.log(`\nTo remove the command as well, run: npm uninstall -g ${packageJson.name}`);
 }
 
 function checkHealth(port) {
@@ -394,23 +451,67 @@ async function send(route, payload, identity) {
   if (!response.ok) process.exitCode = 1;
 }
 
+async function sendLongPoll(route, payload, identity) {
+  const token = identity?.token || null;
+  const { base, recordsDir } = await runningBase();
+  const heads = token ? headStore(recordsDir) : null;
+  const head = heads?.get(token);
+  if (head && payload.knownHead === undefined) payload.knownHead = head;
+  const body = JSON.stringify(payload);
+  const url = new URL(route, base);
+  const { statusCode, data } = await new Promise((resolve, reject) => {
+    const req = http.request({
+      hostname: url.hostname,
+      port: url.port,
+      path: url.pathname + url.search,
+      method: 'POST',
+      timeout: 0,
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': Buffer.byteLength(body),
+        ...(token ? { 'X-Ineedbetterui-Agent': token } : {})
+      }
+    }, res => {
+      let raw = '';
+      res.setEncoding('utf8');
+      res.on('data', chunk => { raw += chunk; });
+      res.on('end', () => {
+        try {
+          resolve({ statusCode: res.statusCode || 500, data: JSON.parse(raw) });
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+    req.on('error', reject);
+    req.end(body);
+  });
+  if (heads && data?.sync?.head) heads.set(token, data.sync.head);
+  console.log(JSON.stringify(data, null, 2));
+  if (statusCode < 200 || statusCode >= 300) process.exitCode = 1;
+}
+
 async function register(argv) {
   const { flags } = readFlags(argv);
   const model = typeof flags.model === 'string' ? flags.model : null;
   if (!model) throw new Error('register needs --model <the model you run as>, for example --model claude-opus-5.');
-  await send('/api/agents', { model }, null);
+  await send('/api/agents', { model, tool: flags.tool }, null);
 }
 
 async function record(argv) {
   const { flags, rest } = readFlags(argv);
   const kind = rest[0];
   if (!kind) throw new Error('record needs a kind: question, report, decision, error, done or other.');
-  const known = new Set(['heading', 'clientRef', 'raw', 'rawFile', 'cleaned', 'cleanedFile', 'text', 'file', 'token', 'agent']);
+  const known = new Set(['heading', 'clientRef', 'raw', 'rawFile', 'cleaned', 'cleanedFile', 'text', 'file', 'followUp', 'token', 'agent']);
   const unknown = Object.keys(flags).filter(name => !known.has(name));
-  if (unknown.length) throw new Error(`record does not take ${unknown.map(name => `--${name}`).join(', ')}. It takes --raw/--rawFile and --cleaned/--cleanedFile for a question, --text/--file for a reply, and --heading, --clientRef, --token and --agent.`);
+  if (unknown.length) throw new Error(`record does not take ${unknown.map(name => `--${name}`).join(', ')}. It takes --raw/--rawFile and --cleaned/--cleanedFile for a question, --text/--file for a reply, --followUp <question ID> for a later result, and --heading, --clientRef, --token and --agent.`);
   const payload = { kind };
   if (typeof flags.heading === 'string') payload.heading = argumentText(flags.heading, '--heading');
   if (typeof flags.clientRef === 'string') payload.clientRef = flags.clientRef;
+  if (flags.followUp !== undefined) {
+    if (typeof flags.followUp !== 'string') throw new Error('--followUp needs the ID of the answered question, for example --followUp a-7.');
+    payload.followUp = flags.followUp;
+  }
   if (kind === 'question') {
     const raw = readContent(flags, 'raw', 'rawFile');
     const cleaned = readContent(flags, 'cleaned', 'cleanedFile');
@@ -469,6 +570,114 @@ async function messages(argv) {
   if (!response.ok) process.exitCode = 1;
 }
 
+async function inbox(argv) {
+  const { flags } = readFlags(argv);
+  const identity = agentIdentity(flags);
+  try {
+    await sendLongPoll('/api/inbox/wait', {
+      wait: Boolean(flags.wait), check: Boolean(flags.check), tool: flags.tool, read: flags.read
+    }, identity);
+  } catch (error) {
+    console.log(JSON.stringify({ ok: false, waited: 'lost', error: error.message, next: 'The inbox wait ended because the server stopped or restarted. Run "ineedbetterui inbox --wait" again once the server is running.' }, null, 2));
+    process.exitCode = 1;
+  }
+}
+
+async function outline(argv) {
+  const { flags, rest } = readFlags(argv);
+  const sub = rest[0] || 'status';
+  const { base } = await runningBase();
+  if (sub === 'status') {
+    const [outlineData, linkData] = await Promise.all([
+      (await fetch(`${base}/api/outline`)).json(),
+      (await fetch(`${base}/api/outline/link`)).json()
+    ]);
+    const ok = outlineData?.ok !== false && linkData?.ok !== false;
+    console.log(JSON.stringify({
+      ok,
+      version: outlineData?.version ?? 0,
+      items: outlineData?.items || [],
+      linked: Boolean(linkData?.linked),
+      outlineLink: linkData?.outlineLink || null,
+      ...(outlineData?.error ? { error: outlineData.error } : {})
+    }, null, 2));
+    if (!ok) process.exitCode = 1;
+    return;
+  }
+  if (sub === 'link') {
+    const rawPort = flags.port ?? rest[1];
+    const port = Number(rawPort);
+    if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+      throw new Error(`outline link needs --port <port>, for example: ${APP_NAME} outline link --port 41234.`);
+    }
+    const response = await fetch(`${base}/api/outline/link`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Ineedbetterui-Agent': 'user' },
+      body: JSON.stringify({ port })
+    });
+    const data = await response.json();
+    console.log(JSON.stringify(data, null, 2));
+    if (!response.ok) process.exitCode = 1;
+    return;
+  }
+  if (sub === 'unlink') {
+    const response = await fetch(`${base}/api/outline/link`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json; charset=utf-8', 'X-Ineedbetterui-Agent': 'user' },
+      body: '{}'
+    });
+    const data = await response.json();
+    console.log(JSON.stringify(data, null, 2));
+    if (!response.ok) process.exitCode = 1;
+    return;
+  }
+  throw new Error(`Unknown outline command "${sub}". Use "${APP_NAME} outline [status]", "${APP_NAME} outline link --port <port>", or "${APP_NAME} outline unlink".`);
+}
+
+function hooks(argv) {
+  const { flags, rest } = readFlags(argv);
+  const sub = rest[0] || 'status';
+  const cliPath = fileURLToPath(import.meta.url);
+  if (sub === 'install') {
+    const results = installHooks({ cliPath, all: Boolean(flags.all) });
+    const status = detectHookStatus();
+    console.log(JSON.stringify({ ok: true, action: 'install', results, ...status }, null, 2));
+    return;
+  }
+  if (sub === 'uninstall') {
+    const results = uninstallHooks();
+    const status = detectHookStatus();
+    console.log(JSON.stringify({ ok: true, action: 'uninstall', results, ...status }, null, 2));
+    return;
+  }
+  if (sub === 'status') {
+    const status = detectHookStatus();
+    console.log(JSON.stringify({ ok: true, ...status }, null, 2));
+    return;
+  }
+  throw new Error(`Unknown hooks command "${sub}". Use "${APP_NAME} hooks [status]", "${APP_NAME} hooks install [--all]", or "${APP_NAME} hooks uninstall".`);
+}
+
+async function hook(argv) {
+  const [tool, event] = argv;
+  if (!tool || !event) {
+    console.log('{}');
+    return;
+  }
+  let input = {};
+  const raw = readStdin().trim();
+  if (raw) {
+    try { input = JSON.parse(raw); } catch { input = {}; }
+  }
+  try {
+    const cwd = typeof input?.cwd === 'string' && path.isAbsolute(input.cwd) ? input.cwd : process.cwd();
+    const result = await runHookEvent({ tool, event, input, cwd });
+    console.log(JSON.stringify(result || {}));
+  } catch {
+    console.log('{}');
+  }
+}
+
 function help() {
   console.log(`${APP_NAME} ${packageJson.version}
 
@@ -476,15 +685,27 @@ Usage:
   ${APP_NAME}                    Start (or reuse) the local server for this project
   ${APP_NAME} stop               Stop the server for the project in this folder
   ${APP_NAME} status             Server, registered agents, who is answering and recent entries
-  ${APP_NAME} register --model M         Get an agent name and token for this session
+  ${APP_NAME} register --model M [--tool T]  Get an agent name and token for this session
   ${APP_NAME} record <kind> ...         Record a question or a reply
+  ${APP_NAME} record <kind> --followUp ID ...  Add a later background result to an answered question
   ${APP_NAME} progress "..."            Say what you are doing (not recorded)
   ${APP_NAME} progress --wait "..."     The same, then wait in the background until progress is due
+  ${APP_NAME} inbox --wait              Wait in the background for the user's next chat message from the page
+  ${APP_NAME} inbox --check --tool T    Check recording hooks for this terminal session
+  ${APP_NAME} inbox --read ID           Read a queued browser message in the existing Codex session
   ${APP_NAME} attach <path> [--name N]  Give the user a file: returns a download link for a reply
+  ${APP_NAME} outline [status]          Show outline items and port-link status
+  ${APP_NAME} outline link --port P     Share the outline from another local ${APP_NAME} port
+  ${APP_NAME} outline unlink            Stop sharing and return to this project's own outline
+  ${APP_NAME} hooks [status]            Show automatic recording hook status across tools
+  ${APP_NAME} hooks install [--all]     Install recording hooks for detected (or --all) tools
+  ${APP_NAME} hooks uninstall           Remove recording hooks from tool configs
+  ${APP_NAME} hook <tool> <event>       Run a single hook event from stdin JSON
   ${APP_NAME} tutorial           Start a practice server in a new temporary folder
   ${APP_NAME} messages --beforeHead H [--limit N] Request an older message batch
+  ${APP_NAME} setup [--yes]      Choose agents, add the skill and recording hooks (--yes asks nothing)
   ${APP_NAME} install            Register the skill for Codex, Claude Code, and Antigravity
-  ${APP_NAME} uninstall          Remove the skill (transcripts stay in each project)
+  ${APP_NAME} uninstall          Remove skills, hooks, and global packages (transcripts stay in each project)
   ${APP_NAME} --version | --help
 
 Transcripts are kept in <project>/node_modules/.${APP_NAME}/.
@@ -494,6 +715,9 @@ Use the skill in an agent session: Codex "$${APP_NAME}", Claude Code "/${APP_NAM
 const [command] = process.argv.slice(2);
 
 try {
+  if (process.env.INEEDBETTERUI_SIDE_CHAT === '1' && !['--version', '-v', '--help', '-h', 'help'].includes(command)) {
+    throw new Error('This side chat is recorded by its own composer.');
+  }
   if (command === '--version' || command === '-v') {
     console.log(packageJson.version);
   } else if (command === '--help' || command === '-h' || command === 'help') {
@@ -501,6 +725,8 @@ try {
   } else if (command === 'install') {
     install();
     banner();
+  } else if (command === 'setup') {
+    await setup(process.argv.slice(3));
   } else if (command === 'uninstall') {
     uninstall();
   } else if (command === 'stop') {
@@ -513,8 +739,16 @@ try {
     await record(process.argv.slice(3));
   } else if (command === 'progress') {
     await progress(process.argv.slice(3));
+  } else if (command === 'inbox') {
+    await inbox(process.argv.slice(3));
   } else if (command === 'attach') {
     await attach(process.argv.slice(3));
+  } else if (command === 'outline') {
+    await outline(process.argv.slice(3));
+  } else if (command === 'hooks') {
+    hooks(process.argv.slice(3));
+  } else if (command === 'hook') {
+    await hook(process.argv.slice(3));
   } else if (command === 'messages') {
     await messages(process.argv.slice(3));
   } else if (command === 'tutorial') {

@@ -10,7 +10,7 @@ Read your conversations with AI coding agents in a better UI.
 
 I Need Better UI (`ineedbetterui`) is a skill for **Codex**, **Claude Code**, and **Antigravity**. While you work, the agent records your questions and its answers into a local transcript, and a local web page shows them with an outline, a pinned answer you can keep refining, and syntax-highlighted code.
 
-![The conversation, with a pinned answer at the top and the collapsed sidebar on the left](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/overview.png)
+![The conversation, with a pinned answer at the top and the collapsed sidebar on the left](https://raw.githubusercontent.com/JaceDashS/i-need-better-ui/main/assets/screenshots/overview.png)
 
 - Everything stays on your machine. No accounts, no cloud, no dependencies.
 - One transcript per project folder, kept in `node_modules/.ineedbetterui` so git ignores it.
@@ -38,12 +38,22 @@ I Need Better UI (`ineedbetterui`) is a skill for **Codex**, **Claude Code**, an
 ## Install
 
 ```bash
-npm install -g @jace-s/ineedbetterui
+npx @jace-s/ineedbetterui@latest setup
 ```
 
-The package is published under the `@jace-s` scope; the command it installs is still `ineedbetterui`. If you installed the earlier unscoped `ineedbetterui` package, remove it first with `npm uninstall -g ineedbetterui`, because both provide the same command.
+Setup asks three questions, shows the files it will change, and installs everything after you agree:
 
-A global install registers the skill for these agents and prints a banner with the link to this manual:
+| Question | Default |
+|---|---|
+| Which agents do you use? | the ones found on this computer |
+| Install the recording hooks? Nothing is recorded without them. | yes |
+| Install LAN sharing, to open the page on another device? | no |
+
+Then restart your agents. Codex also asks you to approve the hooks. Run `ineedbetterui setup` again at any time to change your choices; an agent you leave out loses its skill and hooks.
+
+The package is published under the `@jace-s` scope; the command it installs is `ineedbetterui`. If you installed the earlier unscoped `ineedbetterui` package, remove it first with `npm uninstall -g ineedbetterui`, because both provide the same command.
+
+The skill goes to these folders:
 
 | Agent | Skill folder |
 |---|---|
@@ -51,11 +61,21 @@ A global install registers the skill for these agents and prints a banner with t
 | Claude Code | `~/.claude/skills/ineedbetterui/` |
 | Antigravity | `~/.gemini/config/skills/ineedbetterui/` |
 
-If your package manager skips install scripts (for example `--ignore-scripts`, pnpm or Bun), run this once:
+### Install without questions
+
+Where nobody can answer, such as in a script or when an AI agent runs it, add `--yes` and name your choices:
 
 ```bash
-ineedbetterui install
+npx @jace-s/ineedbetterui@latest setup --yes --tools codex,claude --hooks --no-broadcast
 ```
+
+An option you leave out takes the default above. Without `--yes`, setup prints what it would do and changes nothing.
+
+`npm install -g @jace-s/ineedbetterui` also works. It adds the skill to all three agents but not the hooks, so run `ineedbetterui setup` afterwards.
+
+### Install with the skills CLI
+
+`npx skills add JaceDashS/i-need-better-ui` copies the skill only, without the `ineedbetterui` command and the hooks that recording needs. Run setup as well; it installs the rest and leaves the copied skill as it is. Update such a copy with `npx skills update`.
 
 ### Learn with your AI
 
@@ -95,7 +115,7 @@ The coloured bar down the left of each card says what kind of entry it is, and t
 
 The sidebar is a narrow rail that opens over the conversation when you click the menu button. It holds the entry colours and the outline.
 
-![The open sidebar, with the entry colours and the outline](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/outline.png)
+![The open sidebar, with the entry colours and the outline](https://raw.githubusercontent.com/JaceDashS/i-need-better-ui/main/assets/screenshots/outline.png)
 
 The **outline** is the agent's plan for the work in front of it. Each step is `Pending`, `Active` or `Done`: a finished step is struck through, and the step being worked on is in the accent colour. Click a step to jump to the first answer recorded under it, and every answer carries a badge naming its step, so you always know which part of the plan you are reading.
 
@@ -126,7 +146,7 @@ Things worth asking for:
 
 From the moment your message is recorded until the agent's answer arrives, the page shows a spinner and the line the agent last said it was on:
 
-![An answer in progress: what the agent is doing, and the Cancel answer button](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/working.png)
+![An answer in progress: what the agent is doing, and the Cancel answer button](https://raw.githubusercontent.com/JaceDashS/i-need-better-ui/main/assets/screenshots/working.png)
 
 That line is shown, never recorded — it is gone the moment the answer arrives.
 
@@ -136,7 +156,7 @@ If the agent stops without answering, **Cancel answer** ends the wait: the quest
 
 The gear at the foot of the open sidebar.
 
-![The settings panel](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/settings.png)
+![The settings panel](https://raw.githubusercontent.com/JaceDashS/i-need-better-ui/main/assets/screenshots/settings.png)
 
 | Setting | What it does |
 |---|---|
@@ -152,13 +172,13 @@ The message count is the number of text messages in each context batch. If an ag
 
 Unchecking **Use AI-cleaned questions** and saving redraws the conversation in your own words, the ones you actually typed:
 
-![The same conversation with the questions in the user's own words](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/raw-questions.png)
+![The same conversation with the questions in the user's own words](https://raw.githubusercontent.com/JaceDashS/i-need-better-ui/main/assets/screenshots/raw-questions.png)
 
 ### Dark mode
 
 The button at the foot of the sidebar switches the theme, and until you touch it the page follows your system setting.
 
-![The same conversation in dark mode](https://raw.githubusercontent.com/JaceDashS/ineedbetterui/main/assets/screenshots/dark.png)
+![The same conversation in dark mode](https://raw.githubusercontent.com/JaceDashS/i-need-better-ui/main/assets/screenshots/dark.png)
 
 ## Network access
 
@@ -199,7 +219,8 @@ Run these in a terminal, from the project folder where it matters.
 | `ineedbetterui stop` | Stop the server for the project in the current folder |
 | `ineedbetterui status` | What is being recorded here: the server, the agents connected to it and the last entries. An agent that loses track of the conversation uses it to find its place again |
 | `ineedbetterui register`, `record`, `progress`, `attach` | What the agent uses to write to the transcript and hand you files; you do not need them |
-| `ineedbetterui install` | Register the skill |
+| `ineedbetterui setup` | Choose your agents and install the skill and the recording hooks; run it again to change your choices |
+| `ineedbetterui install` | Register the skill again for the agents chosen in setup, or for all three |
 | `ineedbetterui uninstall` | Remove the skill (transcripts stay in each project) |
 | `ineedbetterui --version` | Print the version |
 
@@ -210,7 +231,7 @@ npm update -g @jace-s/ineedbetterui
 npm update -g @jace-s/ineedbetterui-broadcast   # if you installed it; the versions must match
 ```
 
-The install script registers the new skill files again. If it did not run, use `ineedbetterui install`.
+The install script registers the new skill files again for the agents you chose in setup. If it did not run, use `ineedbetterui install`.
 
 npm does not run uninstall scripts, so remove the skill before the package:
 
@@ -223,7 +244,7 @@ npm uninstall -g @jace-s/ineedbetterui @jace-s/ineedbetterui-broadcast
 
 ## Troubleshooting
 
-**The agent does not know the skill.** The install script was probably skipped. Run `ineedbetterui install`, then start a new agent session.
+**The agent does not know the skill.** The install script was probably skipped. Run `ineedbetterui setup`, choose that agent, then start a new agent session.
 
 **The page is empty.** Nothing appears until the agent records it. Ask it to record the conversation; if it says it cannot, run `ineedbetterui status` in the project folder to see whether the server is running.
 

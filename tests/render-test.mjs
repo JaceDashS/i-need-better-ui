@@ -35,12 +35,41 @@ try {
   const markdownSource = clientSource.slice(markdownStart, entriesStart);
   const transcriptSource = clientSource.slice(transcriptStart, pageStart);
   check('client controllers are assembled before the page', entriesStart > markdownStart && settingsStart > entriesStart && layoutStart > settingsStart && transcriptStart > layoutStart && pageStart > transcriptStart);
-  const buttonSource = clientSource.slice(entriesStart, settingsStart).replace('return { clear, makePinnedEntry, render };', 'return { addReplyButton };');
+  const buttonSource = clientSource.slice(entriesStart, settingsStart).replace('return { clear, makePinnedEntry, render };', 'return { addReplyButton, makeEntry };');
   const buttonCalls = [];
   const buttonState = { pin: { target: 'doc', replyActive: false, replyPersistent: false } };
   const makeButtonNode = () => ({ dataset: {}, isConnected: true, handlers: {}, children: [], classList: { list: [], add(...names) { this.list.push(...names); }, remove(...names) { this.list = this.list.filter(name => !names.includes(name)); }, contains(name) { return this.list.includes(name); } }, setAttribute() {}, append(node) { this.children.push(node); }, replaceChildren(...nodes) { this.textContent = nodes.filter(node => typeof node === 'string').join(''); this.children = nodes.filter(node => typeof node !== 'string'); }, addEventListener(name, fn) { this.handlers[name] = fn; } });
-  const buttonDocument = { createElement: makeButtonNode, createElementNS: makeButtonNode };
-  const buttons = new Function(`${buttonSource}; return ineedbetteruiEntries;`)().create({ document: buttonDocument, markdown: {}, labels: () => ({ addReply: 'Add reply', addReplyActive: 'On', addReplyPersistent: 'Locked', addReplyHint: 'Double-click to keep on.', addReplyUnlock: 'Click to turn off.' }), getState: () => buttonState, setPinReply: (...args) => buttonCalls.push(args) });
+  const buttonDocument = {
+    createElement: () => ({ ...makeButtonNode(), querySelectorAll: () => [] }),
+    createElementNS: makeButtonNode
+  };
+  const openedSideChats = [];
+  const buttons = new Function(`${buttonSource}; return ineedbetteruiEntries;`)().create({
+    document: buttonDocument, language: 'en',
+    markdown: { renderMarkdown: text => text, splitMemoryCitation: () => null },
+    labels: () => ({
+      kind: { question: 'Question', report: 'Report' }, pin: 'Pin', sideChat: 'Side chat', followUp: 'Follow-up',
+      addReply: 'Add reply', addReplyActive: 'On', addReplyPersistent: 'Locked',
+      addReplyHint: 'Double-click to keep on.', addReplyUnlock: 'Click to turn off.'
+    }),
+    getState: () => buttonState, setPinReply: (...args) => buttonCalls.push(args),
+    openSideChat: id => openedSideChats.push(id)
+  });
+  const prompt = { id: 'question', kind: 'question', time: '2026-01-01T00:00:00Z', body: 'Question' };
+  const response = { ...prompt, id: 'response', kind: 'report', body: 'Answer', agent: 'agent-example' };
+  const promptMeta = buttons.makeEntry(prompt, false).children[0];
+  const responseActions = buttons.makeEntry(response, false).children[0].children.find(node => node.className === 'entry-actions');
+  const userActions = buttons.makeEntry({ ...response, agent: 'user' }, false).children[0].children.find(node => node.className === 'entry-actions');
+  responseActions?.children[0]?.handlers.click();
+  check('only responses have a side chat button, directly before Pin',
+    promptMeta.children.every(node => node.className !== 'entry-actions') &&
+      responseActions?.children.map(node => node.className).join(',') === 'side-chat-toggle,pin-toggle' &&
+      userActions?.children.map(node => node.className).join(',') === 'pin-toggle' &&
+      openedSideChats[0] === 'response');
+  const followUpMeta = buttons.makeEntry({ ...response, id: 'later', followUp: 'a-7' }, false).children[0];
+  check('a follow-up names the question it belongs to, and other replies carry no such label',
+    followUpMeta.children.find(node => node.className === 'follow-up-label')?.textContent === 'Follow-up · a-7' &&
+      promptMeta.children.every(node => node.className !== 'follow-up-label'));
   const doubleButton = buttons.addReplyButton('doc');
   doubleButton.handlers.click({ detail: 1 });
   doubleButton.handlers.click({ detail: 2 });
@@ -75,8 +104,22 @@ try {
   await new Promise(resolve => setTimeout(resolve, 450));
   check('a pending click cannot change Add reply after its pin changes', buttonCalls.length === 0, buttonCalls);
   const { highlightCode, inlineMarkdown, renderMarkdown, splitMemoryCitation } = new Function(`${markdownSource}; return ineedbetteruiMarkdown;`)();
-  const { fetchEntries } = new Function(`${transcriptSource}; return ineedbetteruiTranscript;`)();
+  const { fetchEntries, signature } = new Function(`${transcriptSource}; return ineedbetteruiTranscript;`)();
   const tok = (kind, text) => `<span class="tok-${kind}">${text}</span>`;
+  const calm = { answering: { open: true, progress: 'reading', quiet: false, subagents: 0 } };
+  check('overdue progress and a change in working subagents redraw the page',
+    signature(calm) === signature({ answering: { ...calm.answering } }) &&
+      signature(calm) !== signature({ answering: { ...calm.answering, quiet: true } }) &&
+      signature(calm) !== signature({ answering: { ...calm.answering, subagents: 1 } }));
+  const estimateSource = clientSource.slice(clientSource.indexOf('  const CACHE_REFERENCE_WINDOW_MS'), clientSource.indexOf('  const CHAT_TOOL_ORDER'))
+    + clientSource.slice(clientSource.indexOf('  function formatCacheDuration'), clientSource.indexOf('  function defaultToolOptionFallback'))
+    + clientSource.slice(clientSource.indexOf('  function cacheEstimate'), clientSource.indexOf('  function updateChatCacheBadge'));
+  const cacheEstimate = new Function(`${estimateSource}; return cacheEstimate;`)();
+  const minute = 60 * 1000;
+  check('a known cache lifetime counts down, an unknown one stays a guess',
+    cacheEstimate(8 * minute, 3600).text === 'Cache warm for about 52m' && cacheEstimate(61 * minute, 3600).text === 'Cache likely expired' &&
+      cacheEstimate(2 * minute, null).text === 'Cache may be warm' && cacheEstimate(8 * minute, null).text === 'Cache may be cold',
+    JSON.stringify([cacheEstimate(8 * minute, 3600), cacheEstimate(8 * minute, null)]));
   check('markdown: inline renderer is public for entry headings', inlineMarkdown('**Title**') === '<strong>Title</strong>');
   const cases = [
     ['js line comment', 'js', 'const a = 1; // note', [tok('keyword', 'const'), tok('comment', '// note'), tok('number', '1')]],

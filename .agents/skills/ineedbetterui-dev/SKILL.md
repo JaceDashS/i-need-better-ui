@@ -1,6 +1,8 @@
 ---
 name: ineedbetterui-dev
 description: Develop this repository from its current local source and record the work. Use when the user calls ineedbetterui-dev for local development or transcript testing.
+metadata:
+  internal: true
 ---
 
 # I Need Better UI Development

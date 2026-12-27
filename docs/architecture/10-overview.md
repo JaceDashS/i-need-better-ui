@@ -13,7 +13,7 @@
                        transcript.jsonl, project.json, cli-heads.json, files/
 ```
 
-- **CLI** ([bin/ineedbetterui.mjs](../../bin/ineedbetterui.mjs)): 스킬을 설치하고, 프로젝트 서버를 시작·종료하고, 쓰기 API(`register`, `record`, `progress`, `attach`, `messages`, `status`)를 감쌉니다. 에이전트는 HTTP를 직접 작성하지 않고 명령 하나로 기록합니다. 서버는 `project.json`으로 찾고 `GET /api/health`의 `sessionId`로 확인합니다.
+- **CLI** ([bin/ineedbetterui.mjs](../../bin/ineedbetterui.mjs)): 스킬과 3도구 자동 훅(`hooks`)을 설치하고, 프로젝트 서버를 시작·종료하고, 쓰기 API(`register`, `record`, `progress`, `attach`, `outline`, `messages`, `status`)와 훅 실행기(`hook`)를 감쌉니다. 에이전트는 HTTP를 직접 작성하지 않고 명령 하나로 기록합니다. 서버는 `project.json`으로 찾고 `GET /api/health`의 `sessionId`로 확인합니다.
 - **프로젝트 서버** ([skill/ineedbetterui.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/ineedbetterui.mjs)): `startProjectServer(feature)`가 이벤트 로그로 런타임을 만들고, 라우트 모듈을 연결하고, 페이지를 제공합니다. 기능(feature) 없이 시작하면 로컬 모드입니다.
 - **페이지** (`skill/ui/`): 시작할 때 CSS와 JS를 인라인으로 넣어 만든 HTML 파일 하나입니다. 대화 데이터는 담지 않고 모두 API로 불러옵니다.
 - **브로드캐스트 패키지** ([packages/broadcast/](../../packages/broadcast/)): 코어와 별개인 npm 패키지 `@jace-s/ineedbetterui-broadcast`입니다. 자세한 내용은 [브로드캐스트](60-broadcast.md)를 보세요.
@@ -37,6 +37,8 @@
 - `POST /api/agents`를 제외한 모든 GET 외 요청은 `X-Ineedbetterui-Agent`에 에이전트 토큰이나 문자열 `user`를 담아야 합니다. 없으면 `401`입니다. `identify()`가 이 헤더를 작성자 이름(`res.writer`)으로 바꾸고, 작성자가 `user`이면 `res.fromPage`가 참입니다.
 - CLI는 `--token`, `INEEDBETTERUI_TOKEN`, `--agent <name>`(`project.json`에서 조회) 중 하나로 토큰을 받습니다. 신원을 추측하지 않습니다.
 - **head 저장소**: CLI는 `cli-heads.json`(토큰 → 마지막 `sync.head`)을 유지합니다. `send()`가 모든 쓰기에 저장된 head를 `knownHead`로 붙이고 돌아온 `sync.head`를 저장하므로, 에이전트가 head를 직접 들고 다닐 필요가 없습니다. 항목이 100개를 넘으면 등록부 기준으로 정리합니다.
+- **3도구 자동 훅 ([lib/hooks.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs), [lib/hook-events.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs))**: `ineedbetterui hooks install [--all]`이 Antigravity(`~/.gemini/config/hooks.json`), Claude Code(`~/.claude/settings.json`, 최초 편집 시 `.bak` 백업 생성), Codex CLI(`~/.codex/hooks.json`)에 비파괴적으로 훅을 병합합니다. `CLAUDE_CONFIG_DIR`·`CODEX_HOME`이 다른 폴더를 가리키면 그 폴더에도 설치합니다([훅 설치 설계](../design/recording/40-hook-install.md)). 프로젝트 서버가 실행 중이고 해당 세션이 `ineedbetterui`를 활성화한 경우에만 `hook-sessions.json`에 세션을 기록하고, 프롬프트 제출 시 기록 알림을 주입하며, `PostToolUse`에서 `POST /api/agents/session`으로 에이전트와 세션을 바인딩하고, 열린 답변이 끝나기 전에 `Stop`이 호출되면 정지를 차단(`continue`/`block`)합니다. 서브에이전트의 이벤트는 세션을 바꾸지 않으며, 서브에이전트의 기록 명령은 `PreToolUse`에서 거부하고([서브에이전트 설계](../design/recording/20-subagents.md#subagent-write-guard)), 활동은 `POST /api/agents/activity`로 보고해 작업 중인 수만 표시합니다.
+- **네이티브 채팅과 세션 복구 ([lib/agent-runner.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs), [lib/api/chat.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/api/chat.mjs))**: 로컬 페이지(`res.fromPage && isLoopbackRequest(req)`)의 하단 채팅 컴포저(`#native-chat`)에서 등록된 에이전트를 전환하거나 새 3도구 에이전트(`+ New Antigravity`, `+ New Claude Code`, `+ New Codex`)를 생성(`POST /api/chat/spawn`)하고 메시지를 보낼 수 있습니다(`POST /api/chat/send`). CLI 실행 실패나 세션 미바인딩 시 에이전트를 `offline`으로 표시하며, 저장된 `nativeSessionId`가 있는 오프라인 에이전트는 `POST /api/chat/resume`으로 세션을 다시 깨워 `online`으로 복구합니다.
 
 ## Request Guards
 
@@ -47,7 +49,7 @@
 - 쓰기 요청은 `Content-Type: application/json`이어야 하고, `Origin`이 있으면 `http://<host>`와 같아야 합니다.
 - 거부 응답은 상태 없이 `{ok:false, error, written:false}`만 돌려줍니다.
 
-사용자만 할 수 있는 동작은 `res.fromPage && isLoopbackRequest(req)`를 확인합니다. 초기화, 답변 취소, 개요 지우기, 편집기에서 파일 열기, 브로드캐스트 전환이 여기에 해당합니다.
+사용자만 할 수 있는 동작은 `res.fromPage && isLoopbackRequest(req)`를 확인합니다. 초기화, 답변 취소, 개요 지우기, 편집기에서 파일 열기, 브로드캐스트 전환, 네이티브 채팅(`/api/chat/*`)이 여기에 해당합니다.
 
 ## Server to Page
 

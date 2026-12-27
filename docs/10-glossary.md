@@ -95,6 +95,25 @@
 - Code: `register`, `agentIdentity`, `entry.agent`
 - Notes: Independent writers need separate tokens; a resumed writer recovers its existing identity with `status`.
 
+## Subagent
+- Definition: A helper agent that the recording agent starts for part of its work. It shares its parent's session, never records, and returns its result to the parent.
+- Code: `subagentOf`, `agent_id`, `rootConversationId`, `HOOK_SUBAGENT_DENIAL`
+- Avoid: "agent" alone, which means a registered writer (see Agent identity). A side chat and an agent sharing the outline from another port are not subagents.
+
+## Cache estimate
+- Definition: The badge beside the selected agent saying when it was last used and whether its prompt cache is likely still warm. It counts down when the tool reports the lifetime, and stays a guess otherwise.
+- Code: `lastUsedAt`, `cacheTtlSeconds`, `cacheEstimate`, `#chat-cache-badge`
+- Notes: Only the agent's own runs count as use; a subagent has a cache of its own.
+
+## Subagent count
+- Definition: How many subagents an agent has at work, shown as "N subagents working" without names or tasks. Kept in memory, never recorded.
+- Code: `subagents`, `createSubagentActivity`, `POST /api/agents/activity`, `#chat-subagents`
+
+## Follow-up
+- Definition: A reply that carries the later result of background work and names the answered question it belongs to. The only exception to one reply per question.
+- Code: `followUp`, `--followUp`, `checkFollowUp`, `.follow-up-label`
+- Avoid: "second reply", "late reply". Not a pin edit (`revises`), and not the user's next message.
+
 ## Answering
 - Definition: The state from the moment an agent records a user's question until it records its one reply. Only that agent may reply or report progress meanwhile; other agents' questions are refused. It unlocks after ten minutes without a sign of life. After five minutes without progress it is marked quiet and the page says so in red until the next progress.
 - Code: `state.answering`, `answerLocked`, `refuseOtherAnswer`, `answerBrief`, `brief`, `createAnswerWatch`, `answering.quiet`
@@ -176,7 +195,7 @@
 
 ## Repository link
 - Definition: The GitHub source link shown beside the contact email in Settings.
-- Code: `.settings-contact`, `https://github.com/JaceDashS/ineedbetterui`
+- Code: `.settings-contact`, `https://github.com/JaceDashS/i-need-better-ui`
 - Notes: Opens in a separate tab in both local and broadcast views.
 
 ## Broadcast skill
@@ -193,3 +212,8 @@
 - Definition: Text whose encoding broke before it reached the command or the server, such as a non-ASCII argument a Windows shell re-encoded. It is refused, never shown or recorded.
 - Code: `brokenTextPath`, `BROKEN_TEXT_HINT`, `argumentText`
 - Notes: Judged by code points (a lone UTF-16 surrogate; U+FFFD as well for command arguments), never by how a terminal displays it. Mojibake that is still valid text cannot be detected.
+
+## Setup choice
+- Definition: The agents and hook setting the user picked in `ineedbetterui setup`. Later installs and npm updates touch only those agents.
+- Code: `readSetupChoice`, `writeSetupChoice`, `~/.ineedbetterui/setup.json`
+- Notes: Belongs to the computer, not to a project. Without it every supported agent counts as chosen.

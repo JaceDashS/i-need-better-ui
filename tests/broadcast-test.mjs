@@ -116,10 +116,9 @@ try {
   }
   npm(['install', '-g', '--prefix', standalone, path.join(tmp, coreTgz), '--no-audit', '--no-fund'], { env: standaloneEnv });
   check('installing local after broadcast produces exactly both skills', skillSet(standaloneHome, expectedBoth), namesIn(standaloneHome, '.agents'));
-  runStandalone(standaloneCli, ['uninstall']);
-  check('removing local skill registration retains broadcast', skillSet(standaloneHome, expectedBroadcast), namesIn(standaloneHome, '.agents'));
-  runStandalone(standaloneExtension, ['uninstall']);
-  check('removing the broadcast registration leaves no skills', skillSet(standaloneHome, []));
+  const standaloneRemove = runStandalone(standaloneCli, ['uninstall']);
+  check('ineedbetterui uninstall removes both local and broadcast skills', standaloneRemove.status === 0 && skillSet(standaloneHome, []), namesIn(standaloneHome, '.agents'));
+  check('ineedbetterui uninstall removes global packages from its install prefix', !fs.existsSync(standaloneCli) && !fs.existsSync(standaloneExtension), standaloneRemove.stdout + standaloneRemove.stderr);
 
   npm(['install', '-g', '--prefix', prefix, path.join(tmp, coreTgz), '--no-audit', '--no-fund']);
   check('local-only global installation registers exactly the local skill', skillSet(home, expectedLocal), namesIn(home, '.agents'));
