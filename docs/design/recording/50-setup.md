@@ -5,7 +5,8 @@
 - Input: 사용자의 답, 또는 `--yes`, `--tools`, `--hooks`/`--no-hooks`, `--broadcast`/`--no-broadcast`
 - Output: 고른 에이전트의 스킬과 훅, 저장된 선택(`~/.ineedbetterui/setup.json`), 다음 할 일 안내. 실패하면 종료 코드 `1`
 - Code:
-  - `plugins/ineedbetterui/skills/ineedbetterui/lib/setup.mjs` → `parseSetupOptions()`, `runSetup()`, `isTemporaryPackage()`
+  - `plugins/ineedbetterui/skills/ineedbetterui/lib/setup.mjs` → `parseSetupOptions()`, `runSetup()`, `isTemporaryPackage()`, `runCommand()`
+  - `plugins/ineedbetterui/skills/ineedbetterui/lib/terminal-prompts.mjs` → `createPrompts()`, `drawsSymbols()`, `wrapText()`
   - `plugins/ineedbetterui/skills/ineedbetterui/lib/setup-choice.mjs` → `readSetupChoice()`, `writeSetupChoice()`, `removeSetupChoice()`
   - `plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs` → `detectTools()`, `hookTargets()`, `installedHookFiles()`
 - Hooks: [Hook Install](40-hook-install.md)
@@ -28,6 +29,28 @@ flowchart TD
     H -- "예" --> I["같은 버전을 전역 설치하고 그 복사본이 이어서 실행"] --> J
     H -- "아니요" --> J["스킬, 훅, LAN 공유 설치"]
 ```
+
+## Question Screen
+
+왼쪽 세로선을 따라 단계가 이어지고, 답한 질문은 한 줄로 접힙니다. 로고는 창이 충분히 넓을 때만 나옵니다.
+
+```text
+◇  Which agents do you use?
+│  Codex, Claude Code
+│
+◆  Install the recording hooks?
+│  They let the page follow each session and remind the agent to record. Without them nothing is recorded.
+│  ● Yes / ○ No
+│
+│  ←→ change · y/n answer · enter confirm
+└
+```
+
+- **키:** 목록은 `↑↓`로 옮기고 `space`로 고르며 `a`로 모두 켜거나 끕니다. 예/아니요는 `←→` 또는 `y`/`n`입니다. `Enter`로 확정하고 `Esc`나 `Ctrl+C`로 취소합니다. 질문이 바뀌는 사이에 눌린 키는 버려, `Enter`를 여러 번 눌러도 다음 질문이 넘어가지 않습니다.
+- **문자:** 옛 콘솔은 이 기호들을 두 칸으로 그려 화면이 어긋납니다. 코드 페이지로 추측하지 않고 기호를 한 줄 그린 뒤 커서 위치를 물어, 폭이 다르면 `[x]`, `>`, `|` 같은 ASCII로 바꿉니다. 터미널이 답하지 않으면 코드 페이지로 정합니다.
+- **다시 그리기:** 줄이 접히면 지울 줄 수가 달라지므로, 열린 질문의 줄은 창 너비에 맞춰 자릅니다. 설명은 미리 나눠 씁니다.
+- **설치 중:** 진행 표시를 돌리고 키 입력을 터미널에 돌려주어 `Ctrl+C`가 npm도 멈추게 합니다. 끝나면 커서와 입력 방식을 되돌립니다.
+- **외부 패키지:** 이 저장소는 의존성이 없으므로 화면을 직접 그립니다.
 
 ## Rules
 

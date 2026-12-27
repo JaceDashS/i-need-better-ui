@@ -12,11 +12,13 @@
 | `core-test.mjs` | 서버 API: 질문, 답변, 답변 잠금, 중복 제거, 고정, 개요, 설정, 초기화 |
 | `subagents-test.mjs` | 답변 뒤에 도착한 서브에이전트 결과(후속 결과) 기록과 백그라운드 결과 훅 알림, 작업 중인 서브에이전트 수와 답변 잠금·점유 유지, 프롬프트 캐시 유지 시간 |
 | `cli-test.mjs` | `npm pack`, 임시 경로로 전역 설치, 스킬 등록, 시작·종료, 제거, 패키지 내용 |
-| `setup-test.mjs` | `ineedbetterui setup`의 질문과 옵션, 선택 저장과 변경, 취소, 부분 실패, 로컬 npm 레지스트리를 통한 `npx` 실행 |
+| `setup-test.mjs` | `ineedbetterui setup`의 질문 화면(키 조작, 좁은 창, ASCII 대체)과 옵션, 선택 저장과 변경, 취소, 부분 실패, 로컬 npm 레지스트리를 통한 `npx` 실행 |
 | `broadcast-test.mjs` | 브로드캐스트 패키지 내용, 임시 전역 경로에 두 패키지 설치, LAN 토큰, 모드 분리, 로컬 설치 안내, 개발 스위치 |
 | `tutorial-test.mjs` | 튜토리얼 실행기: 실행마다 별도 폴더와 서버, 첫 보고 |
 
 `tests/helpers/`의 도우미가 임시 폴더에서 서버를 시작하고, API 클라이언트와 결과 보고를 제공합니다.
+
+`tests/helpers/terminal-screen.mjs`는 커서 이동과 지우기 코드를 따라가는 작은 터미널입니다. 화면에 실제로 남는 글자를 검사하므로 다시 그릴 때 생기는 찌꺼기를 찾습니다.
 
 `tests/helpers/config-homes.mjs`는 물려받은 `CLAUDE_CONFIG_DIR`와 `CODEX_HOME`을 지웁니다. 테스트가 임시 `HOME`을 쓰더라도 이 변수가 남아 있으면 개발자의 실제 설정 파일에 훅을 설치하게 되기 때문입니다.
 

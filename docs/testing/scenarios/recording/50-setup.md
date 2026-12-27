@@ -32,10 +32,37 @@
 
 ## Cancelled Setup
 
-- Input: 마지막 확인에서 아니요, 또는 질문 중 Ctrl+C
+- Input: 마지막 확인에서 아니요, 또는 질문 중 Ctrl+C, Esc, 입력 끊김
 - Steps: 설치 전에 종료
 - Result: 아무 파일도 바뀌지 않음
 - Test: `tests/setup-test.mjs` → "nothing changes when setup is declined"
+
+## Interrupted Installation
+
+- Input: 전역 명령을 설치하는 동안 Ctrl+C
+- Steps: npm과 setup이 함께 멈춤
+- Result: 다시 실행하라고 안내하고 커서와 키 입력이 정상으로 돌아옴. 에이전트 설정은 바뀌지 않음
+
+## No Agent Selected
+
+- Input: 목록에서 모두 끄고 Enter
+- Steps: 안내를 표시하고 같은 질문에 머묾 → 하나 이상 고르고 Enter
+- Result: 고른 에이전트로 다음 질문 진행
+- Test: `tests/setup-test.mjs` → "the list needs one agent, and other keys do nothing"
+
+## Narrow Terminal
+
+- Input: 44칸 너비 창에서 설정
+- Steps: 키를 누를 때마다 질문을 다시 그림
+- Result: 이전에 그린 줄이 남지 않고, 답한 질문이 한 번씩만 보임
+- Test: `tests/setup-test.mjs` → "a narrow terminal is redrawn without leftovers"
+
+## Console With Wide Symbols
+
+- Input: 기호를 두 칸으로 그리는 옛 콘솔
+- Steps: 기호를 그리고 커서 위치 확인 → 예상보다 오른쪽
+- Result: 질문 화면을 ASCII로 표시
+- Test: `tests/setup-test.mjs` → "a console that draws the symbols too wide gets plain ASCII"
 
 ## No Terminal
 

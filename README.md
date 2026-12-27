@@ -41,7 +41,19 @@ I Need Better UI (`ineedbetterui`) is a skill for **Codex**, **Claude Code**, an
 npx @jace-s/ineedbetterui@latest setup
 ```
 
-Setup asks three questions, shows the files it will change, and installs everything after you agree:
+Setup asks three questions, shows the files it will change, and installs everything after you agree. Move with the arrow keys, select with the space bar and confirm with Enter; Esc or Ctrl+C leaves without changing anything.
+
+```text
+┌  ineedbetterui setup
+│
+◆  Which agents do you use?
+│ ❯ ◼ Codex        found on this computer
+│   ◼ Claude Code  found on this computer
+│   ◻ Antigravity  not found
+│
+│  ↑↓ move · space select · a all · enter confirm
+└
+```
 
 | Question | Default |
 |---|---|
