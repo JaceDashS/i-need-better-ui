@@ -1,6 +1,6 @@
 {
   "name": "@jace-s/ineedbetterui-broadcast",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "LAN sharing for ineedbetterui: open the transcript page from a phone or another device on your network.",
   "keywords": [
     "ineedbetterui",
@@ -31,7 +31,7 @@
     "skills/",
     "core/"
   ],
-  "ineedbetteruiCoreVersion": "0.6.0",
+  "ineedbetteruiCoreVersion": "0.6.1",
   "scripts": {
     "prepublishOnly": "node ../../tests/run-all.mjs",
     "prepack": "node ../../scripts/prepare-broadcast.mjs",
