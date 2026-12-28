@@ -12,7 +12,7 @@ import { BROKEN_TEXT_HINT } from '../plugins/ineedbetterui/skills/ineedbetterui/
 
 import { installSkillTargets, uninstallSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
 import { removeSetupChoice } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/setup-choice.mjs';
-import { parseSetupOptions, runSetup } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/setup.mjs';
+import { parseSetupOptions, runCommand, runSetup } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/setup.mjs';
 import { runHookEvent } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs';
 import { detectHookStatus, installHooks, uninstallHooks } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs';
 
@@ -116,6 +116,23 @@ function terminalWriter(useDevice) {
   return { write: text => process.stdout.write(text), terminal: false };
 }
 
+// The faces are lit and the edges are left in shadow, which is what makes the
+// lettering look raised.
+function blockLogo(colour) {
+  return LOGO_BLOCKS.map(line => (colour
+    ? line.replace(/█+/g, face => `\u001b[96m${face}\u001b[0m`).replace(/[╔╗╚╝═║]+/g, edge => `\u001b[90m${edge}\u001b[0m`)
+    : line));
+}
+
+// Drawn above the setup questions, where the terminal is wide enough for it.
+function setupLogo(unicode, columns) {
+  const logo = unicode ? LOGO_BLOCKS : LOGO_ASCII;
+  if (Math.max(...logo.map(line => line.length)) + 2 >= columns) return [];
+  const colour = !process.env.NO_COLOR;
+  const lines = unicode ? blockLogo(colour) : logo.map(line => (colour ? `\u001b[36m${line}\u001b[0m` : line));
+  return ['', ...lines.map(line => `  ${line}`), ''];
+}
+
 // Drawn after an install, so the last thing npm leaves on screen is the manual link.
 function banner(useDevice = false) {
   const words = [
@@ -138,12 +155,7 @@ function banner(useDevice = false) {
     out.write(`\n${box.map(paint).join('\n')}\n\n`);
     return;
   }
-  // The faces are lit and the edges are left in shadow, which is what makes the
-  // lettering look raised.
-  const paint = line => (colour
-    ? line.replace(/█+/g, face => `\u001b[96m${face}\u001b[0m`).replace(/[╔╗╚╝═║]+/g, edge => `\u001b[90m${edge}\u001b[0m`)
-    : line);
-  const lines = [...LOGO_BLOCKS.map(paint), '', ...words];
+  const lines = [...blockLogo(colour), '', ...words];
   out.write(`\n${lines.map(line => (line ? `  ${line}` : line)).join('\n')}\n\n`);
 }
 
@@ -165,7 +177,9 @@ function runNpm(args) {
 async function setup(argv) {
   process.exitCode = await runSetup({
     options: parseSetupOptions(readFlags(argv)),
-    packageRoot, version: packageJson.version, skills: skillTargets(), broadcastSkills: broadcastSkillTargets(), npm: runNpm
+    packageRoot, version: packageJson.version, skills: skillTargets(), broadcastSkills: broadcastSkillTargets(),
+    npm: args => (process.platform === 'win32' ? runCommand(['npm.cmd', ...args].map(quote).join(' '), [], { shell: true }) : runCommand('npm', args)),
+    logo: setupLogo, unicode: consoleReadsUtf8()
   });
 }
 

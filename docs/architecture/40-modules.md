@@ -17,6 +17,7 @@
 | [lib/agent-runner.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/agent-runner.mjs) | 3도구(`agy`, `claude`, `codex`) CLI 감지, 비대화형 JSON 턴 실행 및 세션 재개(`--resume`, `exec resume`, `--conversation`), 출력 파싱 |
 | [lib/hooks.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hooks.mjs) | 3도구(Antigravity, Claude Code, Codex CLI) 자동 기록 훅 설치·제거·상태 감지 |
 | [lib/setup.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/setup.mjs) | `ineedbetterui setup`의 질문, 변경 계획, 설치([설계](../design/recording/50-setup.md)) |
+| [lib/terminal-prompts.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/terminal-prompts.mjs) | 화살표와 스페이스로 고르는 터미널 질문 화면([설계](../design/recording/50-setup.md#question-screen)) |
 | [lib/setup-choice.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/setup-choice.mjs) | `setup`에서 고른 에이전트를 홈 폴더에 저장 |
 | [lib/hook-events.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-events.mjs) | 설치된 훅이 실행할 이벤트 처리(`runHookEvent`)와 세션 기록(`hook-sessions.json`) |
 | [lib/hook-subagents.mjs](../../plugins/ineedbetterui/skills/ineedbetterui/lib/hook-subagents.mjs) | 훅 이벤트가 서브에이전트에서 왔는지 구분하고(`subagentOf`), 거부할 기록 명령을 판별(`isRecordingWrite`) |

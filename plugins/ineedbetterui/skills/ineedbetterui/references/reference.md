@@ -84,7 +84,7 @@ The project is **I Need Better UI**; the skill, npm package and command are `ine
 | `…/agents/openai.yaml` | Spaced skill display name and UI description, separate from the invocation identifier |
 | `…/references/reference.md` | This document |
 | `…/references/broadcast.md` | Explicit-request procedure for checking and running the separately installed broadcast package |
-| `…/lib/setup.mjs`, `…/lib/setup-choice.mjs` | `ineedbetterui setup`: options, questions, plan and installation; the saved choice of agents |
+| `…/lib/setup.mjs`, `…/lib/setup-choice.mjs`, `…/lib/terminal-prompts.mjs` | `ineedbetterui setup`: options, questions, plan and installation; the saved choice of agents |
 | `…/lib/skill-install.mjs` | Skill registration with ownership markers, generated product references, safe unregistration |
 | `packages/broadcast/` | The `@jace-s/ineedbetterui-broadcast` npm package: LAN runtime, QR encoder and broadcast UI; excluded from this package |
 | `scripts/dev-tools.mjs` | Development switch between local and broadcast servers, loaded only in a source checkout; excluded from npm |

@@ -5,13 +5,14 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { PassThrough } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createResults } from './helpers/results.mjs';
 import { removeTemp } from './helpers/temp.mjs';
+import { createScreen } from './helpers/terminal-screen.mjs';
 import { readSetupChoice, removeSetupChoice } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/setup-choice.mjs';
 import { isTemporaryPackage, parseSetupOptions, runSetup } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/setup.mjs';
 import { installSkillTargets } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/skill-install.mjs';
+import { wrapText } from '../plugins/ineedbetterui/skills/ineedbetterui/lib/terminal-prompts.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const isWindows = process.platform === 'win32';
@@ -35,18 +36,32 @@ const hasSkill = (home, tool) => fs.existsSync(path.join(home, skillFolders[tool
 const hookFiles = { codex: '.codex/hooks.json', claude: '.claude/settings.json', antigravity: '.gemini/config/hooks.json' };
 const hasHooks = (home, tool) => fs.existsSync(path.join(home, hookFiles[tool])) && fs.readFileSync(path.join(home, hookFiles[tool]), 'utf8').includes('ineedbetterui.mjs');
 
-// answers: one line for each question, typed when the question appears; null ends the input.
-async function setup(home, { answers, args = {}, modules = path.join(tmp, 'empty-modules'), npm } = {}) {
-  const input = new PassThrough();
-  const output = new PassThrough();
+const [ENTER, UP, DOWN, RIGHT, SPACE, CTRL_C, ESC] = ['\r', '\u001b[A', '\u001b[B', '\u001b[C', ' ', '\u0003', '\u001b'];
+
+// answers: the keys for each question, pressed one by one when it appears; null ends the input.
+async function setup(home, { answers, args = {}, modules = path.join(tmp, 'empty-modules'), npm, terminal } = {}) {
   const npmCalls = [];
-  let text = '';
   const pending = [...(answers || [])];
-  output.on('data', chunk => {
-    text += chunk;
-    if (/(?:\]|separated by commas): $|\] $/.test(String(chunk)) && pending.length) {
-      const answer = pending.shift();
-      setImmediate(() => (answer === null ? input.end() : input.write(`${answer}\n`)));
+  const seen = [];
+  let text = '';
+  let asked = '';
+  let keys = [];
+  const press = () => {
+    if (!keys.length) return;
+    const key = keys.shift();
+    if (key === null) screen.input.end(); else screen.input.write(key);
+    setImmediate(press);
+  };
+  const screen = createScreen({
+    ...terminal,
+    onChange: () => {
+      const now = screen.text();
+      if (seen.at(-1) !== now) seen.push(now);
+      const question = now.match(/^[◆*] {2}(.+)$/m)?.[1];
+      if (!question || question === asked) return;
+      asked = question;
+      keys = [...(pending.shift() || [])];
+      setImmediate(press);
     }
   });
   const log = console.log;
@@ -57,7 +72,7 @@ async function setup(home, { answers, args = {}, modules = path.join(tmp, 'empty
     code = await runSetup({
       options: parseSetupOptions({ flags: args, rest: [] }), packageRoot: repo, version,
       skills: targets(home, 'ineedbetterui'), broadcastSkills: targets(home, 'ineedbetterui-broadcast'),
-      input, output, interactive: Boolean(answers),
+      input: screen.input, output: screen.output, interactive: Boolean(answers), logo: (unicode, columns) => [`logo ${unicode} ${columns}`],
       npm: call => {
         npmCalls.push(call);
         if (call[0] === 'root') return { status: 0, stdout: `${modules}\n`, stderr: '' };
@@ -65,7 +80,8 @@ async function setup(home, { answers, args = {}, modules = path.join(tmp, 'empty
       }
     });
   } catch (caught) { error = caught.message; } finally { console.log = log; }
-  return { code, error, text, npmCalls, left: pending.length };
+  const { raw, cursorShown } = screen.state();
+  return { code, error, text: text + screen.text(), seen: seen.join('\n=====\n'), npmCalls, left: pending.length, restored: !raw && cursorShown };
 }
 
 // The registry answers inside this process, so commands must not block it.
@@ -98,7 +114,7 @@ try {
   {
     const home = useHome('defaults', ['.codex', '.claude']);
     fs.writeFileSync(path.join(home, hookFiles.claude), JSON.stringify({ theme: 'dark', hooks: { Stop: [{ hooks: [{ type: 'command', command: 'echo other-app' }] }] } }));
-    const first = await setup(home, { answers: ['', '', '', ''] });
+    const first = await setup(home, { answers: [[ENTER], [ENTER], [ENTER], [ENTER]] });
     check('Enter on every question sets up the agents found on this computer with hooks',
       first.code === 0 && first.left === 0 && hasSkill(home, 'Codex') && hasSkill(home, 'Claude Code') && !hasSkill(home, 'Antigravity') &&
       hasHooks(home, 'codex') && hasHooks(home, 'claude') && !hasHooks(home, 'antigravity'), first);
@@ -108,8 +124,13 @@ try {
     check('the plan names the files before asking to continue', first.text.indexOf('~/.claude/settings.json') > 0 && first.text.indexOf('~/.claude/settings.json') < first.text.indexOf('Continue?'), first.text);
     check('setup ends with the restart and the Codex approval', /Restart Codex and Claude Code/.test(first.text) && /approve the hooks/.test(first.text), first.text);
 
-    const second = await setup(home, { answers: ['7', '1,3', 'maybe', 'n', '', 'y'] });
-    check('a wrong answer is asked again', second.left === 0 && /numbers from 1 to 3/.test(second.text) && /answer y or n/.test(second.text), second);
+    check('an answered question folds to its answer and nothing of the open one is left', /◇ {2}Which agents do you use\?\n│ {2}Codex, Claude Code\n│\n◇ {2}Install the recording hooks\?\n│ {2}Yes\n│\n◇ {2}Install LAN sharing\?\n│ {2}No\n/.test(first.text) &&
+      !/enter confirm|[◆❯]/.test(first.text), first.text);
+    check('the terminal gets its cursor and normal keys back', first.restored, first);
+
+    // From Codex and Claude Code: clear all, try to go on, then pick Codex and Antigravity.
+    const second = await setup(home, { answers: [['a', 'a', ENTER, SPACE, UP, SPACE, DOWN, DOWN, SPACE, SPACE, ENTER], ['x', RIGHT, ENTER], [ENTER], ['y']] });
+    check('the list needs one agent, and other keys do nothing', second.left === 0 && /Select at least one agent/.test(second.seen) && /Codex, Antigravity/.test(second.text), second);
     check('running setup again moves to the new choice', second.code === 0 && hasSkill(home, 'Codex') && hasSkill(home, 'Antigravity') && !hasSkill(home, 'Claude Code') &&
       !hasHooks(home, 'codex') && !hasHooks(home, 'claude') && !hasHooks(home, 'antigravity') &&
       fs.readFileSync(path.join(home, hookFiles.claude), 'utf8').includes('echo other-app'), second);
@@ -125,10 +146,13 @@ try {
   }
 
   // ---------- nothing changes without consent ----------
-  for (const [name, answers] of [['declined', ['', '', '', 'n']], ['input ended', ['', null]]]) {
-    const home = useHome(`cancel-${answers.length}`, ['.claude']);
+  for (const [name, answers] of [
+    ['declined', [[ENTER], [ENTER], [ENTER], ['n']]], ['stopped with Ctrl+C', [[ENTER], [CTRL_C]]],
+    ['stopped with Esc', [[ESC]]], ['cut off from its input', [[ENTER], [ENTER], [null]]]
+  ]) {
+    const home = useHome(`cancel-${name}`, ['.claude']);
     const cancelled = await setup(home, { answers });
-    check(`nothing changes when setup is ${name}`, /Nothing was changed/.test(cancelled.error) && !hasSkill(home, 'Claude Code') && !hasHooks(home, 'claude') && !readSetupChoice(), cancelled);
+    check(`nothing changes when setup is ${name}`, cancelled.code === 1 && /Nothing was changed/.test(cancelled.text) && cancelled.restored && !hasSkill(home, 'Claude Code') && !hasHooks(home, 'claude') && !readSetupChoice(), cancelled);
   }
   {
     const home = useHome('no-terminal', ['.claude']);
@@ -141,6 +165,24 @@ try {
     check('--yes with no agent on the computer asks for --tools', /--tools/.test((await setup(emptyHome, { args: { yes: true } })).error));
   }
 
+  // ---------- the screen ----------
+  {
+    const home = useHome('사용자-narrow', ['.codex', '.claude']);
+    const enter = [[ENTER], [RIGHT, RIGHT, ENTER], [ENTER], [ENTER]];
+    const narrow = await setup(home, { answers: enter, terminal: { columns: 44 } });
+    const lines = narrow.text.split('\n');
+    check('a narrow terminal is redrawn without leftovers', narrow.code === 0 && lines.filter(line => line.includes('Install the recording hooks?')).length === 1 &&
+      !/[◆❯]/.test(narrow.text) && lines.every(line => line.length <= 44), narrow.text);
+    const wide = await setup(home, { answers: enter, terminal: { symbolWidth: 2 } });
+    check('a console that draws the symbols too wide gets plain ASCII', wide.code === 0 && /logo false/.test(wide.text) && /> \[x\] Codex/.test(wide.seen) &&
+      /\(\*\) Yes/.test(wide.seen) && !/[^\x00-\x7f\uac00-\ud7a3]/.test(wide.text.replace(/.*logo false/s, 'logo false')), wide.text);
+    const silent = await setup(home, { answers: enter, terminal: { answersCursor: false } });
+    check('a terminal that does not say where its cursor is still gets the questions', silent.code === 0 && silent.left === 0, silent.text);
+    check('long lines break at spaces, keep their indent and never pass the width',
+      JSON.stringify(wrapText('  one two three', 9)) === JSON.stringify(['  one two', '  three']) && JSON.stringify(wrapText('a/bcdefgh', 4)) === JSON.stringify(['a/bc', 'defg', 'h']) &&
+      JSON.stringify(wrapText('가나다', 4)) === JSON.stringify(['가나', '다']) && JSON.stringify(wrapText('', 5)) === JSON.stringify(['']));
+  }
+
   // ---------- failures ----------
   {
     const home = useHome('broken', ['.codex', '.claude']);
@@ -149,6 +191,8 @@ try {
     check('one unreadable settings file and a failed npm install are named, and the rest is done',
       partial.code === 1 && /Could not add the Codex hooks/.test(partial.text) && /Could not install the LAN sharing package/.test(partial.text) && /no network/.test(partial.text) &&
       hasHooks(home, 'claude') && fs.readFileSync(path.join(home, hookFiles.codex), 'utf8') === '{ not json', partial);
+    const shown = await setup(home, { answers: [[ENTER], [ENTER], ['y'], [ENTER]] });
+    check('the screen names what failed as well', shown.code === 1 && /Setup is not complete/.test(shown.text) && /Could not add the Codex hooks/.test(shown.text) && /no network/.test(shown.text) && shown.restored, shown.text);
     const linked = useHome('linked', ['.claude/skills', '.codex']);
     fs.mkdirSync(path.join(linked, '.claude/skills/ineedbetterui'));
     fs.writeFileSync(path.join(linked, '.claude/skills/ineedbetterui/SKILL.md'), 'copied by npx skills');

@@ -1,22 +1,20 @@
 // "ineedbetterui setup": asks which agents to use and whether to add the
 // recording hooks and LAN sharing, shows what will change, then installs it.
-import { spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import readline from 'node:readline/promises';
 import { detectTools, hookTargets, installHooks, installedHookFiles, uninstallHooks } from './hooks.mjs';
 import { APP_NAME } from './paths.mjs';
 import { readSetupChoice, TOOL_NAMES, writeSetupChoice } from './setup-choice.mjs';
 import { installSkillTargets, uninstallSkillTargets } from './skill-install.mjs';
+import { createPrompts, PromptCancelled } from './terminal-prompts.mjs';
 
 const PACKAGE = '@jace-s/ineedbetterui';
 const BROADCAST_NAME = 'ineedbetterui-broadcast';
 const BROADCAST_PACKAGE = `@jace-s/${BROADCAST_NAME}`;
 const TOOLS = Object.keys(TOOL_NAMES);
 const USAGE = `Usage: ${APP_NAME} setup [--yes] [--tools ${TOOLS.join(',')}] [--hooks | --no-hooks] [--broadcast | --no-broadcast]`;
-
-class SetupCancelled extends Error {}
 
 const names = tools => new Intl.ListFormat('en').format(tools.map(tool => TOOL_NAMES[tool]));
 const toolOf = target => TOOLS.find(tool => TOOL_NAMES[tool] === target.tool);
@@ -73,38 +71,15 @@ export function isTemporaryPackage(packageRoot, cwd = process.cwd()) {
   }
 }
 
-function createPrompt(input, output) {
-  const rl = readline.createInterface({ input, output });
-  // Ctrl+C or the end of input closes the reader without answering.
-  const closed = new Promise((resolve, reject) => rl.once('close', () => reject(new SetupCancelled('\nSetup cancelled. Nothing was changed.'))));
-  closed.catch(() => {});
-  const ask = text => Promise.race([rl.question(text), closed]).then(answer => answer.trim());
-  return {
-    close: () => rl.close(),
-    async yesNo(question, preset) {
-      for (;;) {
-        const answer = (await ask(`${question} [${preset ? 'Y/n' : 'y/N'}] `)).toLowerCase();
-        if (!answer) return preset;
-        if (['y', 'yes'].includes(answer)) return true;
-        if (['n', 'no'].includes(answer)) return false;
-        output.write('Please answer y or n.\n');
-      }
-    },
-    async tools(detected, preset) {
-      output.write('\nWhich agents do you use?\n');
-      TOOLS.forEach((tool, index) => output.write(`  ${index + 1}. ${TOOL_NAMES[tool].padEnd(12)} ${detected.includes(tool) ? 'found on this computer' : 'not found'}\n`));
-      const shown = preset.map(tool => TOOLS.indexOf(tool) + 1).join(',');
-      for (;;) {
-        const answer = await ask(`Numbers separated by commas${shown ? ` [${shown}]` : ''}: `);
-        if (!answer && preset.length) return preset;
-        const numbers = answer.split(/[\s,]+/).filter(Boolean).map(Number);
-        if (numbers.length && numbers.every(number => Number.isInteger(number) && number >= 1 && number <= TOOLS.length)) {
-          return TOOLS.filter((tool, index) => numbers.includes(index + 1));
-        }
-        output.write(`Please enter numbers from 1 to ${TOOLS.length}, such as 1,2.\n`);
-      }
-    }
-  };
+// Runs a program without blocking, so the screen can show that work goes on.
+export function runCommand(command, args, options = {}) {
+  return new Promise(resolve => {
+    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, ...options });
+    const result = { status: null, stdout: '', stderr: '' };
+    for (const name of ['stdout', 'stderr']) child[name].setEncoding('utf8').on('data', chunk => { result[name] += chunk; });
+    child.on('error', error => resolve({ ...result, error }));
+    child.on('close', status => resolve({ ...result, status }));
+  });
 }
 
 // The changes an answer makes, in the order they are made.
@@ -124,7 +99,7 @@ function describePlan({ tools, hooks, broadcast }, { installCommand, version, br
   }
   if (removed.size) lines.push(`Remove the skill and hooks from ${names(TOOLS.filter(tool => removed.has(tool)))}`);
   if (broadcast && broadcastVersion !== version) lines.push(`${broadcastVersion ? 'Update' : 'Install'} the LAN sharing package with npm`);
-  return lines.map(line => (line.startsWith('    ') ? `  ${line}` : `  - ${line}`)).join('\n');
+  return lines.map(line => (line.startsWith('    ') ? line : `- ${line}`));
 }
 
 function nextSteps({ tools, hooks }, skills) {
@@ -132,7 +107,7 @@ function nextSteps({ tools, hooks }, skills) {
   if (hooks && tools.includes('codex')) steps.push('In Codex, review and approve the hooks when it asks. Nothing is recorded there until you do.');
   if (!hooks) steps.push(`Recording needs the hooks. Add them later with "${APP_NAME} setup" or from the page.`);
   steps.push(`Open a project and call the skill: ${skills.filter(target => tools.includes(toolOf(target))).map(target => `${target.tool} "${target.usage}"`).join(', ')}.`);
-  return `Next:\n${steps.map((step, index) => `  ${index + 1}. ${step}`).join('\n')}\n`;
+  return steps.map((step, index) => `${index + 1}. ${step}`);
 }
 
 function npmFailure(what, result) {
@@ -140,128 +115,173 @@ function npmFailure(what, result) {
 }
 
 // Each part is tried even when an earlier one fails, and every failure is named.
-function applySetup(answers, context) {
-  const { packageRoot, version, skills, broadcastSkills, broadcastDir, npm, output } = context;
+async function applySetup(answers, context) {
+  const { packageRoot, version, skills, broadcastSkills, broadcastDir, npm, log } = context;
   const { tools, hooks, broadcast } = answers;
   const others = TOOLS.filter(tool => !tools.includes(tool));
   const failures = [];
-  const attempt = (what, work) => {
-    try { work(); } catch (error) { failures.push(`Could not ${what}: ${error.message}`); }
+  const attempt = async (what, work) => {
+    try { await work(); } catch (error) { failures.push(`Could not ${what}: ${error.message}`); }
   };
   const present = targets => targets.filter(target => others.includes(toolOf(target)) && isOwnCopy(target));
 
-  attempt('save your choices', () => writeSetupChoice({ tools, hooks }));
-  attempt('add the skill', () => installSkillTargets(skills.filter(target => tools.includes(toolOf(target))), { owner: APP_NAME, version, coreRoot: packageRoot }));
-  attempt('remove the skill from the other agents', () => {
-    uninstallSkillTargets(present(skills), APP_NAME);
-    uninstallSkillTargets(present(broadcastSkills), BROADCAST_NAME);
+  await attempt('save your choices', () => writeSetupChoice({ tools, hooks }));
+  await attempt('add the skill', () => installSkillTargets(skills.filter(target => tools.includes(toolOf(target))), { owner: APP_NAME, version, coreRoot: packageRoot, log }));
+  await attempt('remove the skill from the other agents', () => {
+    uninstallSkillTargets(present(skills), APP_NAME, log);
+    uninstallSkillTargets(present(broadcastSkills), BROADCAST_NAME, log);
   });
   if (hooks) {
     // One settings file that cannot be read must not keep the others from working.
     for (const tool of tools) {
-      attempt(`add the ${TOOL_NAMES[tool]} hooks`, () => {
-        for (const { path: file } of installHooks({ tools: [tool], cliPath: path.join(packageRoot, 'bin', `${APP_NAME}.mjs`) })) output.write(`${TOOL_NAMES[tool]}: added hooks to ${file}\n`);
+      await attempt(`add the ${TOOL_NAMES[tool]} hooks`, () => {
+        for (const { path: file } of installHooks({ tools: [tool], cliPath: path.join(packageRoot, 'bin', `${APP_NAME}.mjs`) })) log(`${TOOL_NAMES[tool]}: added hooks to ${file}`);
       });
     }
   }
   for (const tool of hooks ? others : TOOLS) {
-    attempt(`remove the ${TOOL_NAMES[tool]} hooks`, () => {
-      for (const { path: file } of uninstallHooks({ tools: [tool] }).filter(result => result.removed)) output.write(`${TOOL_NAMES[tool]}: removed hooks from ${file}\n`);
+    await attempt(`remove the ${TOOL_NAMES[tool]} hooks`, () => {
+      for (const { path: file } of uninstallHooks({ tools: [tool] }).filter(result => result.removed)) log(`${TOOL_NAMES[tool]}: removed hooks from ${file}`);
     });
   }
   if (broadcast) {
-    attempt('install the LAN sharing package', () => {
-      if (readVersion(broadcastDir()) !== version) {
-        output.write('Installing the LAN sharing package...\n');
-        const result = npm(['install', '-g', '--ignore-scripts', '--no-audit', '--no-fund', `${BROADCAST_PACKAGE}@${version}`]);
+    await attempt('install the LAN sharing package', async () => {
+      if (readVersion(broadcastDir) !== version) {
+        log('Installing the LAN sharing package...');
+        const result = await npm(['install', '-g', '--ignore-scripts', '--no-audit', '--no-fund', `${BROADCAST_PACKAGE}@${version}`]);
         if (result.status !== 0) throw new Error(npmFailure('run npm', result).trimEnd());
       }
       // Its install script was skipped above; this registers the skill for the chosen agents.
-      const result = spawnSync(process.execPath, [path.join(broadcastDir(), `${APP_NAME}.mjs`), 'install'], { encoding: 'utf8', windowsHide: true });
+      const result = await runCommand(process.execPath, [path.join(broadcastDir, `${APP_NAME}.mjs`), 'install']);
       if (result.status !== 0) throw new Error((result.stderr || 'its skill was not registered').trim());
-      output.write(result.stdout);
+      log(result.stdout.trimEnd());
     });
   }
   return failures;
 }
 
+// The questions, each with the answer it starts from. Options already given are not asked.
+async function askSetup(ui, answers, { options, detected, broadcastVersion, plan }) {
+  if (!options.tools) {
+    answers.tools = await ui.multiselect({
+      message: 'Which agents do you use?',
+      options: TOOLS.map(tool => ({ value: tool, label: TOOL_NAMES[tool], hint: detected.includes(tool) ? 'found on this computer' : 'not found' })),
+      initial: answers.tools,
+      required: 'Select at least one agent with the space bar.'
+    });
+  }
+  if (options.hooks === undefined) {
+    answers.hooks = await ui.confirm({
+      message: 'Install the recording hooks?',
+      detail: 'They let the page follow each session and remind the agent to record. Without them nothing is recorded.',
+      initial: answers.hooks
+    });
+  }
+  if (options.broadcast === undefined && !broadcastVersion) {
+    answers.broadcast = await ui.confirm({
+      message: 'Install LAN sharing?',
+      detail: 'It opens the page on your phone or another device in your network. It is a separate package, and you can add it later.',
+      initial: false
+    });
+  }
+  ui.note('Setup will', plan());
+  if (!await ui.confirm({ message: 'Continue?' })) throw new PromptCancelled('Declined.');
+}
+
 export async function runSetup({
-  options, packageRoot, version, skills, broadcastSkills, npm,
+  options, packageRoot, version, skills, broadcastSkills, npm, logo = () => [], unicode = true,
   input = process.stdin, output = process.stdout, cwd = process.cwd(),
-  interactive = Boolean(input.isTTY && output.isTTY) && !options.yes
+  interactive = Boolean(input.isTTY && output.isTTY) && process.env.TERM !== 'dumb' && !options.yes
 }) {
   const temporary = isTemporaryPackage(packageRoot, cwd);
-  let globalModules;
-  const globalDir = name => {
-    if (!globalModules) {
-      const result = npm(['root', '-g']);
+  const ui = interactive ? await createPrompts({ input, output, unicode, colour: !process.env.NO_COLOR }) : null;
+  const say = text => output.write(`${text}\n`);
+  const work = async (label, doneLabel, run) => {
+    const lines = [];
+    const log = text => { if (ui) lines.push(...text.split(/\r?\n/).map(line => line.replaceAll(os.homedir(), '~'))); else say(text); };
+    if (!ui) return run(log);
+    return ui.task(label, doneLabel, async () => { await run(log); return lines; });
+  };
+  try {
+    if (ui) output.write(logo(ui.symbols === 'unicode', output.columns || 80).map(line => `${line}\n`).join(''));
+    if (ui) ui.start(`${APP_NAME} ${version} setup`); else say(`${APP_NAME} ${version} setup`);
+
+    // A stable global package already sits beside the LAN sharing package.
+    let globalModules = path.dirname(packageRoot);
+    if (temporary || path.basename(globalModules) !== '@jace-s') {
+      const result = await npm(['root', '-g']);
       if (result.status !== 0) throw new Error(npmFailure('find the global npm folder', result).trimEnd());
-      globalModules = result.stdout.trim().split(/\r?\n/).pop();
+      globalModules = path.join(result.stdout.trim().split(/\r?\n/).pop(), '@jace-s');
     }
-    return path.join(globalModules, '@jace-s', name);
-  };
-  // A stable global package already sits beside the LAN sharing package.
-  const installedGlobally = !temporary && path.basename(path.dirname(packageRoot)) === '@jace-s';
-  const broadcastDir = () => (installedGlobally ? path.join(path.dirname(packageRoot), BROADCAST_NAME) : globalDir(BROADCAST_NAME));
+    const globalDir = path.join(globalModules, APP_NAME);
+    const broadcastDir = path.join(globalModules, BROADCAST_NAME);
 
-  const saved = readSetupChoice();
-  const detected = TOOLS.filter(tool => detectTools().includes(tool));
-  const preset = saved?.tools ?? detected;
-  const broadcastVersion = readVersion(broadcastDir());
-  const answers = {
-    tools: options.tools ?? preset,
-    hooks: options.hooks ?? saved?.hooks ?? true,
-    // An installed package must match this version, so it is updated along.
-    broadcast: options.broadcast ?? Boolean(broadcastVersion)
-  };
-  const globalVersion = temporary ? readVersion(globalDir(APP_NAME)) : null;
-  const installCommand = temporary && (!globalVersion || isOlder(globalVersion, version));
-  const plan = () => describePlan(answers, { installCommand, version, broadcastVersion, skills });
+    const saved = readSetupChoice();
+    const detected = TOOLS.filter(tool => detectTools().includes(tool));
+    const broadcastVersion = readVersion(broadcastDir);
+    const answers = {
+      tools: options.tools ?? saved?.tools ?? detected,
+      hooks: options.hooks ?? saved?.hooks ?? true,
+      // An installed package must match this version, so it is updated along.
+      broadcast: options.broadcast ?? Boolean(broadcastVersion)
+    };
+    const globalVersion = temporary ? readVersion(globalDir) : null;
+    const installCommand = temporary && (!globalVersion || isOlder(globalVersion, version));
+    const plan = () => describePlan(answers, { installCommand, version, broadcastVersion, skills });
 
-  output.write(`${APP_NAME} ${version} setup\n`);
-  if (interactive) {
-    const prompt = createPrompt(input, output);
-    try {
-      if (!options.tools) answers.tools = await prompt.tools(detected, preset);
-      if (options.hooks === undefined) {
-        output.write('\nRecording hooks let the page follow each session and remind the agent to record.\nWithout them nothing is recorded.\n');
-        answers.hooks = await prompt.yesNo('Install the recording hooks?', answers.hooks);
+    if (ui) await askSetup(ui, answers, { options, detected, broadcastVersion, plan });
+    else {
+      if (!answers.tools.length) throw new Error(`No supported agent was found on this computer. Name the ones to set up with --tools.\n${USAGE}`);
+      if (!options.yes) {
+        say(`\nThis would:\n${plan().map(line => `  ${line}`).join('\n')}\n`);
+        throw new Error(`Nothing was changed: there is no terminal to ask in. Add --yes to accept this, or change it with the options.\n${USAGE}`);
       }
-      if (options.broadcast === undefined && !broadcastVersion) {
-        output.write('\nLAN sharing opens the page on your phone or another device in your network.\nIt is a separate package, and you can add it later.\n');
-        answers.broadcast = await prompt.yesNo('Install LAN sharing?', false);
-      }
-      output.write(`\nThis will:\n${plan()}\n\n`);
-      if (!await prompt.yesNo('Continue?', true)) throw new SetupCancelled('Setup cancelled. Nothing was changed.');
-    } finally {
-      prompt.close();
     }
-  } else {
-    if (!answers.tools.length) throw new Error(`No supported agent was found on this computer. Name the ones to set up with --tools.\n${USAGE}`);
-    if (!options.yes) {
-      output.write(`\nThis would:\n${plan()}\n\n`);
-      throw new Error(`Nothing was changed: there is no terminal to ask in. Add --yes to accept this, or change it with the options.\n${USAGE}`);
-    }
-  }
 
-  if (temporary) {
     if (installCommand) {
-      output.write(`Installing the ${APP_NAME} command...\n`);
-      const result = npm(['install', '-g', '--ignore-scripts', '--no-audit', '--no-fund', `${PACKAGE}@${version}`]);
-      if (result.status !== 0) throw new Error(npmFailure(`install the ${APP_NAME} command, so nothing else was changed`, result).trimEnd());
+      if (!ui) say(`Installing the ${APP_NAME} command...`);
+      await work(`Installing the ${APP_NAME} command`, `Installed the ${APP_NAME} ${version} command`, async () => {
+        const result = await npm(['install', '-g', '--ignore-scripts', '--no-audit', '--no-fund', `${PACKAGE}@${version}`]);
+        if (result.status !== 0) throw new Error(npmFailure(`install the ${APP_NAME} command, so nothing else was changed`, result).trimEnd());
+      });
     }
-    // The installed copy does the rest, so every path it writes is its own.
-    const args = ['setup', '--yes', '--tools', answers.tools.join(','), answers.hooks ? '--hooks' : '--no-hooks', answers.broadcast ? '--broadcast' : '--no-broadcast'];
-    const child = spawnSync(process.execPath, [path.join(globalDir(APP_NAME), 'bin', `${APP_NAME}.mjs`), ...args], { encoding: 'utf8', windowsHide: true });
-    output.write(`${child.stdout || ''}${child.stderr || ''}`);
-    return child.status ?? 1;
-  }
 
-  const failures = applySetup(answers, { packageRoot, version, skills, broadcastSkills, broadcastDir, npm, output });
-  if (failures.length) {
-    output.write(`\nSetup is not complete:\n${failures.map(failure => `  - ${failure}`).join('\n')}\nFix this and run "${APP_NAME} setup" again.\n`);
+    const advice = `Fix this and run "${APP_NAME} setup" again.`;
+    let problems = [];
+    const parts = `the skill${answers.hooks ? ' and hooks' : ''}`;
+    await work(`Adding ${parts}`, `Set up ${names(answers.tools)}`, async log => {
+      if (!temporary) {
+        const failures = await applySetup(answers, { packageRoot, version, skills, broadcastSkills, broadcastDir, npm, log });
+        problems = failures.flatMap(failure => `- ${failure}`.split(/\r?\n/));
+        return;
+      }
+      // The installed copy does the rest, so every path it writes is its own.
+      const args = ['setup', '--yes', '--tools', answers.tools.join(','), answers.hooks ? '--hooks' : '--no-hooks', answers.broadcast ? '--broadcast' : '--no-broadcast'];
+      const child = await runCommand(process.execPath, [path.join(globalDir, 'bin', `${APP_NAME}.mjs`), ...args]);
+      // Its first line is the title and its closing advice is given below.
+      const [done, rest = ''] = child.stdout.split(/\r?\nSetup is (?:not )?complete[.:]\r?\n/);
+      const report = done.split(/\r?\n/).slice(1).join('\n').trimEnd();
+      if (report) log(report);
+      if (child.status !== 0) {
+        const text = rest || child.stderr || child.error?.message || '- The installed command stopped.';
+        problems = text.split(/\r?\n/).map(line => line.replace(/^ {2}/, '')).filter(line => line && line !== advice);
+      }
+    });
+
+    if (problems.length) {
+      if (ui) { ui.note('Setup is not complete', problems); ui.finish(advice); }
+      else say(`\nSetup is not complete:\n${problems.map(line => `  ${line}`).join('\n')}\n${advice}`);
+      return 1;
+    }
+    const steps = nextSteps(answers, skills);
+    if (ui) { ui.note('Next', steps); ui.finish('Setup is complete.'); }
+    else say(`\nSetup is complete.\nNext:\n${steps.map(step => `  ${step}`).join('\n')}`);
+    return 0;
+  } catch (error) {
+    if (!(error instanceof PromptCancelled)) throw error;
+    ui.finish('Setup cancelled. Nothing was changed.');
     return 1;
+  } finally {
+    ui?.close();
   }
-  output.write(`\nSetup is complete.\n${nextSteps(answers, skills)}`);
-  return 0;
 }
